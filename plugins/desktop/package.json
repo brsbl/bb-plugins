@@ -1,9 +1,21 @@
 {
   "name": "bb-plugin-desktop",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "A desktop for your threads: folders, a finder, and draggable thread windows.",
   "type": "module",
   "license": "UNLICENSED",
+  "keywords": [
+    "bb-plugin",
+    "windows-xp",
+    "retro",
+    "folders",
+    "taskbar",
+    "start-menu",
+    "aim",
+    "paint",
+    "games",
+    "apps"
+  ],
   "files": [
     "dist",
     "docs",
@@ -22,7 +34,7 @@
   },
   "bb": {
     "name": "Desktop",
-    "description": "Browse threads as folders and windows on a desktop.",
+    "description": "Turn bb's new-thread page into a Windows XP desktop: threads in folders, chats as IM windows, and apps your agents build.",
     "branding": {
       "icon": "AppWindow"
     },
@@ -30,6 +42,17 @@
     "app": "./app.tsx",
     "skills": [
       "skills"
+    ]
+  },
+  "bbMarketplace": {
+    "category": "thread-management",
+    "secondaryCategories": [
+      "themes-and-appearance"
+    ],
+    "screenshots": [
+      "./screenshots/overview.png",
+      "./screenshots/start-menu.png",
+      "./screenshots/new-app.png"
     ]
   },
   "dependencies": {
