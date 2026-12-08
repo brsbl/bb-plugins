@@ -53,6 +53,7 @@ const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DOCTRINE_PATH =
   basename(MODULE_DIR) === "dist" ? dirname(MODULE_DIR) : MODULE_DIR;
 const WATCH_INTERVAL_MS = 2_500;
+const PUBLICATION_RETRY_MS = 60_000;
 const CORPUS_FRESHNESS_TTL_MS = 15 * 60 * 1_000;
 const CORPUS_DIRECTORY = "rules-cache";
 const MAX_WEBHOOK_BODY_BYTES = 2 * 1_024 * 1_024;
@@ -1075,6 +1076,12 @@ export default async function plugin(bb: BbPluginApi) {
       label: "Doctrine repository",
       default: DEFAULT_DOCTRINE_PATH,
     },
+    autoMergeDirectRules: {
+      type: "boolean",
+      label: "Auto-merge reviewed rules",
+      description: "Publish reviewed rules one at a time after required checks pass on the protected default branch.",
+      default: false,
+    },
     githubWebhookSecret: {
       type: "string",
       label: "GitHub webhook secret",
@@ -1147,10 +1154,17 @@ export default async function plugin(bb: BbPluginApi) {
    * into the directory the plugin was installed from.
    */
   async function openRulePublication(direct?: { originThreadId: string; title: string }): Promise<Publication | null> {
-    const configured = expandPath((await settings.get()).doctrinePath);
+    const { doctrinePath, autoMergeDirectRules } = await settings.get();
+    const configured = expandPath(doctrinePath);
     if (direct) {
       const source = await resolveSource(configured);
       if (source) {
+        if (autoMergeDirectRules) {
+          if ((await readOpenPublications(source)).length) {
+            throw new Error("A rule publication is already in progress");
+          }
+          return openPublication(source, undefined, { ...direct, autoMerge: true });
+        }
         const base = directPublicationBase(source, await readOpenPublications(source));
         return openPublication(base.source, undefined, { ...direct, parents: base.parents, trustedBranch: source.baseBranch });
       }
@@ -1276,6 +1290,8 @@ export default async function plugin(bb: BbPluginApi) {
    * and could never merge. Harvests wait instead; the merge changes the read
    * copy, and rule-watch drains again.
    */
+  let retryPublicationAt: number | null = null;
+
   async function publicationInFlight(direct = false): Promise<boolean> {
     const source = await publicationSource();
     if (!source) return false;
@@ -1286,10 +1302,11 @@ export default async function plugin(bb: BbPluginApi) {
     };
     // A direct rule reviews the pending chain and allocates its next unused ID.
     // Archive harvests retain their existing one-publication-at-a-time behavior.
-    if (direct) {
+    if (direct && !(await settings.get()).autoMergeDirectRules) {
       directPublicationBase(source, open);
       return false;
     }
+    retryPublicationAt = open.length ? Date.now() + PUBLICATION_RETRY_MS : null;
     // Strict branch protection blocks auto-merge on a branch that fell behind
     // main, and nothing else updates it. Every drain retries, by which time
     // GitHub has recomputed the merge state.
@@ -1519,7 +1536,11 @@ export default async function plugin(bb: BbPluginApi) {
         const next = harvest
           .pendingThreads()
           .find((thread) => !attempted.has(thread.threadId));
-        if (!next || (await publicationInFlight(harvest.hasPendingDirectRule(next.threadId)))) return false;
+        if (!next) {
+          retryPublicationAt = null;
+          return false;
+        }
+        if (await publicationInFlight(harvest.hasPendingDirectRule(next.threadId))) return false;
         attempted.add(next.threadId);
         await harvest.harvestThread(next.threadId, next.projectId);
         return true;
@@ -1668,7 +1689,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: "design_doctrine_add",
     description: "Record a directly stated design rule with its exact user quote and source thread for shared doctrine review and a rule PR.",
-    instructions: "Record durable design rules as soon as the user states them. Supply anonymous evidence.summary and the exact private evidence.quote. Review rejects duplicates, conflicts, and unsupported quotes. Publication awaits merge approval.",
+    instructions: "Record durable design rules as soon as the user states them. Supply anonymous evidence.summary and the exact private evidence.quote. Review rejects duplicates, conflicts, and unsupported quotes. Reviewed rules publish after required checks when automatic merging is enabled.",
     parameters: directRuleInputSchema.omit({ originThreadId: true }),
     async execute(input, context) {
       return JSON.stringify(await addRule({ ...input, originThreadId: context.threadId }));
@@ -2091,6 +2112,10 @@ export default async function plugin(bb: BbPluginApi) {
       while (!signal.aborted) {
         await sleep(WATCH_INTERVAL_MS, signal);
         if (signal.aborted) break;
+        if (retryPublicationAt !== null && Date.now() >= retryPublicationAt) {
+          retryPublicationAt = Date.now() + PUBLICATION_RETRY_MS;
+          drainHarvest();
+        }
         const next = await safeFingerprint();
         if (next !== watchedFingerprint) {
           watchedFingerprint = next;
@@ -2107,6 +2132,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
   });
   settings.onChange((next, previous) => {
+    if (next.autoMergeDirectRules !== previous.autoMergeDirectRules) drainHarvest();
     if (next.doctrinePath === previous.doctrinePath) return;
     invalidate();
     void currentLibrary().catch((error) => {

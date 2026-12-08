@@ -31,6 +31,14 @@ export interface CorpusSource {
   workPath: string;
 }
 
+interface DirectPublication {
+  originThreadId: string;
+  title: string;
+  parents?: string[];
+  trustedBranch?: string;
+  autoMerge?: boolean;
+}
+
 async function git(
   cwd: string,
   args: string[],
@@ -249,9 +257,12 @@ export interface Publication {
 export async function openPublication(
   source: CorpusSource,
   signal?: AbortSignal,
-  direct?: { originThreadId: string; title: string; parents?: string[]; trustedBranch?: string },
+  direct?: DirectPublication,
 ): Promise<Publication> {
   const { repositoryRoot, baseBranch, prefix, workPath } = source;
+  if (direct?.autoMerge && direct.parents?.length) {
+    throw new Error("Automatic rule publication must target the protected default branch");
+  }
   const base = await fetchedCommit(source, baseBranch, signal);
   if (direct?.parents?.length) {
     if (!direct.trustedBranch) throw new Error("Stacked publication requires a trusted branch");
@@ -287,7 +298,7 @@ async function publish(
   source: CorpusSource,
   directory: string,
   signal?: AbortSignal,
-  direct?: { originThreadId: string; title: string; parents?: string[]; trustedBranch?: string },
+  direct?: DirectPublication,
   pinnedBase?: string,
 ): Promise<string | null> {
   // A batch can take minutes to write, and the base branch keeps moving; replay
@@ -300,8 +311,13 @@ async function publish(
     throw error;
   }
   await rebuildCommittedBundles(source, directory, signal);
-  const head = await git(directory, ["rev-parse", "--short", "HEAD"], signal);
-  const branch = `doctrine/${head}`;
+  const head = await git(directory, ["rev-parse", "HEAD"], signal);
+  const branch = `doctrine/${await git(directory, ["rev-parse", "--short", head], signal)}`;
+  let repositoryArgs: string[] = [];
+  if (direct?.autoMerge) {
+    await assertRuleOnlyChanges(source, base, head, signal);
+    repositoryArgs = ["--repo", await requireProtectedDefaultBranch(source, signal)];
+  }
   await git(
     directory,
     ["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`],
@@ -314,6 +330,7 @@ async function publish(
       [
         "pr",
         "create",
+        ...repositoryArgs,
         "--head",
         branch,
         "--base",
@@ -322,7 +339,7 @@ async function publish(
         direct ? `doctrine: ${direct.title}` : "doctrine: publish harvested rules",
         "--body",
         direct
-          ? `Records a directly stated design rule after the shared doctrine review and validation.\n\nAwaiting merge approval.\n\nBB-Thread-ID: ${direct.originThreadId}`
+          ? `Records a directly stated design rule after doctrine review.\n\n${direct.autoMerge ? "Merges once required checks pass." : "Awaiting merge approval."}\n\nBB-Thread-ID: ${direct.originThreadId}`
           : "Rules harvested from bb thread feedback by the Design Doctrine plugin.\n\nMerges itself once the repository's required checks pass.",
       ],
       { cwd: directory, encoding: "utf8", timeout: COMMAND_TIMEOUT_MS, signal },
@@ -333,7 +350,7 @@ async function publish(
         cwd: directory, encoding: "utf8", timeout: COMMAND_TIMEOUT_MS, signal,
       });
     }
-    if (!direct) await execFileAsync("gh", ["pr", "merge", branch, "--auto", "--squash"], {
+    if (!direct || direct.autoMerge) await execFileAsync("gh", ["pr", "merge", createdUrl, "--auto", "--squash", "--match-head-commit", head, ...repositoryArgs], {
       cwd: directory,
       encoding: "utf8",
       timeout: COMMAND_TIMEOUT_MS,
@@ -350,6 +367,31 @@ async function publish(
     ).catch(() => undefined);
     throw error;
   }
+}
+
+async function requireProtectedDefaultBranch(
+  source: CorpusSource,
+  signal?: AbortSignal,
+): Promise<string> {
+  const { repositoryRoot, baseBranch } = source;
+  const repository = await resolveGitHubRepository(repositoryRoot);
+  const options = { cwd: repositoryRoot, encoding: "utf8", timeout: COMMAND_TIMEOUT_MS, signal } as const;
+  if (!repository) throw new Error("Automatic rule publication requires a GitHub origin");
+  const info = await execFileAsync("gh", ["api", `repos/${repository}`], options);
+  const { default_branch, allow_auto_merge } = JSON.parse(info.stdout);
+  if (default_branch !== baseBranch || allow_auto_merge !== true) {
+    throw new Error("Automatic rule publication requires GitHub auto-merge on the default branch");
+  }
+  const protection = await execFileAsync(
+    "gh",
+    ["api", `repos/${repository}/branches/${encodeURIComponent(baseBranch)}/protection/required_status_checks`],
+    options,
+  );
+  const { strict, contexts, checks } = JSON.parse(protection.stdout);
+  if (strict !== true || ![contexts, checks].some((entries) => Array.isArray(entries) && entries.length > 0)) {
+    throw new Error("Automatic rule publication requires status checks on an up-to-date branch");
+  }
+  return repository;
 }
 
 /**
