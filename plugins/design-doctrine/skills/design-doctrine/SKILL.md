@@ -47,12 +47,11 @@ The command returns a durable proposal ID immediately after queueing, not a
 promise that review passed. Check `bb doctrine harvest status --thread <source-id>`
 and `bb doctrine harvest activity --json` for its verdict and publication. A
 repeat submission returns the existing proposal. Another distinct rule from the
-same thread is allowed. Direct rule PRs use the shared validated publisher and
-wait for explicit merge approval; the command never merges them. If earlier
-rule PRs are open, a direct submission is published above their linear chain
-and registered with GitHub's native stack. Review and ID allocation include the
-pending rules, so duplicates, conflicts, and ID collisions remain checked.
-Ambiguous parallel publication branches must be resolved before adding a layer.
+same thread is allowed. With **Auto-merge reviewed rules** enabled, reviewed
+direct rules publish one at a time to the protected default branch and merge
+after its required checks pass. Otherwise, direct rule PRs wait for approval.
+In that mode, a direct submission can build on a linear stack of pending rules.
+Review includes those pending rules when checking for duplicates and allocating IDs.
 
 ## Maintain from bb feedback
 

@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-prism-frame",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "engines": {
     "bb": ">=0.46.0",
