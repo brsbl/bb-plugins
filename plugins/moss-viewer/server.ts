@@ -116,7 +116,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     frameUrl,
     htmlFrameUrl: `${httpRoot}${htmlFramePath}`,
     assetRoute: `${httpRoot}/asset`,
-    canPrepareEditor: editorBundle !== null ? canPrepareEditor : false,
+    ...(canPrepareEditor === undefined ? {} : { canPrepareEditor: editorBundle !== null && canPrepareEditor }),
     editor:
       editorBundle !== null && editable && note.noteId !== null
         ? {

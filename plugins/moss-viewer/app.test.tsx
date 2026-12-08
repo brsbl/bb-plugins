@@ -23,7 +23,8 @@ async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEd
   const read = vi.fn(() => ({
     moss: true, hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md",
     markdown: "# Plan", layout: null, noteId: adopted ? "note-1" : null,
-    modifiedMs: 1, version: "unchanged-markdown", canOpenInMoss, canPrepareEditor,
+    modifiedMs: 1, version: "unchanged-markdown", canOpenInMoss,
+    ...(canPrepareEditor === undefined ? {} : { canPrepareEditor }),
     frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets",
     editor: adopted ? { noteId: "note-1", frameUrl: "/editor", htmlFrameUrl: "/html" } : null,
   }));
@@ -49,7 +50,8 @@ it("lets an eligible uninitialized note enter the editor from bb", async () => {
   fireEvent.click(slot.getByRole("button", { name: "Edit in bb" }));
   await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy());
   expect(prepareEditor).toHaveBeenCalledTimes(1);
-  expect(slot.queryByRole("button", { name: "Open in Moss" })).toBeNull();
+  expect(slot.queryByRole("button", { name: "Edit in bb" })).toBeNull();
+  expect(slot.getByRole("button", { name: "Open in Moss" })).toBeTruthy();
 });
 
 it("explains an unadopted note without offering a broken Moss action on Linux", async () => {
