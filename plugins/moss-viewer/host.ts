@@ -10,7 +10,12 @@ import { createViewerWatches } from "./viewer-watch.js";
 // cannot provide one (any other platform, or a volume that cannot swap), every
 // note answers hostUnsupported and stays in the viewer.
 const paths = macPathExchange();
-const editor = createEditorHost({ helpers: mossEditorHost, paths, workspaceRoot: canonicalWorkspaceRoot });
+const editor = createEditorHost({
+  helpers: mossEditorHost,
+  paths,
+  workspaceRoot: canonicalWorkspaceRoot,
+  openForEditing: (path) => openInMoss({ path }, true),
+});
 const viewerWatches = createViewerWatches();
 
 export default experimental_defineHostEntry({
@@ -18,9 +23,10 @@ export default experimental_defineHostEntry({
   experimental_signals: hostSignals,
   handlers: {
     readNote: async (input) => editor.annotate(await readNote(input)),
+    prepareEditor: ({ path }) => editor.prepareEditor(path, readNote),
     listNotes,
     readAsset,
-    openInMoss,
+    openInMoss: (input) => openInMoss(input),
     revealNote,
     watchNote: viewerWatches.watchNote,
     ...editor.handlers,

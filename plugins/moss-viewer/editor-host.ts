@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { copyFile, link, lstat, mkdir, open, readdir, readFile, realpath, stat, unlink } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type {
   ExperimentalHostRpcContext,
   ExperimentalHostWatchEvent,
@@ -16,6 +17,7 @@ import {
   codedError,
   companionVersion,
   contentMatches,
+  entryAt,
   errorCode,
   locationOf,
   pathExists,
@@ -35,6 +37,7 @@ export interface EditorHostDeps {
   paths: PathExchange;
   /** The canonical Moss workspace, ~/Moss. */
   workspaceRoot(): Promise<string>;
+  openForEditing?(path: string): Promise<unknown>;
   uuid?(): string;
 }
 
@@ -60,6 +63,7 @@ const ASSET_KINDS: Readonly<Record<string, "image" | "video">> = {
 /** How many opened notes the host remembers as cross-note paste sources. */
 const MAX_OPENED_NOTES = 1000;
 const SNIFF_BYTES = 4096;
+const EDITOR_PREPARE_WAIT_MS = 10_000;
 
 type Lookup = { kind: "found"; directory: string } | { kind: "notFound" } | { kind: "duplicate" };
 type Missing = { kind: "notFound" } | { kind: "notEditable"; reason: Moss.MossNotEditableReason };
@@ -486,17 +490,52 @@ export function createEditorHost(deps: EditorHostDeps) {
     }
   }
 
+  async function canPrepare(note: Extract<Awaited<ReturnType<typeof readNote>>, { moss: true }>): Promise<boolean> {
+    if (!deps.openForEditing || !note.canOpenInMoss) return false;
+    const directory = dirname(note.path);
+    const root = await deps.workspaceRoot();
+    if (!isInside(root, directory)) return false;
+    const segments = relative(root, directory).split(sep);
+    const scope = helpers.noteEditability({ workspaceSegments: segments, metaText: null, hasMarkdown: true });
+    if (scope.kind !== "notEditable" || scope.reason !== "unadopted") return false;
+    if (segments.some((segment) => segment.startsWith(".") || segment === names.assetsDir)) return false;
+    if (await entryAt(join(directory, names.meta)) || await entryAt(join(directory, ".folder.json"))) return false;
+    const markdown = await entryAt(note.path);
+    if (!markdown?.isFile() || markdown.nlink !== 1) return false;
+    return (await resolveMarkdown(directory, basename(directory), "")) === basename(note.path) && paths.supports(directory);
+  }
+
+  /** Completes the read and registers the opened note as a source for pasted media. */
+  async function annotate(note: Awaited<ReturnType<typeof readNote>>) {
+    if (!note.moss) return note;
+    if (note.noteId === null) {
+      return { ...note, editable: false, canPrepareEditor: await canPrepare(note).catch(() => false) };
+    }
+    markOpened(note.noteId);
+    return { ...note, editable: await editableAt(note.noteId, note.path) };
+  }
+
   return {
     handlers,
-    /**
-     * Completes a note the viewer read: whether it opens in the editor, and, as
-     * a note the user opened, a source its media may be pasted from.
-     */
-    async annotate(note: Awaited<ReturnType<typeof readNote>>) {
-      if (!note.moss) return note;
-      if (note.noteId === null) return { ...note, editable: false };
-      markOpened(note.noteId);
-      return { ...note, editable: await editableAt(note.noteId, note.path) };
+    annotate,
+    async prepareEditor(path: string, read: typeof readNote) {
+      const source = await read({ path });
+      if (!source.moss) return source;
+      return exclusive(`prepare:${source.path}`, async () => {
+        const note = await annotate(await read({ path: source.path }));
+        if (!note.moss || !note.canPrepareEditor || !deps.openForEditing) return note;
+        await deps.openForEditing(note.path);
+        // Moss finishes its Markdown initialization before publishing the note ID.
+        const deadline = Date.now() + EDITOR_PREPARE_WAIT_MS;
+        do {
+          if (await keyOf(dirname(note.path))) {
+            const prepared = await annotate(await read({ path: note.path }));
+            if (prepared.moss && prepared.editable) return prepared;
+          }
+          await delay(250);
+        } while (Date.now() < deadline);
+        throw codedError("ETIMEDOUT", "Moss is still preparing this note. Try again in a moment.");
+      });
     },
     /** Stops every watch, when the host worker shuts down. */
     async dispose(): Promise<void> {
