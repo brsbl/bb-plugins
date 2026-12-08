@@ -31,7 +31,7 @@ The frame retains the sidebar color and sidebar accent. Primary and timeline col
 
 Pill fills combine the card with that palette; selection adds the theme's selected surface. Text and icon lightness adjusts toward 4.6:1 contrast against all normal and selected gradient stops. Borders, highlights, and shadows also use theme tokens. This check covers pill colors, not the entire app.
 
-Theme changes and route remounts update the effect. The frame, rail, and title bar share one animation clock and window coordinates. The frame layer is masked to the window padding, preserving Ambient behind content.
+Theme changes and route remounts update the effect. In framed windows one backdrop follows the shell behind the title bar, rail and Settings button. The sidebar and footer cards draw their own rounded edges.
 
 ## Lifecycle and cost
 
