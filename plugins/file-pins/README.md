@@ -51,10 +51,10 @@ preference; its menu offers **Open**, **Copy link**, and **Unpin**.
 A thread without pins shows no strip; the pin button is always in the action row.
 
 ```bash
-bb file-pins pin '~/Moss/Notes/Tweets/Tweets.md' --machine host_37m3sgpq59
-bb file-pins pin https://github.com/brsbl/bb-plugins/pull/343 --title 'Quiet raised pins'
-bb file-pins list --thread thr_example --json
-bb file-pins remove <pin-id> --thread thr_example
+bb file-pins pin ./docs/launch-checklist.md
+bb file-pins pin https://example.com/guide --title 'Launch guide'
+bb file-pins list --json
+bb file-pins remove <pin-id>
 ```
 
 `--thread` defaults to the current thread. The file host defaults to the invoking
