@@ -956,7 +956,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType }) {
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface-raised-solid px-4 py-2 text-sm">
           <span role="status" className="min-w-0 flex-1 text-muted-foreground">
             {note.canPrepareEditor
-              ? "Moss will prepare this note in the background."
+              ? "Moss may open on your Mac to prepare this note."
               : note.canPrepareEditor === false && note.canOpenInMoss
                 ? "This note is read-only here."
                 : note.canOpenInMoss
