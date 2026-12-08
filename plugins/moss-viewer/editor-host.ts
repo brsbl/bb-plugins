@@ -12,7 +12,7 @@ import type {
   ExperimentalHostWatchEvent,
   ExperimentalHostWatchSubscription,
 } from "@get-bb/plugin-sdk/host";
-import { MAX_ASSET_BYTES, MAX_NOTE_BYTES, type hostSignals } from "./contract.js";
+import { MAX_ASSET_BYTES, MAX_NOTE_BYTES, type HostNote, type hostSignals } from "./contract.js";
 import {
   codedError,
   companionVersion,
@@ -506,7 +506,7 @@ export function createEditorHost(deps: EditorHostDeps) {
   }
 
   /** Completes the read and registers the opened note as a source for pasted media. */
-  async function annotate(note: Awaited<ReturnType<typeof readNote>>) {
+  async function annotate(note: Awaited<ReturnType<typeof readNote>>): Promise<HostNote> {
     if (!note.moss) return note;
     if (note.noteId === null) {
       return { ...note, editable: false, canPrepareEditor: await canPrepare(note).catch(() => false) };

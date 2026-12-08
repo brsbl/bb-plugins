@@ -184,7 +184,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     prepareEditor: async ({ hostId, path }) => {
       if (!editorBundle) throw new Error("The Moss editor is unavailable.");
       const note = await host.call("prepareEditor", { path }, { hostId, timeoutMs: 35_000 });
-      return note.moss ? opened(note, hostId) : { moss: false, message: "This note is no longer available." };
+      return note.moss ? opened(note, hostId) : { moss: false as const, message: "This note is no longer available." };
     },
     openInMoss: ({ hostId, path }) => host.call("openInMoss", { path }, { hostId }),
     revealNote: ({ hostId, path }) => host.call("revealNote", { path }, { hostId }),
