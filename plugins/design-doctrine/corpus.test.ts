@@ -321,6 +321,59 @@ describe("doctrine corpus", () => {
     }
   });
 
+  it.each(["protected", "unprotected", "non-rule change"] as const)(
+    "only queues a rule-only direct publication on a checked default branch (%s)",
+    async (scenario) => {
+      const ghLog = join(workspace, "auto-merge.log");
+      const bin = join(workspace, "bin");
+      const realGit = (await execFileAsync("sh", ["-c", "command -v git"], { encoding: "utf8" })).stdout.trim();
+      await mkdir(bin);
+      await writeFile(join(bin, "git"), `#!/bin/sh
+if [ "$3 $4 $5" = "remote get-url origin" ]; then
+  printf 'https://github.com/example/rules.git\\n'
+else
+  exec "${realGit}" "$@"
+fi
+`, { mode: 0o755 });
+      await writeFile(join(bin, "gh"), `#!/bin/sh
+printf '%s\\n' "$*" >> "${ghLog}"
+case "$1 $2" in
+  'api repos/example/rules') printf '%s\\n' '{"default_branch":"main","allow_auto_merge":true}' ;;
+  'api repos/example/rules/branches/main/protection/required_status_checks') printf '%s\\n' '${scenario === "unprotected" ? '{"strict":false,"contexts":[]}' : '{"strict":true,"contexts":["ci-complete"]}'}' ;;
+  'pr create') printf 'https://github.com/example/rules/pull/1\\n' ;;
+esac
+`, { mode: 0o755 });
+      const savedPath = process.env.PATH;
+      process.env.PATH = `${bin}:${savedPath ?? ""}`;
+      try {
+        const publication = await openPublication(source, undefined, {
+          originThreadId: "thr_origin", title: "Plain actions before submenus", autoMerge: true,
+        });
+        const checkout = join(publication.root, "..", "..");
+        await commitRule(checkout, "ddr_002.md");
+        if (scenario === "non-rule change") {
+          await writeFile(join(checkout, "app.ts"), "export {};");
+          await git(checkout, "add", "app.ts");
+          await git(checkout, "commit", "-m", "include application code");
+        }
+        if (scenario !== "protected") {
+          await expect(publication.finish(true)).rejects.toThrow(
+            scenario === "unprotected" ? /requires status checks/ : /non-rule content/,
+          );
+          expect(await git(join(workspace, "origin.git"), "branch", "--list", "doctrine/*")).toBe("");
+          return;
+        }
+        const head = await git(checkout, "rev-parse", "HEAD");
+        await expect(publication.finish(true)).resolves.toBe("https://github.com/example/rules/pull/1");
+        expect(await readFile(ghLog, "utf8")).toContain(
+          `pr merge https://github.com/example/rules/pull/1 --auto --squash --match-head-commit ${head}`,
+        );
+      } finally {
+        process.env.PATH = savedPath;
+      }
+    },
+  );
+
   it.each(["package.json", "rule-symlink"])("rejects untrusted pending content before opening a build checkout: %s", async (content) => {
     await git(repository, "checkout", "-b", "doctrine/unsafe");
     if (content === "package.json") {
