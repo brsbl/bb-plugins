@@ -358,6 +358,8 @@ ${ROOT} ${HEADER_ACTIONS} button.border { border-color: transparent; }
 ${ROOT} ${HEADER_ACTIONS} :is(${RIGHT_PANEL_BUTTON}, [data-thread-header-pane-actions] > span[aria-hidden]), ${RIGHT_PANEL} ${RIGHT_PANEL_BUTTON} { margin-inline-end: 0; }
 /* The split panes' floating toggle sits exactly on that slot (bb's 16px chrome padding, less the pill's 8px overhang, plus its padding and gap). */
 ${ROOT} [data-testid="split-workspace-panel-toggle"] { right: 15px; }
+/* An open secondary panel has its own close button. The empty panel still needs the floating toggle. */
+${ROOT} [data-testid="split-workspace-panel-toggle"]:has(+ [data-split-resize-grid-root] > #thread-detail-secondary-panel-handle + [data-panel] > aside[aria-hidden="false"]) { ${HIDE} }
 ${ROOT} [data-thread-header-workflow-actions]:not(:has(button, a)) { ${HIDE} }
 ${ROOT} ${HEADER_ACTIONS}:has(> [data-thread-header-pane-actions]) { column-gap: 0; }
 ${ROOT} ${HEADER_ACTIONS} [data-thread-header-pane-actions] { margin-inline-start: 0; column-gap: 0; }
