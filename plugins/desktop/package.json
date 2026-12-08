@@ -34,7 +34,7 @@
   },
   "bb": {
     "name": "Desktop",
-    "description": "Turn bb's new-thread page into a Windows XP desktop: threads in folders, chats as IM windows, and apps your agents build.",
+    "description": "A Windows XP desktop for your threads and the apps your agents build. Pair it with Ambient for live wallpaper.",
     "branding": {
       "icon": "AppWindow"
     },
