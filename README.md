@@ -1,22 +1,22 @@
 # bb plugins
 
-Personal bb plugins I use for product design work, kept together with the few build and repository tools they share. [![CI](https://github.com/brsbl/bb-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/brsbl/bb-plugins/actions/workflows/ci.yml)
+[bb](https://getbb.app) is an agentic IDE. This repository contains plugins that extend its interface, add commands, and connect external services.
 
-[bb](https://getbb.app) is an agentic IDE for running coding agents across projects, threads, and environments. Its plugins can add UI, commands, skills, and server capabilities; this repository is where I build and maintain mine.
+[![CI](https://github.com/brsbl/bb-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/brsbl/bb-plugins/actions/workflows/ci.yml)
 
 ## Plugins
 
-Each plugin has its own workspace under `plugins/` and a short README with the story behind it.
+### Ambient
 
-### Design Doctrine
+Paints a living generative background behind bb that reacts to your agents: working threads drift through it as lights, threads waiting on you pulse, and finished turns ripple outward. Tune any scene with its own sliders and palette, or ask an agent to write a new one.
 
-Turns recurring product-design feedback into a searchable rule library that agents can apply while designing, building, and critiquing. Its maintenance workflow keeps the rules grounded in real review evidence.
+![Ambient's Tide scene behind bb with two working agents as lights and the Ambient controls open in the sidebar](plugins/ambient/docs/screenshot.png)
 
-![Design Doctrine's searchable rule library open in bb](plugins/design-doctrine/docs/screenshot.png)
+Contour draws a calm night map with muted gold lines and agent peaks.
 
-[Source](plugins/design-doctrine) · [README](plugins/design-doctrine/README.md)
+[Source](plugins/ambient) · [README](plugins/ambient/README.md)
 
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/design-doctrine --yes`
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/ambient --yes`
 
 ### Briefs
 
@@ -28,87 +28,35 @@ Delivers private briefings as threads with numbered priorities, review buttons, 
 
 Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/digests --yes`
 
-### FPL Draft
+### Calendar
 
-Follow your Fantasy Premier League Draft league’s matches and standings, compare waiver options, and bring the current view into an agent conversation with a context pill.
+Lists upcoming events from your Google calendars as threads in a Calendar section above Pinned and sends bb notifications when an event is added, moved or canceled, and 10 minutes before it starts.
 
-![FPL Draft waiver suggestion with expanded player comparison](https://github.com/user-attachments/assets/ea04832a-1a7f-4fdc-bcf7-66b85b951611)
+![Calendar section above Pinned with two upcoming events](plugins/calendar/docs/calendar-section.png)
 
-[Source](plugins/fpl-draft) · [README](plugins/fpl-draft/README.md)
+[Source](plugins/calendar) · [README](plugins/calendar/README.md)
 
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/fpl-draft --yes`
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/calendar --yes`
 
-### GitHub Activity
+### Color Swatches
 
-Brings incoming comments and mentions from GitHub pull requests and issues you authored into one searchable, filterable triage view, with open and resolved activity kept together.
+Renders an inline swatch beside every color literal in a thread — hex, `rgb()`, `hsl()`, `oklch()` and friends — the way an editor decorates code.
 
-![GitHub Activity showing searchable filters and incoming pull-request and issue activity](plugins/github-notifications/docs/screenshot.png)
+![Color Swatches in bb](plugins/color-swatches/docs/screenshot.png)
 
-[Source](plugins/github-notifications) · [README](plugins/github-notifications/README.md)
+[Source](plugins/color-swatches) · [README](plugins/color-swatches/README.md)
 
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/github-notifications --yes`
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/color-swatches --yes`
 
-### Prompt Improver
+### Compact Links
 
-Rewrites a rough bb composer draft into a clearer, context-complete prompt for review before you send it. The rewrite can be cancelled or undone without leaving the composer.
+Turns website URLs and local file paths into compact pills in drafts and conversations. Website links show favicons; files show their type and open through bb’s normal file flow.
 
-![Prompt Improver working on a composer draft](plugins/improve-prompt/docs/screenshot-running.png)
+![SaaS and localhost links in drafts and conversations](https://github.com/user-attachments/assets/50b2bbde-30f6-4ac2-9060-a92d04a6bc07)
 
-![Prompt Improver returning the revised draft for review](plugins/improve-prompt/docs/screenshot-result.png)
+[Source](plugins/url-pills) · [README](plugins/url-pills/README.md)
 
-[Source](plugins/improve-prompt) · [README](plugins/improve-prompt/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/improve-prompt --yes`
-
-### Prism Frame
-
-Adds a moving, theme-derived sheen to the app frame, navigation rail, and outer title bar, with matching glass mention pills and distinct selected states. Includes motion, intensity, and independent pill controls.
-
-![Prism Frame in light mode with normal and selected mention pills](https://github.com/user-attachments/assets/b9ac396f-a79e-49f5-9fd6-44b512067efb)
-
-![Prism Frame in dark mode with normal and selected mention pills](https://github.com/user-attachments/assets/961e1f3f-9831-412e-b344-0e1354a3509d)
-
-[Source](plugins/prism-frame) · [README](plugins/prism-frame/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/prism-frame --yes`
-
-### Pull Requests
-
-See your GitHub pull requests and review requests, inspect checks and changes, and continue related work in bb. Thread links are optional and survive branch changes.
-
-![Compact Pull Requests sidebar with status icons and timestamps](https://github.com/user-attachments/assets/00c9963c-89ac-4ee6-86e4-06c7840c725c)
-
-![Pull request Summary with status rail and linked thread](https://github.com/user-attachments/assets/1ed45e6e-163d-44e9-852a-7e818eef0c2c)
-
-![Read-only changed file selection](https://github.com/user-attachments/assets/e664001b-4dbc-4ecc-8f48-38e79cd82dc1)
-
-[Source](plugins/pull-requests) · [README](plugins/pull-requests/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/pull-requests --yes`
-
-### Thread Hover Cards
-
-Shows a thread's live status, latest agent update, execution context, repository, and pull request without leaving the sidebar. Collapsed sections get a compact summary of their thread count and attention state.
-
-![A thread hover card showing live worker and repository context](plugins/thread-hover-cards/docs/screenshot.png)
-
-![A collapsed section hover card summarizing its scope, activity, and attention state](plugins/thread-hover-cards/docs/screenshot-section.png)
-
-[Source](plugins/thread-hover-cards) · [README](plugins/thread-hover-cards/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/thread-hover-cards --yes`
-
-### Thread Organizer
-
-Organizes work into configurable workflow sections that agents follow, and keeps unread idle threads in Inbox. Sections can opt out of Inbox so their unread threads stay in place. Each section can carry an entry prompt that every arriving thread receives, so a review section can start a review and a testing section can ask for evidence.
-
-![Thread Organizer showing the current development-phase sections in bb's sidebar](plugins/thread-organizer/docs/screenshot.png)
-
-![Thread Organizer workflow settings](https://github.com/user-attachments/assets/4dba26ce-4033-4f4a-929d-98c630e72e57)
-
-[Source](plugins/thread-organizer) · [README](plugins/thread-organizer/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/thread-organizer --yes`
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/url-pills --yes`
 
 ### Content Calendar
 
@@ -130,23 +78,73 @@ Shows how full each thread's context window is as a Katamari Damacy-style ball i
 
 Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/context-katamari --yes`
 
-### CRM
+### Design Doctrine
 
-Prioritize customer companies by potential impact and investors by the value they add. Two heatmap tables keep scores, customer milestones, investor ranks and next steps readable, with manual priority overrides, parked investors and a CLI for agents.
+Turns recurring product-design feedback into a searchable rule library that agents can apply while designing, building, and critiquing. Its maintenance workflow keeps the rules grounded in real review evidence.
 
-![Customer companies grouped by impact tier, with scores and milestones](https://github.com/user-attachments/assets/6b8f75ec-24cc-4bf2-9e04-6a92fe466d92)
+![Design Doctrine's searchable rule library open in bb](plugins/design-doctrine/docs/screenshot.png)
 
-![Investors ranked by value, with criterion scores, rationale and asks](https://github.com/user-attachments/assets/f9b444b4-b1d7-42cf-8a3b-abea0b2c7cf9)
+[Source](plugins/design-doctrine) · [README](plugins/design-doctrine/README.md)
 
-[Source](plugins/crm) · [README](plugins/crm/README.md)
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/design-doctrine --yes`
 
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/crm --yes`
+### Desktop
+
+Turns bb's new-thread page into a Windows XP desktop for your agents. Folders mirror your sidebar, threads open as instant-message windows beside a Buddy List of their project, and a taskbar and Start menu launch XP programs and games, including a real terminal and in-app browser.
+
+![Desktop with a thread open as an Instant Message window between its project's Buddy List and its Buddy Info](plugins/desktop/docs/screenshot.png)
+
+![The Start menu opened from the bb button, listing bb Explorer, Terminal, Paint, and the games](plugins/desktop/docs/start-menu.png)
+
+[Source](plugins/desktop) · [README](plugins/desktop/README.md)
+
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/desktop --yes`
+
+### Discord
+
+Puts Discord tags and a weekday summary of each channel's activity in a Discord section below Calendar. Tags of you or the Maintainer role, and replies to you, open a notifying thread; it only reads Discord.
+
+![Discord section below Calendar with mention threads and an open daily summary](plugins/discord-inbox/docs/discord-section.png)
+
+[Source](plugins/discord-inbox) · [README](plugins/discord-inbox/README.md)
+
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/discord-inbox --yes`
+
+### Email
+
+Posts a weekday summary of new mail across your Gmail accounts as a thread in an Email section of the sidebar: urgent mail first, then who needs a reply, each item linked to Gmail. It only reads mail.
+
+![Email section below Calendar with a weekday summary open](plugins/email-inbox/docs/email-section.jpg)
+
+[Source](plugins/email-inbox) · [README](plugins/email-inbox/README.md)
+
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/email-inbox --yes`
+
+### Emoji Picker
+
+Type `:` in a composer to open the picker, then choose an emoji to replace the colon. Search by name or shortcode, browse categories, and keep recent choices and a preferred skin tone close at hand.
+
+![Emoji picker with category browsing and skin tone selection](plugins/emoji-picker/docs/composer.png)
+
+[Source](plugins/emoji-picker) · [README](plugins/emoji-picker/README.md)
+
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/emoji-picker --yes`
+
+### Endless
+
+Frank Ocean's *Endless* as a bb palette — achromatic, grained, squared. Ten years to the day.
+
+![The Endless palette in bb](plugins/endless/docs/screenshot.png)
+
+[Source](plugins/endless) · [README](plugins/endless/README.md)
+
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/endless --yes`
 
 ### Image Carousel
 
 Shows screenshots inline as a carousel: design research with one product per slide, or Before and After side by side with one shared description. It replaces long runs of images and screenshot tables in agent replies.
 
-![A before/after carousel in a bb thread](plugins/image-carousel/docs/screenshot.png)
+![A before/after carousel in a bb thread showing two sample layouts side by side](plugins/image-carousel/docs/before-after.png)
 
 [Source](plugins/image-carousel) · [README](plugins/image-carousel/README.md)
 
@@ -166,65 +164,21 @@ Answer everything agents need from you in Waiting on you, a drawer above the pro
 
 Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/inline-action-cards --yes`
 
-### Mesh Gradient
+### Moss Viewer
 
-Creates, edits, saves, and shares reusable mesh gradients from a visual studio beside a thread. Users can hand an exact saved gradient to the current agent, while agents can generate gradients, inspect the shared library, and apply saved designs through the same plugin.
+Reads and edits Moss notes in a bb panel the way Moss does: tabs, tables, wiki links, post embeds, charts, live HTML blocks, comments, and note-local images and video. Notes in ~/Moss/Notes open in Moss's own editor and save to their files on the Mac that holds them; other Moss notes open read-only.
 
-![Mesh Gradient's visual editor open beside a bb thread](plugins/mesh-gradient/docs/screenshot.png)
+![A sample Moss note open read-only in bb's panel, explaining it stays read-only until opened once in Moss on a Mac](plugins/moss-viewer/docs/viewer-read-only.png)
 
-[Source](plugins/mesh-gradient) · [README](plugins/mesh-gradient/README.md)
+![A note-local video playing inside a Moss note in bb's panel](https://github.com/user-attachments/assets/79ebbff9-b01a-4922-a5d2-b87faec47a2c)
 
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/mesh-gradient --yes`
+![A Moss note in Moss's own editor in bb's panel after a save, with a quiet header](https://github.com/user-attachments/assets/72e28ca7-3c9c-46b3-bca9-035f064c1fd3)
 
-### Emoji Picker
+![A new comment thread open beside a Moss note in the editor](https://github.com/user-attachments/assets/43b636a2-4e1f-4381-a100-ff85d6d3e87e)
 
-Type `:` in a composer to open the picker, then choose an emoji to replace the colon. Search by name or shortcode, browse categories, and keep recent choices and a preferred skin tone close at hand.
+[Source](plugins/moss-viewer) · [README](plugins/moss-viewer/README.md)
 
-![Emoji picker with category browsing and skin tone selection](https://github.com/user-attachments/assets/a74d890d-9ad9-46e5-a7a0-2995b386e054)
-
-[Source](plugins/emoji-picker) · [README](plugins/emoji-picker/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/emoji-picker --yes`
-
-### Endless
-
-Frank Ocean's *Endless* as a bb palette — achromatic, grained, squared. Ten years to the day.
-
-![The Endless palette in bb](plugins/endless/docs/screenshot.png)
-
-[Source](plugins/endless) · [README](plugins/endless/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/endless --yes`
-
-### Theme Preview
-
-A skeleton of the bb app in every configuration — sidebar, splits, panels, overlays, real thread timelines and controls — drawn from the active theme's tokens, so a palette can be judged before it ships.
-
-![Theme Preview in bb](plugins/theme-preview/docs/screenshot.png)
-
-[Source](plugins/theme-preview) · [README](plugins/theme-preview/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/theme-preview --yes`
-
-### Color Swatches
-
-Renders an inline swatch beside every color literal in a thread — hex, `rgb()`, `hsl()`, `oklch()` and friends — the way an editor decorates code.
-
-![Color Swatches in bb](plugins/color-swatches/docs/screenshot.png)
-
-[Source](plugins/color-swatches) · [README](plugins/color-swatches/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/color-swatches --yes`
-
-### Compact Links
-
-Turns website URLs into compact favicon pills in the composer, sent messages and agent replies. Click a link to open it using your bb browser preference.
-
-![SaaS and localhost links in drafts and conversations](https://github.com/user-attachments/assets/50b2bbde-30f6-4ac2-9060-a92d04a6bc07)
-
-[Source](plugins/url-pills) · [README](plugins/url-pills/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/url-pills --yes`
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/moss-viewer --yes`
 
 ### Open in Moss
 
@@ -236,21 +190,21 @@ Makes local Markdown links in bb open directly in Moss, with bb's viewer kept as
 
 Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/open-in-moss --yes`
 
-### Moss Viewer
+### Pinned Files & Links
 
-Reads and edits Moss notes in a bb panel the way Moss does: tabs, tables, wiki links, post embeds, charts, live HTML blocks, comments, and note-local images and video. Notes in ~/Moss/Notes open in Moss's own editor and save to their files on the Mac that holds them; other Moss notes open read-only.
+Keep a thread's key files and links one click away in a strip above the composer. Ask the agent to pin files from the composer's Pin pill, let agents pin the PR, issue, spec and dev site they work with, and open, unpin or remove pins from their menus.
 
-![A Moss note with a wiki link pill and an embedded X post in bb's panel](https://github.com/user-attachments/assets/1f0ba527-c96d-4f11-9083-a2780231f7ef)
+![A pull request, a Markdown file, a localhost dev server, a Linear issue and a Figma link pinned above the composer](plugins/file-pins/docs/strip.png)
 
-![A note-local video playing inside a Moss note in bb's panel](https://github.com/user-attachments/assets/79ebbff9-b01a-4922-a5d2-b87faec47a2c)
+![A pinned file's menu with Open preview, Open externally, Copy file path, Copy file name and Unpin, in dark mode](plugins/file-pins/docs/pin-menu-dark.png)
 
-![A Moss note in Moss's own editor in bb's panel after a save, with a quiet header](https://github.com/user-attachments/assets/72e28ca7-3c9c-46b3-bca9-035f064c1fd3)
+![The Pin pill in the composer, followed by the files and link to pin](plugins/file-pins/docs/pin-files-pill.png)
 
-![A new comment thread open beside a Moss note in the editor](https://github.com/user-attachments/assets/43b636a2-4e1f-4381-a100-ff85d6d3e87e)
+![Pins on a phone in one row, scrolled partway, with fades on both sides where more pins wait](plugins/file-pins/docs/phone-strip.png)
 
-[Source](plugins/moss-viewer) · [README](plugins/moss-viewer/README.md)
+[Source](plugins/file-pins) · [README](plugins/file-pins/README.md)
 
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/moss-viewer --yes`
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/file-pins --yes`
 
 ### Playgrounds
 
@@ -268,12 +222,6 @@ Answers you can play with: agents put calculators, charts, step-by-step guides, 
 
 Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/playgrounds --yes`
 
-### Saved Places
-
-Your saved places on a map that gets clearer as you zoom, with lists, notes, walking distance between saves, and an Ask agent button that hands the current view to a new thread. It now lives in its own template repository, [brsbl/saved-places](https://github.com/brsbl/saved-places), so you can make a copy with your own Google Maps saves.
-
-Install: `bb plugin install git:https://github.com/brsbl/saved-places.git --yes`
-
 ### Plugin Finder
 
 Find installed and Community plugins with `#plugin` or `@plugin` or let your agent search through the CLI, with full overviews and screenshot links.
@@ -284,101 +232,28 @@ Find installed and Community plugins with `#plugin` or `@plugin` or let your age
 
 Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/at-plugin --yes`
 
-### Timeline Comments
+### Prism Frame
 
-Attaches durable discussion threads to selected timeline text. Users and agents can reply, edit, resolve or reopen comments, review them together, and add open feedback to the composer for follow-up.
+Adds a moving, theme-derived sheen to the app frame, navigation rail, and outer title bar, with matching glass mention pills and distinct selected states. Includes motion, intensity, and independent pill controls.
 
-![Timeline Comments adding a comment from bb's text-selection menu](plugins/timeline-comments/docs/selection-action.png)
+![Prism Frame in light mode with a glass plugin mention](plugins/prism-frame/docs/overview.png)
 
-![An anchored Timeline Comments pill with comment actions and its reply composer](plugins/timeline-comments/docs/screenshot.png)
 
-![Timeline Comments copying an open comment into bb's composer for agent follow-up](plugins/timeline-comments/docs/send-to-agent.png)
+[Source](plugins/prism-frame) · [README](plugins/prism-frame/README.md)
 
-![Timeline Comments List showing an open comment in bb's right panel](plugins/timeline-comments/docs/comments-panel.png)
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/prism-frame --yes`
 
-[Source](plugins/timeline-comments) · [README](plugins/timeline-comments/README.md)
+### Prompt Improver
 
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/timeline-comments --yes`
+Rewrites a rough bb composer draft into a clearer, context-complete prompt for review before you send it. The rewrite can be cancelled or undone without leaving the composer.
 
-### Desktop
+![Prompt Improver working on a composer draft](plugins/improve-prompt/docs/screenshot-running.png)
 
-Turns bb's new-thread page into a Windows XP desktop for your agents. Folders mirror your sidebar, threads open as instant-message windows beside a Buddy List of their project, and a taskbar and Start menu launch XP programs and games, including a real terminal and in-app browser.
+![Prompt Improver returning the revised draft for review](plugins/improve-prompt/docs/screenshot-result.png)
 
-![Desktop with a thread open as an Instant Message window between its project's Buddy List and its Buddy Info](plugins/desktop/docs/screenshot.png)
+[Source](plugins/improve-prompt) · [README](plugins/improve-prompt/README.md)
 
-![The Start menu opened from the bb button, listing bb Explorer, Terminal, Paint, and the games](plugins/desktop/docs/start-menu.png)
-
-[Source](plugins/desktop) · [README](plugins/desktop/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/desktop --yes`
-
-### Ambient
-
-Paints a living generative background behind bb that reacts to your agents: working threads drift through it as lights, threads waiting on you pulse, and finished turns ripple outward. Tune any scene with its own sliders and palette, or ask an agent to write a new one.
-
-![Ambient's Tide scene behind bb with two working agents as lights and the Ambient controls open in the sidebar](plugins/ambient/docs/screenshot.png)
-
-Contour draws a calm night map with muted gold lines and agent peaks.
-
-[Source](plugins/ambient) · [README](plugins/ambient/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/ambient --yes`
-
-### Video Markup
-
-Review product films in bb with inline playback, frame annotations, and version history. Send selected feedback and captured frames to the agent, guided by the bundled Product Demo Direction skill.
-
-![The Video Markup panel with a marked frame, an open frame note, and selected notes in the prompt box](plugins/video-markup/docs/screenshot.png)
-
-[Source](plugins/video-markup) · [README](plugins/video-markup/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/video-markup --yes`
-
-Each `plugin/*` install ref is generated from `main` after CI passes. The separate refs are necessary because bb installs from the root of a git checkout.
-
-## Develop
-
-The root tooling handles the unglamorous shared work: finding plugin workspaces, building them, checking the repository, validating artifacts, and publishing install refs. Runtime code, tests, SDK declarations, and UI stay with the plugin that owns them.
-
-```bash
-npm ci
-npm run check
-npm run new:plugin -- --slug example --name "Example" --description "Adds an example capability."
-```
-
-To work on one plugin, install its workspace directly: `bb plugin install "path:$PWD/plugins/<slug>" --yes`.
-
-See [contributor guidance](CONTRIBUTING.md), the [plugin catalog entry template](tooling/plugin-catalog-entry.md), and [repository tooling](tooling/README.md).
-
-### Pinned Files & Links
-
-Keep a thread's key files and links one click away in a strip above the composer. Ask the agent to pin files from the composer's Pin pill, let agents pin the PR, issue, spec and dev site they work with, and open, unpin or remove pins from their menus.
-
-![A pull request, a Markdown file, a localhost dev server, a Linear issue and a Figma link pinned above the composer](plugins/file-pins/docs/strip.png)
-
-![Unpinned files and links in the ⋯ list above the strip](plugins/file-pins/docs/more-list.png)
-
-![A pinned file's menu with Open preview, Open externally, Copy file path, Copy file name, Unpin and Remove, in dark mode](plugins/file-pins/docs/pin-menu-dark.png)
-
-![The Pin pill in the composer, followed by the files and link to pin](plugins/file-pins/docs/pin-files-pill.png)
-
-![Pins with whole labels on a phone, the last one shortened to fill the row, and the rest in the full-width ⋯ list](plugins/file-pins/docs/phone-more-list.png)
-
-[Source](plugins/file-pins) · [README](plugins/file-pins/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/file-pins --yes`
-
-### Coordinator Mode
-
-Turn any thread into a coordinator that tracks your asks as items, starts sub-threads for them, and moves each item forward only on real evidence such as a merged PR or your approval. Coordinator rules decide what it may do alone, must ask about, or must never do.
-
-![Coordinator panel set-up form with the Ship template](https://github.com/user-attachments/assets/9754ab68-1937-4849-bfd8-b2e57807481d)
-
-![Coordinator tracker with a proposed item waiting in Needs you](https://github.com/user-attachments/assets/d51eaa0b-c084-4dd6-968f-6593a4481ff6)
-
-[Source](plugins/coordinator-mode) · [README](plugins/coordinator-mode/README.md)
-
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/coordinator-mode --yes`
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/improve-prompt --yes`
 
 ### Server Switcher
 
@@ -392,14 +267,50 @@ See which bb server you are on and switch to any other server on your bb account
 
 Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/server-switcher --yes`
 
-### Agent Channels
+### Theme Preview
 
-Run a team of bb threads from one lead: skills to delegate work, relay your decisions, collect results, and report back briefly, plus a right-panel view that gives each agent-to-agent conversation its own channel and flags reports waiting on you. Its defaults come from your own AGENTS.md, CLAUDE.md, skills, and memory, quoted in Settings.
+A skeleton of the bb app in every configuration — sidebar, splits, panels, overlays, real thread timelines and controls — drawn from the active theme's tokens, so a palette can be judged before it ships.
 
-![A lead's Agent Channels panel, with one channel per agent and the conversation in order](plugins/delegation/docs/channels.png)
+![Theme Preview in bb](plugins/theme-preview/docs/screenshot.png)
 
-![Agent Channels' settings: one table of models by role, with when a lead creates each role](plugins/delegation/docs/settings.png)
+[Source](plugins/theme-preview) · [README](plugins/theme-preview/README.md)
 
-[Source](plugins/delegation) · [README](plugins/delegation/README.md)
+The [official Theme Preview plugin](https://github.com/get-bb/bb/tree/main/plugins/theme-preview) is available in bb’s Extensions. [Original install branch `@plugin/theme-preview`](https://github.com/brsbl/bb-plugins/tree/plugin/theme-preview).
 
-Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/delegation --yes`
+### Thread Hover Cards
+
+Shows a thread's live status, latest agent update, execution context, repository, and pull request without leaving the sidebar. Collapsed sections get a compact summary of their thread count and attention state.
+
+![A thread hover card showing live worker and repository context](plugins/thread-hover-cards/docs/screenshot.png)
+
+![A collapsed section hover card summarizing its scope, activity, and attention state](plugins/thread-hover-cards/docs/screenshot-section.png)
+
+[Source](plugins/thread-hover-cards) · [README](plugins/thread-hover-cards/README.md)
+
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/thread-hover-cards --yes`
+
+### Thread Organizer
+
+Organizes work into configurable workflow sections that agents follow, and keeps unread idle threads in Inbox. Sections can opt out of Inbox so their unread threads stay in place. Each section can carry an entry prompt that every arriving thread receives, so a review section can start a review and a testing section can ask for evidence.
+
+![Thread Organizer showing the current development-phase sections in bb's sidebar](plugins/thread-organizer/docs/screenshot.png)
+
+![Thread Organizer workflow settings](plugins/thread-organizer/docs/settings.png)
+
+[Source](plugins/thread-organizer) · [README](plugins/thread-organizer/README.md)
+
+Install: `bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/thread-organizer --yes`
+
+## Develop
+
+Each plugin has its own workspace under `plugins/`. After CI passes on `main`, the publish workflow generates the `plugin/*` install branches.
+
+```bash
+npm ci
+npm run check
+npm run new:plugin -- --slug example --name "Example" --description "Adds an example capability."
+```
+
+To work on one plugin, install its workspace directly: `bb plugin install "path:$PWD/plugins/<slug>" --yes`.
+
+See [contributor guidance](CONTRIBUTING.md), the [plugin catalog entry template](tooling/plugin-catalog-entry.md), and [repository tooling](tooling/README.md).

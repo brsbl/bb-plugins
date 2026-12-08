@@ -9,6 +9,7 @@
     "dist",
     "docs",
     "README.md",
+    "PLUGIN_OVERVIEW.md",
     "skills"
   ],
   "scripts": {

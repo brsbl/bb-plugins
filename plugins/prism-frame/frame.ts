@@ -3,7 +3,8 @@ import { createRenderer } from "./renderer.js";
 
 export interface Options { pills: boolean; speed: number; strength: number }
 const FRAME = '.group\\/sidebar-wrapper';
-const SURFACES = `${FRAME}[data-framed], [data-testid="app-nav-rail"], [data-testid="app-window-title-bar"]`;
+// The framed shell is already behind the rail, Settings cell and rounded cards.
+const SURFACES = `${FRAME}[data-framed], [data-testid="app-nav-rail"]:not([data-framed] *)`;
 const gradient = (colors: Derived["palette"]) => `linear-gradient(120deg, ${colors.map(css).join(", ")})`;
 
 export function mountFrame(options: Options) {
@@ -24,11 +25,14 @@ export function mountFrame(options: Options) {
   const stop = () => { cancelAnimationFrame(raf); raf = 0; last = 0; };
   const draw = (now: number) => {
     raf = 0;
-    if (disposed || document.hidden || ![...surfaces.values()].some(surface => surface.renderer)) { last = 0; return; }
+    // A layer another stylesheet hides (Ambient does) has no boxes; drawing it would only spend GPU time.
+    const shown = [...surfaces].filter(([, surface]) => surface.renderer && surface.layer.getClientRects().length > 0);
+    // Stopping is safe: a stylesheet change or resize reschedules the loop.
+    if (disposed || document.hidden || shown.length === 0) { last = 0; return; }
     if (!last || now - last >= 1000 / 30) {
       if (last && !reduced.matches) elapsed += Math.min(0.1, (now - last) / 1000) * options.speed;
       last = now;
-      const bounds = [...surfaces].map(([target, surface]) => ({ surface, rect: target.getBoundingClientRect() }));
+      const bounds = shown.map(([target, surface]) => ({ surface, rect: target.getBoundingClientRect() }));
       const area = bounds.reduce((sum, { rect }) => sum + rect.width * rect.height, 0);
       const scale = Math.min(devicePixelRatio || 1, 1, Math.sqrt(900000 / Math.max(1, area)));
       for (const { surface, rect } of bounds) {
@@ -114,11 +118,6 @@ export function mountFrame(options: Options) {
       [data-prism-frame-layer] {
         position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; overflow: hidden;
         background: ${gradient(theme.palette)};
-      }
-      ${FRAME} > [data-prism-frame-layer] {
-        box-sizing: border-box; padding: inherit;
-        mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-        mask-composite: exclude;
       }
       [data-prism-frame-canvas] { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       ${pillStyles}
