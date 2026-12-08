@@ -1,5 +1,5 @@
 import { chmod, link, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExperimentalHostWatchListener, ExperimentalHostWatchOptions } from "@get-bb/plugin-sdk/host";
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
@@ -18,6 +18,11 @@ const meta = (id = ID, title = "Plan", extra: Record<string, unknown> = {}) => J
 /** The UUIDs the host names its nth temp or held file with, in these tests. */
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const helpers = mossEditorHost;
+
+vi.mock("node:os", async (original) => ({
+  ...(await original<typeof import("node:os")>()),
+  homedir: vi.fn(),
+}));
 
 interface FakeWatch {
   options: ExperimentalHostWatchOptions;
@@ -73,6 +78,7 @@ function createHost(openForEditing?: (path: string) => Promise<unknown>) {
 
 beforeEach(async () => {
   home = await realpath(await mkdtemp(join(tmpdir(), "moss-editor-")));
+  vi.mocked(homedir).mockReturnValue(home);
   await mkdir(join(home, "Moss", "Notes"), { recursive: true });
   paths = new TestPaths();
   watchers = [];
@@ -81,7 +87,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await host.experimental_dispose();
-  vi.unstubAllEnvs();
   vi.useRealTimers();
   await rm(home, { recursive: true, force: true });
 });
@@ -124,7 +129,6 @@ const put = (file: Moss.MossNoteFile, text: string): Moss.MossFileOp => ({ kind:
 
 describe("reading a note", () => {
   it("lets Moss initialize an eligible note once, then opens the editor after metadata exists", async () => {
-    vi.stubEnv("HOME", home);
     const plan = await note("Notes/Plan", { meta: null, comments: "{}", layout: "{}" });
     const openForEditing = vi.fn(async () => {
       await writeFile(plan.path, "# Plan\n\nInitialized in Moss.\n");
@@ -149,7 +153,6 @@ describe("reading a note", () => {
   });
 
   it("leaves external folders, folder containers, sibling Markdown and existing invalid metadata alone", async () => {
-    vi.stubEnv("HOME", home);
     const external = await note("Notes/External/Reference", { meta: null });
     const container = await note("Notes/Projects", { meta: null });
     await writeFile(join(container.directory, ".folder.json"), "{}");
