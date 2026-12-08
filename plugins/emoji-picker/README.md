@@ -1,6 +1,6 @@
 # Emoji Picker
 
-Type `:` in a composer to open the emoji picker. Pick an emoji to replace that colon, keeping the rest of your draft. Search by name, keyword, shortcode, or emoji; browse eight categories; choose a skin tone; and return to recently used emojis.
+Type `:` in a composer and pause to open the emoji picker. Enter or Space dismisses it and keeps your draft. Pick an emoji to replace that colon, keeping the rest of your draft. Search by name, keyword, shortcode, or emoji; browse eight categories; choose a skin tone; and return to recently used emojis.
 
 ![Emoji picker with category browsing and skin tone selection](docs/composer.png)
 
