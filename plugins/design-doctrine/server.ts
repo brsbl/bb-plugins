@@ -1293,6 +1293,8 @@ export default async function plugin(bb: BbPluginApi) {
   let retryPublicationAt: number | null = null;
 
   async function publicationInFlight(direct = false): Promise<boolean> {
+    const { autoMergeDirectRules } = await settings.get();
+    if (autoMergeDirectRules) retryPublicationAt = Date.now() + PUBLICATION_RETRY_MS;
     const source = await publicationSource();
     if (!source) return false;
     const open = await readOpenPublications(source);
@@ -1302,11 +1304,13 @@ export default async function plugin(bb: BbPluginApi) {
     };
     // A direct rule reviews the pending chain and allocates its next unused ID.
     // Archive harvests retain their existing one-publication-at-a-time behavior.
-    if (direct && !(await settings.get()).autoMergeDirectRules) {
+    if (direct && !autoMergeDirectRules) {
       directPublicationBase(source, open);
       return false;
     }
-    retryPublicationAt = open.length ? Date.now() + PUBLICATION_RETRY_MS : null;
+    if (!autoMergeDirectRules || (!direct && !open.length)) {
+      retryPublicationAt = open.length ? Date.now() + PUBLICATION_RETRY_MS : null;
+    }
     // Strict branch protection blocks auto-merge on a branch that fell behind
     // main, and nothing else updates it. Every drain retries, by which time
     // GitHub has recomputed the merge state.
@@ -1533,11 +1537,13 @@ export default async function plugin(bb: BbPluginApi) {
   function drainStep(attempted: Set<string>): void {
     harvestQueue = harvestQueue
       .then(async () => {
-        const next = harvest
-          .pendingThreads()
-          .find((thread) => !attempted.has(thread.threadId));
+        const pending = harvest.pendingThreads();
+        const next = pending.find((thread) => !attempted.has(thread.threadId));
         if (!next) {
-          retryPublicationAt = null;
+          if (!pending.length) {
+            if ((await settings.get()).autoMergeDirectRules) await publicationInFlight();
+            else retryPublicationAt = null;
+          }
           return false;
         }
         if (await publicationInFlight(harvest.hasPendingDirectRule(next.threadId))) return false;

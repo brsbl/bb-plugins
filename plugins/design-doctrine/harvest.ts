@@ -966,26 +966,15 @@ export function createHarvest(dependencies: HarvestDependencies) {
       );
       return;
     }
-    let committed = false;
+    let finished = false;
     try {
-      await harvestThreadInto(publication.root, threadId, projectId, () => {
-        committed = true;
+      await harvestThreadInto(publication.root, threadId, projectId, async () => {
+        finished = true;
+        const url = await publication.finish(true);
+        if (url) bb.log.info(`doctrine harvest: published ${url}`);
       });
     } finally {
-      const url = await publication
-        .finish(committed)
-        .catch((error: unknown) => {
-          bb.log.warn(
-            `doctrine harvest: publishing the batch failed, it will be retried: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
-          return null;
-        });
-      if (url) {
-        bb.log.info(`doctrine harvest: published ${url}`);
-        onChange();
-      }
+      if (!finished) await publication.finish(false);
     }
   }
 
@@ -993,7 +982,7 @@ export function createHarvest(dependencies: HarvestDependencies) {
     doctrineRoot: string,
     threadId: string,
     projectId: string,
-    markCommitted: () => void,
+    publishCommitted: () => Promise<void>,
   ): Promise<void> {
     try {
       await ensureRuleTreeClean(doctrineRoot);
@@ -1229,13 +1218,13 @@ export function createHarvest(dependencies: HarvestDependencies) {
           () => validateRules(root),
           catalogHead,
         );
+        await publishCommitted();
         for (const draft of drafts) {
           setWrittenPath(draft.stored.id, draft.file.relativePath);
           bb.log.info(
             `doctrine harvest: committed ${draft.file.relativePath} from ${pendingThreadId} — ${draft.stored.reason ?? "approved"}`,
           );
         }
-        markCommitted();
         markProcessed(pendingThreadId, `approved:${drafts.length}`);
         return "done";
       } catch (error) {

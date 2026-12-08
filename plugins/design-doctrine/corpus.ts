@@ -281,7 +281,7 @@ export async function openPublication(
     async finish(committed) {
       try {
         if (!committed) return null;
-        return await publish(source, directory, signal, direct, direct?.parents?.length ? base : undefined);
+        return await publish(source, directory, base, signal, direct);
       } finally {
         await git(
           repositoryRoot,
@@ -297,13 +297,18 @@ export async function openPublication(
 async function publish(
   source: CorpusSource,
   directory: string,
+  reviewedBase: string,
   signal?: AbortSignal,
   direct?: DirectPublication,
-  pinnedBase?: string,
 ): Promise<string | null> {
   // A batch can take minutes to write, and the base branch keeps moving; replay
   // it onto the branch as it is now so the pull request never starts behind.
-  const base = pinnedBase ?? await fetchedCommit(source, source.baseBranch, signal);
+  const base = direct?.parents?.length ? reviewedBase : await fetchedCommit(source, source.baseBranch, signal);
+  if (direct?.autoMerge && await git(directory, [
+    "diff", "--name-only", reviewedBase, base, "--", join(source.prefix, "rules"),
+  ], signal)) {
+    throw new Error("The rule corpus changed during review; retry against the current corpus");
+  }
   try {
     await git(directory, ["rebase", "--quiet", base], signal);
   } catch (error) {

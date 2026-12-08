@@ -1514,6 +1514,47 @@ describe("direct rule recording", () => {
     }
   });
 
+  it("keeps a reviewed rule queued when publishing fails and retries the same proposal", async () => {
+    const root = await makeDoctrineRoot();
+    const { harness } = await startPlugin(root, {
+      propose: () => [],
+      review: () => ({ approve: true, reason: "Direct feedback supports this rule" }),
+      reviewerPrompts: [],
+      harvesterPrompts: [],
+    });
+    const github = vi.spyOn(corpus, "resolveGitHubRepository").mockResolvedValue("example/rules");
+    const data = vi.spyOn(corpus, "pluginDataDirectory").mockReturnValue(join(tmpdir(), "doctrine-test-data"));
+    const open = vi.spyOn(corpus, "readOpenPublications").mockResolvedValue([]);
+    const finish = vi.fn(async (committed: boolean) => {
+      if (!committed) return null;
+      if (finish.mock.calls.length === 1) {
+        // A discarded publication checkout is recreated at the same base when retried.
+        await execFileAsync("git", ["-C", root, "reset", "--hard", "HEAD^"]);
+        throw new Error("Required checks unavailable");
+      }
+      return "https://github.com/example/rules/pull/1";
+    });
+    const publication = vi.spyOn(corpus, "openPublication").mockResolvedValue({ root, finish });
+    try {
+      await harness.behavior.setSettings({ doctrinePath: root, autoMergeDirectRules: true });
+      const first = await harness.behavior.callRpc("experimental_addRule", directInput());
+      await waitFor(async () => finish.mock.results.length === 1 &&
+        (await harness.behavior.runCli(["harvest", "status", "--thread", "thr_direct"])).stdout!.includes('"written_path": null'),
+        "first publication did not remain queued");
+      const second = await harness.behavior.callRpc("experimental_addRule", directInput());
+      expect(second).toMatchObject({ proposalId: (first as { proposalId: number }).proposalId });
+      expect((await settle(harness))[0].written_path).toBe("rules/visual/ddr_002.md");
+      expect(finish).toHaveBeenCalledTimes(2);
+      expect(publication).toHaveBeenCalledWith(
+        expect.objectContaining({ baseBranch: "main" }), undefined,
+        { originThreadId: "thr_origin", title: directInput().title, autoMerge: true },
+      );
+    } finally {
+      await harness.lifecycle.dispose();
+      github.mockRestore(); data.mockRestore(); open.mockRestore(); publication.mockRestore();
+    }
+  });
+
   it("prioritizes direct recording over archives waiting on an open publication", async () => {
     const { bb, harness } = createFakePluginHost({ pluginId: "design-doctrine" });
     const harvest = createHarvest({
