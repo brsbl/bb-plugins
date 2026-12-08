@@ -1555,6 +1555,32 @@ describe("direct rule recording", () => {
     }
   });
 
+  it("records a rule's location when its created pull request could not be armed", async () => {
+    const root = await makeDoctrineRoot();
+    const { harness } = await startPlugin(root, {
+      propose: () => [],
+      review: () => ({ approve: true, reason: "Direct feedback supports this rule" }),
+      reviewerPrompts: [],
+      harvesterPrompts: [],
+    });
+    const github = vi.spyOn(corpus, "resolveGitHubRepository").mockResolvedValue("example/rules");
+    const data = vi.spyOn(corpus, "pluginDataDirectory").mockReturnValue(join(tmpdir(), "doctrine-test-data"));
+    const open = vi.spyOn(corpus, "readOpenPublications").mockResolvedValue([]);
+    const publication = vi.spyOn(corpus, "openPublication").mockResolvedValue({
+      root,
+      finish: async () => {
+        throw new corpus.PublicationSetupError("https://github.com/example/rules/pull/1", new Error("Auto-merge unavailable"));
+      },
+    });
+    try {
+      await harness.behavior.callRpc("experimental_addRule", directInput());
+      expect((await settle(harness))[0].written_path).toBe("rules/visual/ddr_002.md");
+    } finally {
+      await harness.lifecycle.dispose();
+      github.mockRestore(); data.mockRestore(); open.mockRestore(); publication.mockRestore();
+    }
+  });
+
   it("prioritizes direct recording over archives waiting on an open publication", async () => {
     const { bb, harness } = createFakePluginHost({ pluginId: "design-doctrine" });
     const harvest = createHarvest({

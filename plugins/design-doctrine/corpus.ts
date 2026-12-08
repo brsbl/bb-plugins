@@ -39,6 +39,13 @@ interface DirectPublication {
   autoMerge?: boolean;
 }
 
+/** A PR already exists, even though GitHub could not finish setting it up. */
+export class PublicationSetupError extends Error {
+  constructor(readonly url: string, cause: unknown) {
+    super("The rule pull request was created but GitHub could not finish setting it up", { cause });
+  }
+}
+
 async function git(
   cwd: string,
   args: string[],
@@ -365,7 +372,8 @@ async function publish(
   } catch (error) {
     // Keep a created PR intact if stack registration needs repair; deleting its
     // branch would discard a reviewable rule after it was already published.
-    if (!createdUrl) await git(
+    if (createdUrl) throw new PublicationSetupError(createdUrl, error);
+    await git(
       directory,
       ["push", "--quiet", "--delete", "origin", branch],
       signal,

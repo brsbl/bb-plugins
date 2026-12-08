@@ -5,6 +5,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
 import type { ProposalVerdict } from "./activity";
+import { PublicationSetupError } from "./corpus";
 import {
   commitNewRuleFiles,
   ensureRuleTreeClean,
@@ -970,8 +971,13 @@ export function createHarvest(dependencies: HarvestDependencies) {
     try {
       await harvestThreadInto(publication.root, threadId, projectId, async () => {
         finished = true;
-        const url = await publication.finish(true);
-        if (url) bb.log.info(`doctrine harvest: published ${url}`);
+        try {
+          const url = await publication.finish(true);
+          if (url) bb.log.info(`doctrine harvest: published ${url}`);
+        } catch (error) {
+          if (!(error instanceof PublicationSetupError)) throw error;
+          bb.log.warn(`doctrine harvest: ${error.message}: ${error.url}`);
+        }
       });
     } finally {
       if (!finished) await publication.finish(false);
