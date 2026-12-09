@@ -3,7 +3,8 @@ import { createRenderer } from "./renderer.js";
 
 export interface Options { pills: boolean; speed: number; strength: number }
 const FRAME = '.group\\/sidebar-wrapper';
-const SURFACES = `${FRAME}[data-framed], [data-testid="app-nav-rail"], [data-testid="app-window-title-bar"]`;
+// The framed shell is already behind the rail, Settings cell and rounded cards.
+const SURFACES = `${FRAME}[data-framed], [data-testid="app-nav-rail"]:not([data-framed] *)`;
 const gradient = (colors: Derived["palette"]) => `linear-gradient(120deg, ${colors.map(css).join(", ")})`;
 
 export function mountFrame(options: Options) {
@@ -117,11 +118,6 @@ export function mountFrame(options: Options) {
       [data-prism-frame-layer] {
         position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; overflow: hidden;
         background: ${gradient(theme.palette)};
-      }
-      ${FRAME} > [data-prism-frame-layer] {
-        box-sizing: border-box; padding: inherit;
-        mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-        mask-composite: exclude;
       }
       [data-prism-frame-canvas] { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       ${pillStyles}
