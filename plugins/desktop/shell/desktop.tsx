@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { tileRects } from "../core";
+import { appPlacement } from "../windows/app-placement";
 import { setAppOpener } from "../bridge";
 import { useDesktopEnabled } from "../enabled";
 import { disposeWindow, windowSize } from "../programs/registry";
@@ -50,17 +50,9 @@ function AppOpener() {
         manager.open(spec);
         return;
       }
-      const area = workAreaRect();
-      const size = windowSize(spec);
-      const right = chat.rect.x + chat.rect.width + 8;
-      const left = chat.rect.x - size.width - 8;
-      const fitsRight = right + size.width <= area.x + area.width;
-      let rect = { ...size, x: fitsRight ? right : left, y: chat.rect.y, height: chat.rect.height };
-      if (!fitsRight && left < area.x) {
-        const [chatRect, appRect] = tileRects(2, area);
-        manager.move(chat.id, chatRect!);
-        rect = appRect!;
-      }
+      const placement = appPlacement(chat, manager.windows, windowSize(spec), workAreaRect());
+      if (placement.chat !== null) manager.move(chat.id, placement.chat, placement.attached);
+      const rect = placement.app;
       manager.open(spec, rect);
       // Opening an existing window focuses it. Move it alongside the requested chat as well.
       manager.move(windowId(spec), rect);
