@@ -1,6 +1,6 @@
 ## Pick where you type
 
-Type `:` in the composer and pause for 250 ms, then click an emoji. Continuing to type or leaving the composer before the picker opens cancels it. It replaces the colon and keeps the rest of your message. Dismiss the picker to keep the colon as punctuation; choosing an emoji never sends the message.
+Type `:` in the composer and pause for 400 ms, then click an emoji. Continuing to type or leaving the composer before the picker opens cancels it. It replaces the colon and keeps the rest of your message. Dismiss the picker to keep the colon as punctuation; choosing an emoji never sends the message.
 
 On desktop, the picker opens above the colon, or below when space is tight. On mobile, it opens in a drawer.
 
