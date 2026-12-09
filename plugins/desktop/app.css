@@ -1939,29 +1939,22 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
   min-height: 0 !important; /* bb sets the expanded composer's minimum inline. */
 }
 
-/* Prompt drawers size to the IM window, not the browser behind it. */
+/*
+ * bb sizes the Waiting on you drawer by the browser viewport: 60% of it, or a third on a phone-width screen. Here the
+ * same rules apply to the IM window, so a small window gets bb's phone layout and the drawer never outgrows it.
+ */
 .bbd-im-chat {
   container-type: size;
 }
 
-.bbd-im-chat section[aria-label="Waiting on you"] > div:not([hidden]),
-.bbd-im-chat section[aria-label="Background commands"] > [role="region"] {
-  max-height: 25cqh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.bbd-im-chat section[aria-label="Waiting on you"] [class~="max-h-[60vh]"] {
+  max-height: 60cqh;
 }
 
-/* The waiting drawer's composer overlap otherwise covers the next activity row. */
-.bbd-im-chat section[aria-label="Waiting on you"] {
-  z-index: auto;
-  margin-bottom: 0;
-  padding-bottom: 0;
-  border-bottom-width: 1px;
-}
-
-.bbd-im-chat section:is([aria-label="Waiting on you"], [aria-label="Background commands"]) {
-  border-radius: 0;
-  box-shadow: none;
+@container (max-width: 639.98px) {
+  .bbd-im-chat section[aria-label="Waiting on you"] :is([class~="max-h-[60vh]"], [class~="max-h-80"]) {
+    max-height: calc(33cqh - 2.5rem);
+  }
 }
 
 /*
