@@ -1591,8 +1591,8 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
 }
 
 .bbd-im-chat .sticky.bottom-0 > .relative {
-  /* Keep the sticky footer opaque as messages scroll beneath it. */
-  background: var(--bbd-im-paper);
+  /* Opaque, or the transcript scrolling beneath shows through the composer. */
+  background: var(--bbd-im-face);
   border-top: 1px solid var(--bbd-im-light);
 }
 
@@ -1945,6 +1945,24 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
  */
 .bbd-im-chat {
   container-type: size;
+}
+
+/*
+ * bb's compact chat tones its prompt cards against the sidebar, which makes Waiting on you darker than the command row
+ * it overlaps. AIM's prompt area takes the thread view's tone, so the two read as one card as they do in a bb thread.
+ */
+.bbd-im-chat [data-scroll-footer] {
+  --surface-recessed-solid: color-mix(in oklab, var(--ink) 6%, var(--canvas));
+  --surface-recessed-soft-solid: color-mix(in oklch, var(--ink) 4.2%, var(--canvas));
+  --surface-raised-solid: color-mix(in oklab, var(--ink) 2.5%, var(--canvas));
+}
+
+/*
+ * Desktop's own .border utility also matches cards rendered inside its windows, and its stylesheet loads after theirs,
+ * so it beats their border-b-0. That drew a line across the command row Waiting on you tucks over.
+ */
+.bbd-im-chat section[aria-label="Waiting on you"].border-b-0 {
+  border-bottom-width: 0;
 }
 
 .bbd-im-chat section[aria-label="Waiting on you"] [class~="max-h-[60vh]"] {
