@@ -1939,6 +1939,31 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
   min-height: 0 !important; /* bb sets the expanded composer's minimum inline. */
 }
 
+/* Prompt drawers size to the IM window, not the browser behind it. */
+.bbd-im-chat {
+  container-type: size;
+}
+
+.bbd-im-chat section[aria-label="Waiting on you"] > div:not([hidden]),
+.bbd-im-chat section[aria-label="Background commands"] > [role="region"] {
+  max-height: 25cqh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The waiting drawer's composer overlap otherwise covers the next activity row. */
+.bbd-im-chat section[aria-label="Waiting on you"] {
+  z-index: auto;
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom-width: 1px;
+}
+
+.bbd-im-chat section:is([aria-label="Waiting on you"], [aria-label="Background commands"]) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
 /*
  * AIM's IM window had one Send, in its bottom strip: the strip's Send (instant-message.tsx) clicks this button, so bb's
  * own Send and Stop run are hidden here. Voice input, which takes the same slot on touch screens, keeps bb's button.
