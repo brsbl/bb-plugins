@@ -1591,8 +1591,8 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
 }
 
 .bbd-im-chat .sticky.bottom-0 > .relative {
-  /* Opaque, or the transcript scrolling beneath shows through the composer. */
-  background: var(--bbd-im-face);
+  /* Keep the sticky footer opaque as messages scroll beneath it. */
+  background: var(--bbd-im-paper);
   border-top: 1px solid var(--bbd-im-light);
 }
 
@@ -1600,8 +1600,14 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
   display: none;
 }
 
+/* bb centers both columns on a reading width. In AIM the two fields resize with the window. */
+.bbd-im-chat .thread-scrollbar > div > .mx-auto:has(+ [data-scroll-footer]) {
+  max-width: none;
+}
+
 /* The message box lines up with the transcript above it, as AIM's two fields do. */
 .bbd-im-chat .sticky.bottom-0 > .relative > .px-4 {
+  max-width: none;
   padding: 4px 0 2px;
 }
 
@@ -1926,6 +1932,11 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
   border-color: var(--bbd-im-shadow) var(--bbd-im-light) var(--bbd-im-light) var(--bbd-im-shadow);
   background: var(--bbd-im-paper);
   box-shadow: inset 1px 1px 0 color-mix(in oklab, var(--ink) 14%, transparent);
+}
+
+/* Start at one line and let the editor grow and scroll as the draft fills the IM window. */
+.bbd-im-chat [data-follow-up-composer-anchor] [data-promptbox-editor-scroll] {
+  min-height: 0 !important; /* bb sets the expanded composer's minimum inline. */
 }
 
 /*
