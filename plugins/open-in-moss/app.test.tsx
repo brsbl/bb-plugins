@@ -81,7 +81,7 @@ describe("Markdown link interception", () => {
   it("opens bb FileLink Markdown anchors through the plugin route", async () => {
     const fetch = vi.fn(async () => ({ ok: true }));
     vi.stubGlobal("fetch", fetch);
-    const anchor = link(`./${encodeURIComponent("/root/Moss/Notes/My Tweets.md")}`);
+    const anchor = link(`./${encodeURIComponent("/workspace/Sample Project/Checklist.md")}`);
     const bbPreview = vi.fn();
     anchor.addEventListener("click", bbPreview);
 
@@ -93,7 +93,7 @@ describe("Markdown link interception", () => {
     expect(fetch).toHaveBeenCalledWith(
       "/api/v1/plugins/open-in-moss/http/open",
       expect.objectContaining({
-        body: JSON.stringify({ path: "/root/Moss/Notes/My Tweets.md" }),
+        body: JSON.stringify({ path: "/workspace/Sample Project/Checklist.md" }),
       }),
     );
   });
@@ -272,7 +272,7 @@ describe("Moss Viewer", () => {
     await vi.waitFor(() => expect(opensInMoss()).toBe(false));
     vi.mocked(fetch).mockClear();
 
-    const anchor = link(`./${encodeURIComponent("/root/Moss/Notes/My Tweets.md")}`);
+    const anchor = link(`./${encodeURIComponent("/workspace/Sample Project/Checklist.md")}`);
     const bbPreview = vi.fn();
     anchor.addEventListener("click", bbPreview);
     const event = click(anchor.firstElementChild!);
