@@ -4,7 +4,7 @@ Plugins for [bb](https://getbb.app). Choose a plugin for installation and usage,
 
 ## Plugins
 
-13 of the 21 plugins are published in [BB Community](https://getbb.app/marketplace/v2/marketplace.json).
+13 of the 20 plugins are published in [BB Community](https://getbb.app/marketplace/v2/marketplace.json).
 
 | Plugin | Screenshot |
 | --- | --- |
@@ -22,7 +22,6 @@ Plugins for [bb](https://getbb.app). Choose a plugin for installation and usage,
 | [Thread Hover Cards](plugins/thread-hover-cards/README.md) · [Published](https://getbb.app/marketplace/thread-hover-cards)<br>Hover over a thread to see its status, latest agent update, and pull request without leaving the sidebar. | [<img src="plugins/thread-hover-cards/docs/screenshot.png" alt="A thread hover card showing live worker and repository context" width="180">](plugins/thread-hover-cards/docs/screenshot.png) |
 | [Thread Organizer](plugins/thread-organizer/README.md) · [Published](https://getbb.app/marketplace/thread-organizer)<br>Group threads into workflow sections, keep unread results in Inbox, and set a prompt for threads entering a section. | [<img src="plugins/thread-organizer/docs/screenshot.png" alt="Thread Organizer showing the current development-phase sections in bb&#x27;s sidebar" width="180">](plugins/thread-organizer/docs/screenshot.png) |
 | [Compact Links](plugins/url-pills/README.md) · Not listed<br>Turn long URLs and file paths into compact, clickable pills in drafts and conversations. | [<img src="https://github.com/user-attachments/assets/50b2bbde-30f6-4ac2-9060-a92d04a6bc07" alt="SaaS and localhost links in drafts and conversations" width="180">](https://github.com/user-attachments/assets/50b2bbde-30f6-4ac2-9060-a92d04a6bc07) |
-| [Design Doctrine](plugins/design-doctrine/README.md) · Not listed<br>Save recurring design feedback as rules that agents can search and apply during design and review. | [<img src="plugins/design-doctrine/docs/screenshot.png" alt="Design Doctrine&#x27;s searchable rule library open in bb" width="180">](plugins/design-doctrine/docs/screenshot.png) |
 | [Desktop](plugins/desktop/README.md) · Not listed<br>Open threads as instant messages on a Windows XP–style desktop. Browse projects in the Buddy List and launch apps from the Start menu. | [<img src="plugins/desktop/docs/screenshot.png" alt="Desktop with a thread open as an Instant Message window between its project&#x27;s Buddy List and its Buddy Info" width="180">](plugins/desktop/docs/screenshot.png) |
 | [Image Carousel](plugins/image-carousel/README.md) · Not listed<br>Browse screenshots inline, one at a time, or compare a before-and-after pair side by side. | [<img src="plugins/image-carousel/docs/before-after.png" alt="A before/after carousel in a bb thread showing two sample layouts side by side" width="180">](plugins/image-carousel/docs/before-after.png) |
 | [Inline Decisions](plugins/inline-action-cards/README.md) · Not listed<br>Review agent questions, decisions, and draft replies from across your threads in **Waiting on you**. | [<img src="https://github.com/user-attachments/assets/4986e8a9-3d80-43e9-9941-b684970b0140" alt="A decision awaiting a response in the Waiting on you drawer" width="180">](https://github.com/user-attachments/assets/4986e8a9-3d80-43e9-9941-b684970b0140) |
