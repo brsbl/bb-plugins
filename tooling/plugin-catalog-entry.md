@@ -8,4 +8,4 @@ The root README lists every workspace under `plugins/`, with published plugins f
 
 Check publication against the [BB Community catalog](https://getbb.app/marketplace/v2/marketplace.json). Match the source repository and plugin directory or release tag prefix. Link **Published** to the plugin’s page at `https://getbb.app/marketplace/<id>`. Use **Not listed** otherwise.
 
-Use a screenshot from the plugin README and link the thumbnail to its full-size image. Keep additional views and install commands in the plugin README. When refreshing the catalog, verify that each image loads and that its alt text describes the visible workflow.
+Use a screenshot from the plugin README or the plugin’s BB Community listing and link the thumbnail to its full-size image. Keep additional views and install commands in the plugin README. When refreshing the catalog, verify that each image loads and that its alt text describes the visible workflow.

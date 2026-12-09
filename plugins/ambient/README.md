@@ -8,7 +8,7 @@ and errors ripple red. Open **Ambient** in the sidebar footer to switch scenes,
 drag the scene's sliders, recolor its palette, and set how much of it shows
 through bb's surfaces.
 
-![Poppy Hill in Ambient, with orange flowers and a green hillside visible behind the bb composer](docs/poppy-hill.jpg)
+![Ambient's Tide scene behind bb with two working agents as lights and the Ambient controls open in the sidebar](docs/screenshot.png)
 
 Agents collaborate on the scene through the `ambient` tool. They can read the
 shader contract, write a new scene with its own sliders, get compile errors back,
