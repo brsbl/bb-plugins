@@ -550,7 +550,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   const { Original } = props;
   const panelRef = useRef<HTMLDivElement>(null);
   // The parent keys this tab by its file, so the first request is the file for its lifetime.
-  const [{ initial, loadInitial }] = useState(() => ({ initial: props.initial, loadInitial: props.loadInitial }));
+  const [initial] = useState(props.initial);
+  const { loadInitial } = props;
   const rpc = useRpc<typeof rpcContract>();
   const rpcRef = useRef(rpc);
   rpcRef.current = rpc;
@@ -623,8 +624,10 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     load.then(
       (result) => {
         if (read !== reads.current) return;
-        if (result.moss) setStack({ note: result, back: [] });
-        else if (result.message !== null) setMissing(result.message);
+        if (result.moss) {
+          setStack((current) => current.note && noteKey(current.note) === noteKey(result)
+            ? current : { note: result, back: [] });
+        } else if (result.message !== null) setMissing(result.message);
         else setOriginal(true);
       },
       () => {
