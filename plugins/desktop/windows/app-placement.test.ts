@@ -18,5 +18,20 @@ describe("opening an app beside a conversation", () => {
     expect(placement.attached[buddy.id]!.y).toBe(placement.chat!.y);
     expect(placement.attached[buddy.id]!.height).toBe(placement.chat!.height);
     expect(placement.attached[buddy.id]!.x).toBeGreaterThanOrEqual(0);
+    expect(placement.attached[buddy.id]!.x + placement.attached[buddy.id]!.width).toBeLessThanOrEqual(placement.chat!.x);
+    expect(placement.chat!.x + placement.chat!.width).toBeLessThanOrEqual(placement.app.x);
   });
+});
+
+it("uses the left side when a visible Info window occupies the right side", () => {
+  const info: DesktopWindow = { ...buddy, id: "panel:a", spec: { kind: "panel", threadId: "a" }, rect: { x: 1058, y: 100, width: 320, height: 500 } };
+  const placement = appPlacement(chat, [chat, info], { width: 300, height: 300 }, { x: 0, y: 0, width: 1440, height: 850 });
+  expect(placement.chat).toBeNull();
+  expect(placement.app.x + placement.app.width).toBeLessThanOrEqual(chat.rect.x);
+});
+it("keeps two readable primary windows when docks cannot fit", () => {
+  const placement = appPlacement(chat, [chat, buddy], { width: 600, height: 400 }, { x: 0, y: 0, width: 800, height: 850 });
+  expect(placement.chat!.width).toBeGreaterThanOrEqual(320);
+  expect(placement.app.width).toBeGreaterThanOrEqual(320);
+  expect(placement.chat!.x + placement.chat!.width).toBeLessThanOrEqual(placement.app.x);
 });

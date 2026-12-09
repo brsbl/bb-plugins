@@ -51,7 +51,10 @@ function AppOpener() {
         return;
       }
       const placement = appPlacement(chat, manager.windows, windowSize(spec), workAreaRect());
-      if (placement.chat !== null) manager.move(chat.id, placement.chat, placement.attached);
+      if (placement.chat !== null) {
+        manager.move(chat.id, placement.chat, placement.attached);
+        manager.focus(chat.id);
+      }
       const rect = placement.app;
       manager.open(spec, rect);
       // Opening an existing window focuses it. Move it alongside the requested chat as well.
