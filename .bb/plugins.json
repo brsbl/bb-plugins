@@ -1,0 +1,11 @@
+{
+  "$schema": "https://getbb.app/schemas/plugins.schema.json",
+  "schemaVersion": 1,
+  "name": "brsbl-bb-plugins",
+  "plugins": [
+    {
+      "name": "url-pills",
+      "source": "./plugins/url-pills"
+    }
+  ]
+}
