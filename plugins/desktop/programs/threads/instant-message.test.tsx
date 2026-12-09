@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DesktopWindow } from "../../windows";
 import { ChatOverlay } from "./chat-overlay";
-const render: typeof baseRender = (ui, options) => baseRender(ui, { ...options, wrapper: ({ children }) => <><ChatOverlay />{children}</> });
+const render = (ui: ReactNode) => baseRender(ui, { wrapper: ({ children }) => <><ChatOverlay />{children}</> });
 import { ThreadWindow } from "./instant-message";
 
 vi.mock("@get-bb/plugin-sdk/app", () => ({

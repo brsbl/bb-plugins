@@ -3,7 +3,7 @@ import { fitDragRect, type Size } from "./geometry";
 import { dockedRect, isAttached, type DesktopWindow } from "./state";
 
 /** Opens beside a conversation, keeping its Buddy List and Info attached when it must move. */
-export function appPlacement(chat: DesktopWindow, windows: readonly DesktopWindow[], size: Size, area: Rect) {
+export function appPlacement(chat: DesktopWindow, windows: readonly DesktopWindow[], size: Size, area: Rect): { app: Rect; chat: Rect | null; attached: Record<string, Rect> } {
   const right = chat.rect.x + chat.rect.width + 8;
   const left = chat.rect.x - size.width - 8;
   const fitsRight = right + size.width <= area.x + area.width;
