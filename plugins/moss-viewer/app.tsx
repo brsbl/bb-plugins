@@ -8,8 +8,11 @@ import {
   useRealtime,
   useRealtimeConnectionState,
   useRpc,
+  useSdk,
   type PluginFileOpenerProps,
 } from "@get-bb/plugin-sdk/app";
+import { DesktopApp, openInDesktop, useDesktop } from "./desktop-app";
+import { aimNoteLink } from "./desktop-note";
 import { toast } from "sonner";
 import type { MossNoteEntry, ReadResult, rpcContract } from "./contract";
 import { SHARE_PROVIDER, shareLabel, sharedSelection } from "./share";
@@ -285,7 +288,7 @@ function TouchNoteActions({
   path: string;
   actions: HeaderAction[];
   readSelection: () => Moss.MossSelection | null;
-  onSendToAgent: (selection: Moss.MossSelection | null) => void;
+  onSendToAgent?: (selection: Moss.MossSelection | null) => void;
 }) {
   const [open, setOpen] = useState(false);
   const selection = useRef<Moss.MossSelection | null>(null);
@@ -300,7 +303,7 @@ function TouchNoteActions({
     );
   };
   const sheetActions: HeaderAction[] = [
-    { icon: "MessageSquarePlus", label: "Send to agent", onSelect: () => onSendToAgent(selection.current) },
+    ...(onSendToAgent ? [{ icon: "MessageSquarePlus", label: "Send to agent", onSelect: () => onSendToAgent(selection.current) }] : []),
     { icon: "Copy", label: "Copy file path", onSelect: copyPath },
     ...actions,
   ];
@@ -368,7 +371,7 @@ function NoteHeader({
   /** The note's other actions: buttons beside Send to agent, or a menu when the panel is narrow. */
   actions: HeaderAction[];
   onBack: () => void;
-  onSendToAgent: () => void;
+  onSendToAgent?: () => void;
   /** The header is hidden, and showing only while it slides down over the note. */
   collapsed: boolean;
   /** Hides the header, or keeps a slid-down one shown. */
@@ -394,7 +397,7 @@ function NoteHeader({
             : actions.map((action) => (
                 <HeaderButton key={action.label} icon={action.icon} label={action.label} disabled={action.disabled} onClick={action.onSelect} />
               ))}
-          <HeaderButton icon="MessageSquarePlus" label="Send to agent" onClick={onSendToAgent} />
+          {onSendToAgent && <HeaderButton icon="MessageSquarePlus" label="Send to agent" onClick={onSendToAgent} />}
           {narrow ? (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
@@ -543,11 +546,11 @@ function MossViewerFrame(props: FrameProps) {
   );
 }
 
-function MossNoteTab(props: { initial: ReadInput; Original: ComponentType }) {
+function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadInitial?: () => Promise<ReadResult>; sourceThreadId?: string }) {
   const { Original } = props;
   const panelRef = useRef<HTMLDivElement>(null);
   // The parent keys this tab by its file, so the first request is the file for its lifetime.
-  const [initial] = useState(props.initial);
+  const [{ initial, loadInitial }] = useState(() => ({ initial: props.initial, loadInitial: props.loadInitial }));
   const rpc = useRpc<typeof rpcContract>();
   const rpcRef = useRef(rpc);
   rpcRef.current = rpc;
@@ -558,6 +561,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType }) {
   const theme = useCodeTheme().mode;
   const notesCache = useRef(new Map<string, { at: number; notes: Promise<MossNoteEntry[]> }>());
   const [stack, setStack] = useState<{ note: MossNote | null; back: MossNote[] }>({ note: null, back: [] });
+  const canShare = props.sourceThreadId === undefined || (composer.scope.kind === "thread" && composer.scope.threadId === props.sourceThreadId);
   const [original, setOriginal] = useState(false);
   const [missing, setMissing] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useHeaderCollapsed();
@@ -615,7 +619,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType }) {
 
   useEffect(() => {
     const read = (reads.current += 1);
-    rpcRef.current.call("read", initial).then(
+    const load = loadInitial ? loadInitial() : rpcRef.current.call("read", initial);
+    load.then(
       (result) => {
         if (read !== reads.current) return;
         if (result.moss) setStack({ note: result, back: [] });
@@ -627,7 +632,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType }) {
         if (read === reads.current) setOriginal(true);
       },
     );
-  }, [initial]);
+  }, [initial, loadInitial]);
 
   const notesFor = useCallback((hostId: string) => {
     const cached = notesCache.current.get(hostId);
@@ -921,7 +926,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType }) {
       status={editorNote ? <EditorStatus status={editorState.status} /> : null}
       actions={actions}
       onBack={back}
-      onSendToAgent={() => sendToAgent(readSelection())}
+      onSendToAgent={canShare ? () => sendToAgent(readSelection()) : undefined}
       collapsed={collapsed}
       onToggleCollapsed={() => setCollapsed(!collapsed)}
     />
@@ -958,7 +963,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType }) {
                 { icon: "ChevronDown", label: "Keep header shown", onSelect: () => setCollapsed(false) },
               ]}
               readSelection={readSelection}
-              onSendToAgent={sendToAgent}
+              onSendToAgent={canShare ? sendToAgent : undefined}
             />
           ) : <SlideDownHeader>{header}</SlideDownHeader>
         ) : null}
@@ -1002,7 +1007,79 @@ function MossNoteOpener({ path, source, Original }: PluginFileOpenerProps) {
   return <MossNoteTab key={JSON.stringify(initial)} initial={initial} Original={Original} />;
 }
 
+const desktopApp = { pluginId: "moss-viewer", id: "notes", title: "Moss Viewer", width: 610, height: 570 };
+type DesktopNote = { initial: ReadInput & { hostId: string }; threadId: string; load: () => Promise<ReadResult> };
+
+// An unsuccessful lookup replays the original click so bb retains its exact file target and fallback.
+const fallbackClicks = new WeakSet<Event>();
+function openOriginalLink(anchor: HTMLAnchorElement) {
+  if (!anchor.isConnected) return;
+  const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+  fallbackClicks.add(click);
+  anchor.dispatchEvent(click);
+}
+
+function MossDesktop() {
+  const desktop = useDesktop();
+  const sdk = useSdk();
+  const rpc = useRpc<typeof rpcContract>();
+  const navigation = useBbNavigate();
+  const [target, setTarget] = useState<DesktopNote | null>(null);
+  useEffect(() => {
+    if (!desktop) return;
+    let latest = 0;
+    let active = true;
+    const onClick = (event: MouseEvent) => {
+      if (fallbackClicks.has(event)) return;
+      const link = aimNoteLink(event);
+      if (!link) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const request = ++latest;
+      const open = async () => {
+        const thread = await sdk.threads.get({ threadId: link.threadId });
+        const initial = { kind: "host" as const, path: link.path, hostId: null, environmentId: thread.environmentId };
+        const note = await rpc.call("read", initial);
+        if (request !== latest || !active || !link.anchor.isConnected) return;
+        if (!note.moss || !openInDesktop(desktopApp.pluginId, desktopApp.id, link.threadId)) {
+          openOriginalLink(link.anchor);
+          return;
+        }
+        const resolved = { ...initial, path: note.path, hostId: note.hostId };
+        // Use this read to open the window. Reopening it from Start reads the current file.
+        let first: MossNote | null = note;
+        const load = async () => {
+          if (!first) return rpc.call("read", resolved);
+          const result = first;
+          first = null;
+          return result;
+        };
+        setTarget({ initial: resolved, threadId: link.threadId, load });
+      };
+      void open().catch(() => { if (active && request === latest) openOriginalLink(link.anchor); });
+    };
+    document.addEventListener("click", onClick, true);
+    return () => {
+      active = false;
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [desktop, rpc, sdk]);
+
+  const original = () => target && (
+    <button type="button" className="m-3 underline" onClick={() => navigation.experimental_openFilePreview({
+      target: { kind: "host", hostId: target.initial.hostId, path: target.initial.path }, location: null,
+    })}>Open file in bb</button>
+  );
+  return <DesktopApp app={desktopApp}>{() => target ? (
+    <div data-bb-plugin="moss-viewer" className="flex h-full min-h-0 flex-col">
+      <MossNoteTab key={JSON.stringify([target.initial.hostId, target.initial.path])}
+        initial={target.initial} loadInitial={target.load} sourceThreadId={target.threadId} Original={original} />
+    </div>
+  ) : <p className="p-4 text-sm">Open a note link in an AIM chat to read it here.</p>}</DesktopApp>;
+}
+
 export default definePluginApp((app) => {
+  app.slots.experimental_appOverlay({ id: "desktop", component: MossDesktop });
   app.slots.fileOpener({
     id: "moss-note",
     title: "Moss viewer",

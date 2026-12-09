@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-moss-viewer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read and edit Moss notes in a bb panel with Moss's own viewer and editor.",
   "type": "module",
   "license": "UNLICENSED",
