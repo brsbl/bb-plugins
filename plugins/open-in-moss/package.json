@@ -1,14 +1,15 @@
 {
   "name": "bb-plugin-open-in-moss",
-  "version": "0.1.0",
-  "description": "Open Markdown file links in Moss instead of BB's built-in file viewer.",
+  "version": "0.1.1",
+  "description": "Open a local Markdown link from bb in the Moss desktop app on the Mac that holds the file.",
   "type": "module",
   "private": true,
   "license": "UNLICENSED",
   "files": [
     "dist",
     "docs",
-    "README.md"
+    "README.md",
+    "PLUGIN_OVERVIEW.md"
   ],
   "engines": {
     "bb": ">=0.43.4",
@@ -16,7 +17,7 @@
   },
   "bb": {
     "name": "Open in Moss",
-    "description": "Open Markdown file links in Moss instead of BB's file viewer.",
+    "description": "Open a local Markdown link from bb in the Moss desktop app on the Mac that holds the file.",
     "branding": {
       "icon": "ExternalLink"
     },
@@ -54,5 +55,11 @@
   },
   "dependencies": {
     "zod": "^4.3.6"
+  },
+  "bbMarketplace": {
+    "category": "file-viewers-and-editors",
+    "screenshots": [
+      "./docs/screenshot.png"
+    ]
   }
 }

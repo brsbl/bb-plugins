@@ -1,6 +1,6 @@
 # Open in Moss
 
-Makes local Markdown links in bb open directly in Moss.
+[Moss](https://www.mossnotes.app/) is a local-first Markdown notebook for Mac. Click a local Markdown link in bb to continue working on that file in the Moss desktop app on the connected Mac that holds it.
 
 ![A Markdown file link from bb open in Moss](docs/screenshot.png)
 

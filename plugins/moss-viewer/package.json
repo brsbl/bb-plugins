@@ -1,14 +1,15 @@
 {
   "name": "bb-plugin-moss-viewer",
-  "version": "0.1.1",
-  "description": "Read and edit Moss notes in a bb panel with Moss's own viewer and editor.",
+  "version": "0.1.2",
+  "description": "Read Moss notes alongside your bb thread and edit supported notes from your Mac in the same panel.",
   "type": "module",
   "license": "UNLICENSED",
   "files": [
     "dist",
     "docs",
     "vendor",
-    "README.md"
+    "README.md",
+    "PLUGIN_OVERVIEW.md"
   ],
   "scripts": {
     "build": "node ../../tooling/build-plugin.mjs",
@@ -22,7 +23,7 @@
   },
   "bb": {
     "name": "Moss Viewer",
-    "description": "Read and edit Moss notes in a bb panel the way Moss does, saving to the note's files on your Mac.",
+    "description": "Read Moss notes alongside your bb thread and edit supported notes from your Mac in the same panel.",
     "branding": {
       "icon": "FileText"
     },
@@ -55,5 +56,17 @@
     "tailwind-merge": "^3.4.0",
     "typescript": "^5.7.0",
     "vitest": "^4.1.8"
+  },
+  "keywords": [
+    "bb-plugin",
+    "moss",
+    "markdown",
+    "notes"
+  ],
+  "bbMarketplace": {
+    "category": "file-viewers-and-editors",
+    "screenshots": [
+      "./docs/viewer-read-only.png"
+    ]
   }
 }
