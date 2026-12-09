@@ -1,4 +1,4 @@
-import { ChevronsRightGlyph } from "../art";
+import { PinGlyph, UnpinGlyph, ArrowLeftGlyph, ArrowRightGlyph, ChevronsRightGlyph } from "../art";
 import type { Launcher } from "../programs/launchers";
 import { useDesktop, type DesktopContextValue } from "../shell/data";
 import { useMenu, type MenuEntry } from "../shell/menu";
@@ -15,7 +15,7 @@ function toggleQuickLaunch(desktop: DesktopContextValue, itemId: string) {
 export function quickLaunchToggleEntry(desktop: DesktopContextValue, itemId: string): MenuEntry {
   const pinned = desktop.snapshot.preferences.quickLaunch.includes(itemId);
   return {
-    label: pinned ? "Remove from Quick Launch" : "Add to Quick Launch",
+    label: pinned ? "Remove from Quick Launch" : "Add to Quick Launch", icon: pinned ? <UnpinGlyph className="size-3.5" /> : <PinGlyph className="size-3.5" />,
     run: () => toggleQuickLaunch(desktop, itemId),
   };
 }
@@ -44,13 +44,14 @@ export function quickLaunchMenu(
       : [
           quickLaunchToggleEntry(desktop, shown[index]!),
           "separator" as const,
-          { label: "Move left", disabled: index === 0, run: () => move(-1) },
-          { label: "Move right", disabled: index === shown.length - 1, run: () => move(1) },
+          { label: "Move left", icon: <ArrowLeftGlyph className="size-3.5" />, disabled: index === 0, run: () => move(-1) },
+          { label: "Move right", icon: <ArrowRightGlyph className="size-3.5" />, disabled: index === shown.length - 1, run: () => move(1) },
           "separator" as const,
         ]),
     { heading: "Show in Quick Launch" },
     ...catalog.map((item) => ({
       label: item.label,
+      icon: item.art(16),
       checked: chosen.includes(item.id),
       run: () =>
         save(chosen.includes(item.id) ? chosen.filter((id) => id !== item.id) : [...chosen, item.id]),

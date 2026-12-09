@@ -1,3 +1,4 @@
+import { CopyGlyph, ExternalLinkGlyph, InternetExplorerArt } from "../art";
 import { createPortal } from "react-dom";
 import { NeedsInputBalloon } from "../page/balloon";
 import { ProgramWindow } from "../programs/registry";
@@ -40,12 +41,12 @@ export function WindowLayer({ dockFrame }: { dockFrame: DockFrame | null }) {
         if (anchor === null || anchor.closest('[contenteditable="true"]') !== null) return;
         const webLink = linkedThreadId(anchor) === null ? chatWebLink(anchor) : null;
         menu.open(event, [
-          { label: "Open link", run: () => anchor.click() },
+          { label: "Open link", icon: <ExternalLinkGlyph className="size-3.5" />, run: () => anchor.click() },
           ...(webLink !== null && !opensLinksInAppBrowser()
-            ? [{ label: "Open in bb Explorer", run: () => openChatWebLink(manager, webLink) }]
+            ? [{ label: "Open in bb Explorer", icon: <InternetExplorerArt size={16} />, run: () => openChatWebLink(manager, webLink) }]
             : []),
           "separator",
-          { label: "Copy link", run: () => void navigator.clipboard.writeText(anchor.href) },
+          { label: "Copy link", icon: <CopyGlyph className="size-3.5" />, run: () => void navigator.clipboard.writeText(anchor.href) },
         ]);
       }}
     >

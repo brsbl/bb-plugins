@@ -226,24 +226,7 @@ export function DesktopDataProvider({ children }: { children: ReactNode }) {
     ),
   );
 
-  const effective = useMemo<Effective>(() => {
-    const preferences = snapshot === null ? undefined : { ...snapshot.preferences, ...preferenceOverlay };
-    const fromSidebar = sidebar ?? resolveSidebarPreferences(null);
-    const sortPreference = preferences?.sort ?? "sidebar";
-    return {
-      sort:
-        sortPreference === "sidebar"
-          ? fromSidebar.sort
-          : {
-              key: sortPreference,
-              direction: sortPreference === "alpha" ? "ascending" : "descending",
-            },
-      organize:
-        preferences === undefined || preferences.organize === "sidebar"
-          ? fromSidebar.organize
-          : preferences.organize,
-    };
-  }, [preferenceOverlay, sidebar, snapshot]);
+  const effective = useMemo(() => sidebar ?? resolveSidebarPreferences(null), [sidebar]);
 
   const visibleThreads = useMemo(() => threads.filter((thread) => !thread.isArchived), [threads]);
   const archivedThreads = useMemo(() => threads.filter((thread) => thread.isArchived), [threads]);

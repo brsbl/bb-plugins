@@ -19,6 +19,9 @@ import {
   ThreadsArt,
   TileGlyph,
   TrashGlyph,
+  NextGlyph,
+  PreviousGlyph,
+  OpenGlyph,
 } from "../art";
 import {
   ICON_CELL,
@@ -37,7 +40,6 @@ import { DesktopIcon, MoreIcon, NoteIcon, RecycleBinIcon } from "./canvas-icons"
 import { MORE_KEY, NOTE_KEY_PREFIX, RECYCLE_BIN_KEY, useDesktopEntries } from "./desktop-entries";
 import { errorMessage, useDesktop } from "./data";
 import { useMenu, type MenuEntry, type MenuTrigger } from "./menu";
-import { viewMenuEntries } from "./menus";
 import { usePageBackgroundMenu } from "./page-menu";
 import { useWindowCycle } from "./window-cycle";
 
@@ -308,7 +310,7 @@ export function DesktopCanvas() {
     const deletable = groups.filter(isDeletable);
     return [
       {
-        label: `Open ${groups.length} folders`,
+        label: `Open ${groups.length} folders`, icon: <OpenGlyph className="size-3.5" />,
         disabled: groups.length === 0,
         run: () => {
           for (const group of groups) manager.open({ kind: "finder", key: group.key });
@@ -382,8 +384,8 @@ export function DesktopCanvas() {
       disabled: manager.windows.length === 0,
       run: tileWindows,
     },
-    { label: "Next window", disabled: !canCycle, run: () => cycle(1) },
-    { label: "Previous window", disabled: !canCycle, run: () => cycle(-1) },
+    { label: "Next window", icon: <NextGlyph className="size-3.5" />, disabled: !canCycle, run: () => cycle(1) },
+    { label: "Previous window", icon: <PreviousGlyph className="size-3.5" />, disabled: !canCycle, run: () => cycle(-1) },
   ];
   const canvasMenu = (event: MenuTrigger): MenuEntry[] => [
     ...commands.slice(0, 2),
@@ -393,8 +395,6 @@ export function DesktopCanvas() {
       run: () => addStickyNote({ left: event.clientX, top: event.clientY }),
     },
     ...commands.slice(2),
-    "separator",
-    ...viewMenuEntries(desktop),
   ];
   usePageBackgroundMenu(canvasRef, canvasMenu);
 

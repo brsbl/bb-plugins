@@ -82,7 +82,9 @@ describe("window.bbDesktopApps version 1", () => {
     bridge.setAppOpener(open);
     expect(window.bbDesktopApps?.openApp("loop-machine", "missing")).toBe(false);
     expect(window.bbDesktopApps?.openApp("loop-machine", "main")).toBe(true);
-    expect(open).toHaveBeenCalledWith("loop-machine/main");
+    expect(open).toHaveBeenCalledWith("loop-machine/main", undefined);
+    expect(window.bbDesktopApps?.openApp("loop-machine", "main", "source-thread")).toBe(true);
+    expect(open).toHaveBeenCalledWith("loop-machine/main", "source-thread");
     bridge.setAppOpener(null);
   });
 
