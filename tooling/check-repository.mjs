@@ -323,12 +323,13 @@ export async function checkRepository(repositoryRoot = defaultRoot, options = {}
     const images = [...row.matchAll(/<img src="([^"]+)"/g)];
     assert(images.length === 1, `${slug}: expected one catalog screenshot`);
     const image = images[0][1];
-    const marketplaceImage = /^https:\/\/getbb\.app\/marketplace\/v2\/screenshots\/([^/]+)\/[a-zA-Z0-9_-]+\.(?:png|jpe?g|webp)$/.exec(image);
+    const catalogImage = image === `docs/catalog/${slug}.jpg` &&
+      (await stat(resolve(root, image)).catch(() => null))?.isFile();
     assert(
       screenshots.some((path) => image === `${source}/${path}`) ||
         attachedScreenshots.includes(image) ||
-        marketplaceImage?.[1] === pluginId,
-      `${slug}: catalog screenshot must come from the plugin README or its marketplace listing`,
+        catalogImage,
+      `${slug}: catalog screenshot must come from the plugin README or docs/catalog`,
     );
     assert(
       !(await directoryContainsFiles(resolve(directory, ".github/workflows"))),
