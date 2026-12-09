@@ -143,7 +143,7 @@ try {
     /refusing to push install refs from a dirty worktree/,
   );
   assert.deepEqual(
-    resolveRetiredInstallRefs(["plugin/design-doctrine", "plugin/improve-prompt"]),
+    resolveRetiredInstallRefs(["plugin/ambient", "plugin/improve-prompt"]),
     ["plugin/omegacode", "plugin/saved-places", "plugin/ui-patterns"],
   );
   assert.throws(
