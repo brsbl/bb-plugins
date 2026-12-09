@@ -58,6 +58,8 @@ if (!openInDesktop("my-plugin", "main")) {
 }
 ```
 
+Pass an AIM thread ID as the third argument to `openInDesktop` to place the app beside that chat. Older Desktop versions open the same app at their default position.
+
 ## Fields
 
 | Field | Required | Meaning |
