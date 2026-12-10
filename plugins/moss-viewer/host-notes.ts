@@ -302,14 +302,15 @@ export async function canOpenInMoss(): Promise<boolean> {
   });
 }
 
-export async function openInMoss({ path }: { path: string }): Promise<{ opened: true }> {
+export async function openInMoss({ path }: { path: string }, background = false): Promise<{ opened: true }> {
   if (platform() !== "darwin") {
     throw new HostFileError("unsupported", "Moss notes open in Moss only on a Mac with the Moss app installed.");
   }
   if (!MARKDOWN.test(path)) throw new HostFileError("invalid", "Only Markdown notes open in Moss.");
   const file = await canonicalFile(path);
   await new Promise<void>((accept, reject) => {
-    execFile("/usr/bin/open", ["-a", "Moss", file.path], { timeout: 15_000 }, (error) => {
+    const args = background ? ["-g", "-a", "Moss", file.path] : ["-a", "Moss", file.path];
+    execFile("/usr/bin/open", args, { timeout: 15_000 }, (error) => {
       if (error) reject(new HostFileError("unsupported", "Moss could not open this note. Check that Moss is installed on this Mac."));
       else accept();
     });

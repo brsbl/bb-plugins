@@ -110,12 +110,13 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     return { hostId: environment.hostId, path: posix.join(environment.path, relativePath) };
   }
 
-  const opened = ({ editable, ...note }: Extract<HostNote, { moss: true }>, hostId: string) => ({
+  const opened = ({ editable, canPrepareEditor, ...note }: Extract<HostNote, { moss: true }>, hostId: string) => ({
     ...note,
     hostId,
     frameUrl,
     htmlFrameUrl: `${httpRoot}${htmlFramePath}`,
     assetRoute: `${httpRoot}/asset`,
+    ...(canPrepareEditor === undefined ? {} : { canPrepareEditor: editorBundle !== null && canPrepareEditor }),
     editor:
       editorBundle !== null && editable && note.noteId !== null
         ? {
@@ -180,6 +181,11 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       };
     },
     notes: async ({ hostId }) => ({ notes: (await host.call("listNotes", {}, { hostId })).notes }),
+    prepareEditor: async ({ hostId, path }) => {
+      if (!editorBundle) throw new Error("The Moss editor is unavailable.");
+      const note = await host.call("prepareEditor", { path }, { hostId, timeoutMs: 35_000 });
+      return note.moss ? opened(note, hostId) : { moss: false as const, message: "This note is no longer available." };
+    },
     openInMoss: ({ hostId, path }) => host.call("openInMoss", { path }, { hostId }),
     revealNote: ({ hostId, path }) => host.call("revealNote", { path }, { hostId }),
     watchNote: ({ hostId, path }) => host.call("watchNote", { path }, { hostId }),
