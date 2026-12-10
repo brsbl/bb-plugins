@@ -1,0 +1,42 @@
+{
+  "name": "bb-plugin-image-carousel",
+  "version": "0.1.4",
+  "description": "Show research screenshots and before/after pairs inline as a carousel.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": [
+    "assets",
+    "dist",
+    "docs",
+    "README.md",
+    "PLUGIN_OVERVIEW.md",
+    "skills"
+  ],
+  "engines": {
+    "bb": ">=0.0.34",
+    "bbPluginSdk": ">=0.5.9"
+  },
+  "bb": {
+    "name": "Image Carousel",
+    "description": "Show research screenshots and before/after pairs inline as a carousel.",
+    "branding": {
+      "icon": "./assets/carousel.svg"
+    },
+    "server": "./dist/install-server.mjs",
+    "skills": [
+      "skills"
+    ],
+    "app": "./dist/install-app.mjs"
+  },
+  "keywords": [
+    "bb-plugin",
+    "screenshots",
+    "images"
+  ],
+  "bbMarketplace": {
+    "category": "thread-content",
+    "screenshots": [
+      "./docs/research.png"
+    ]
+  }
+}
