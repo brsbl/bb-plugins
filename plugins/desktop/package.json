@@ -21,7 +21,8 @@
     "docs",
     "skills",
     "screenshots",
-    "README.md"
+    "README.md",
+    "PLUGIN_OVERVIEW.md"
   ],
   "scripts": {
     "build": "node ../../tooling/build-plugin.mjs",

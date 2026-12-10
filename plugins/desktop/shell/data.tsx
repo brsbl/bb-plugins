@@ -79,8 +79,10 @@ const sidebarPreferencesSchema = z.object({ preferences: z.unknown() });
 
 /**
  * The sidebar's own organize and sort choices, which the desktop always follows. They belong to bb's bundled
- * thread-list plugin; when it can't answer, the desktop falls back to its defaults.
+ * thread-list plugin.
  */
+const UNANSWERED = Symbol("unanswered");
+
 async function fetchSidebarPreferences(plugins: ReturnType<typeof useSdk>["plugins"]): Promise<unknown> {
   try {
     const { preferences } = await plugins.callRpc({
@@ -91,7 +93,7 @@ async function fetchSidebarPreferences(plugins: ReturnType<typeof useSdk>["plugi
     });
     return preferences;
   } catch {
-    return null;
+    return UNANSWERED;
   }
 }
 
@@ -100,6 +102,39 @@ async function fetchSidebarPreferences(plugins: ReturnType<typeof useSdk>["plugi
  * only on its own realtime channel, which other plugins can't subscribe to.
  */
 const SIDEBAR_PREFERENCES_POLL = 5_000;
+
+/** The sidebar's organize and sort choices, or null until the first read settles. */
+export function useSidebarPreferences(plugins: ReturnType<typeof useSdk>["plugins"]) {
+  const [sidebar, setSidebar] = useState<ReturnType<typeof resolveSidebarPreferences> | null>(null);
+  // Read now, on every SIDEBAR_PREFERENCES_POLL while the page is visible, and as soon as it becomes visible again.
+  // One read at a time, so a slow answer still lands; a failed read keeps the last answer, or shows the defaults.
+  useEffect(() => {
+    let active = true;
+    let reading = false;
+    const load = () => {
+      if (reading || document.visibilityState !== "visible") return;
+      reading = true;
+      void fetchSidebarPreferences(plugins).then((preferences) => {
+        reading = false;
+        if (!active) return;
+        setSidebar((current) => {
+          if (preferences === UNANSWERED) return current ?? resolveSidebarPreferences(null);
+          const next = resolveSidebarPreferences(preferences);
+          return current !== null && JSON.stringify(current) === JSON.stringify(next) ? current : next;
+        });
+      });
+    };
+    load();
+    const timer = window.setInterval(load, SIDEBAR_PREFERENCES_POLL);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [plugins]);
+  return sidebar;
+}
 
 /**
  * The server snapshot, refreshed on realtime changes, reconnects and when the tab becomes visible. Loads can
@@ -187,36 +222,8 @@ export function DesktopDataProvider({ children }: { children: ReactNode }) {
   const managerRef = useRef(manager);
   managerRef.current = manager;
   const actions = useSidebarThreadActions();
-  const [sidebar, setSidebar] = useState<ReturnType<typeof resolveSidebarPreferences> | null>(null);
-  const mounted = useRef(true);
+  const sidebar = useSidebarPreferences(sdk.plugins);
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  // Read now, on every SIDEBAR_PREFERENCES_POLL while the page is visible, and as soon as it becomes visible again.
-  useEffect(() => {
-    let latest = 0;
-    const load = () => {
-      if (document.visibilityState !== "visible") return;
-      const request = ++latest;
-      void fetchSidebarPreferences(sdk.plugins).then((preferences) => {
-        if (!mounted.current || request !== latest) return;
-        const next = resolveSidebarPreferences(preferences);
-        setSidebar((current) => (current !== null && JSON.stringify(current) === JSON.stringify(next) ? current : next));
-      });
-    };
-    load();
-    const timer = window.setInterval(load, SIDEBAR_PREFERENCES_POLL);
-    document.addEventListener("visibilitychange", load);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", load);
-    };
-  }, [sdk.plugins]);
 
   // Preference edits show at once and stack: a second Quick Launch change made before the snapshot reloads builds on
   // the first instead of on the stale snapshot. The overlay clears once a snapshot requested after the last save lands.

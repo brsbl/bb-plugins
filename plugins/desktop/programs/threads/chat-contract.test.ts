@@ -250,7 +250,9 @@ describe("bb ThreadChat contract", () => {
   });
 });
 
-// Waiting on you comes from the Inline Action Cards plugin, not bb; these are its drawer's classes (drawer.tsx).
+// Waiting on you comes from the Inline Action Cards plugin, not bb. DRAWER copies its drawer's classes, and the test
+// checks the plugin's source still uses them.
+const drawerSource = readFileSync(resolve(__dirname, "../../../inline-action-cards/drawer.tsx"), "utf8");
 const DRAWER = `<div class="bbd-im-chat"><div data-scroll-footer>
   <section aria-label="Waiting on you" class="relative z-10 -mb-5 flex min-h-0 flex-col overflow-hidden rounded-xl rounded-b-none border border-b-0 border-border bg-surface-raised-solid pb-3 shadow-lift">
     <ul class="max-h-80 overflow-y-auto overscroll-contain pt-1 max-sm:max-h-[calc(33dvh-2.5rem)]"><li>Question</li></ul>
@@ -260,6 +262,9 @@ const DRAWER = `<div class="bbd-im-chat"><div data-scroll-footer>
 
 describe("Waiting on you drawer contract", () => {
   it("still finds the drawer's open edge and both scroll areas", () => {
+    for (const piece of ['aria-label="Waiting on you"', "border border-b-0", '<ul className="max-h-80 ', 'className="max-h-[60vh] ']) {
+      expect(drawerSource).toContain(piece);
+    }
     load(DRAWER);
     expect(matches('.bbd-im-chat section[aria-label="Waiting on you"].border-b-0')).toHaveLength(1);
     expect(matches('.bbd-im-chat section[aria-label="Waiting on you"] [class~="max-h-[60vh]"]')).toHaveLength(1);
