@@ -3,6 +3,21 @@
   "schemaVersion": 1,
   "name": "brsbl-bb-plugins",
   "plugins": [
-    { "name": "desktop", "source": "./plugins/desktop" }
+    {
+      "name": "desktop",
+      "source": "./plugins/desktop"
+    },
+    {
+      "name": "image-carousel",
+      "source": "./plugins/image-carousel"
+    },
+    {
+      "name": "inline-action-cards",
+      "source": "./plugins/inline-action-cards"
+    },
+    {
+      "name": "url-pills",
+      "source": "./plugins/url-pills"
+    }
   ]
 }
