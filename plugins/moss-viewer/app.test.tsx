@@ -17,26 +17,42 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-async function openNote(canOpenInMoss: boolean | undefined = false) {
+async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEditor?: boolean) {
   const app = await loadPluginApp(() => import("./app"));
   let adopted = false;
   const read = vi.fn(() => ({
     moss: true, hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md",
     markdown: "# Plan", layout: null, noteId: adopted ? "note-1" : null,
     modifiedMs: 1, version: "unchanged-markdown", canOpenInMoss,
+    ...(canPrepareEditor === undefined ? {} : { canPrepareEditor }),
     frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets",
     editor: adopted ? { noteId: "note-1", frameUrl: "/editor", htmlFrameUrl: "/html" } : null,
   }));
+  const prepareEditor = vi.fn(() => {
+    adopted = true;
+    return read();
+  });
   const slot = renderSlot(app.fileOpeners[0]!, {
     path: "/home/user/Moss/Notes/Plan/Plan.md",
     source: { kind: "host", threadId: null, projectId: null, environmentId: null }, Original: () => null,
   }, { rpc: {
-    read, watchNote: () => ({ version: "unchanged-markdown" }),
+    read, prepareEditor, watchNote: () => ({ version: "unchanged-markdown" }),
     editorKept: () => ({ receipt: null, receiptVersion: null, draft: null }),
   } });
   await waitFor(() => expect(slot.container.querySelector("iframe")).not.toBeNull());
-  return { slot, read, adopt: () => { adopted = true; } };
+  return { slot, read, prepareEditor, adopt: () => { adopted = true; } };
 }
+
+it("lets an eligible uninitialized note enter the editor from bb", async () => {
+  const { slot, prepareEditor } = await openNote(true, true);
+  expect(slot.queryByText("Editable note")).toBeNull();
+  expect(prepareEditor).not.toHaveBeenCalled();
+  fireEvent.click(slot.getByRole("button", { name: "Edit in bb" }));
+  await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy());
+  expect(prepareEditor).toHaveBeenCalledTimes(1);
+  expect(slot.queryByRole("button", { name: "Edit in bb" })).toBeNull();
+  expect(slot.getByRole("button", { name: "Open in Moss" })).toBeTruthy();
+});
 
 it("explains an unadopted note without offering a broken Moss action on Linux", async () => {
   const { slot } = await openNote();

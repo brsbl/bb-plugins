@@ -126,6 +126,8 @@ it("opens only the canonical note in the Moss app, and only on a Mac", async () 
   await symlink(tweets.path, join(home, "alias.md"));
   expect(await openInMoss({ path: join(home, "alias.md") })).toEqual({ opened: true });
   expect(execFile).toHaveBeenLastCalledWith("/usr/bin/open", ["-a", "Moss", tweets.path], { timeout: 15_000 }, expect.any(Function));
+  expect(await openInMoss({ path: tweets.path }, true)).toEqual({ opened: true });
+  expect(execFile).toHaveBeenLastCalledWith("/usr/bin/open", ["-g", "-a", "Moss", tweets.path], { timeout: 15_000 }, expect.any(Function));
   vi.mocked(platform).mockReturnValueOnce("linux");
   await expect(openInMoss({ path: tweets.path })).rejects.toThrow("Mac");
 });
