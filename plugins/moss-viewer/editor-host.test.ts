@@ -1,5 +1,5 @@
 import { chmod, link, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExperimentalHostWatchListener, ExperimentalHostWatchOptions } from "@get-bb/plugin-sdk/host";
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
@@ -19,6 +19,11 @@ const meta = (id = ID, title = "Plan", extra: Record<string, unknown> = {}) => J
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const helpers = mossEditorHost;
 
+vi.mock("node:os", async (original) => ({
+  ...(await original<typeof import("node:os")>()),
+  homedir: vi.fn(),
+}));
+
 interface FakeWatch {
   options: ExperimentalHostWatchOptions;
   listener: ExperimentalHostWatchListener;
@@ -30,20 +35,34 @@ let paths: TestPaths;
 let watchers: FakeWatch[];
 let host: ReturnType<typeof createHost>;
 
-function createHost() {
+function createHost(openForEditing?: (path: string) => Promise<unknown>) {
   let count = 0;
   const editor = createEditorHost({
     helpers,
     paths,
     workspaceRoot: () => realpath(join(home, "Moss")),
+    openForEditing,
     uuid: () => uuid((count += 1)),
   });
+  const readFixture: typeof readNote = async (input) => {
+    const result = await readNote(input);
+    return result.moss && openForEditing ? { ...result, canOpenInMoss: true } : result;
+  };
   return experimental_createHostEntryHarness(
     {
       experimental_apiVersion: 1,
       contract: hostContract,
       experimental_signals: hostSignals,
-      handlers: { readNote: async (input) => editor.annotate(await readNote(input)), listNotes, readAsset, openInMoss, revealNote, watchNote: async () => ({ version: "v" }), ...editor.handlers },
+      handlers: {
+        readNote: async (input) => editor.annotate(await readFixture(input)),
+        prepareEditor: ({ path }) => editor.prepareEditor(path, readFixture),
+        listNotes,
+        readAsset,
+        openInMoss: (input) => openInMoss(input),
+        revealNote,
+        watchNote: async () => ({ version: "v" }),
+        ...editor.handlers,
+      },
       dispose: editor.dispose,
     },
     {
@@ -59,6 +78,7 @@ function createHost() {
 
 beforeEach(async () => {
   home = await realpath(await mkdtemp(join(tmpdir(), "moss-editor-")));
+  vi.mocked(homedir).mockReturnValue(home);
   await mkdir(join(home, "Moss", "Notes"), { recursive: true });
   paths = new TestPaths();
   watchers = [];
@@ -108,6 +128,50 @@ async function writeFrom(ops: Moss.MossFileOp[], extra: Partial<Moss.MossNoteWri
 const put = (file: Moss.MossNoteFile, text: string): Moss.MossFileOp => ({ kind: "put", file, text });
 
 describe("reading a note", () => {
+  it("lets Moss initialize an eligible note once, then opens the editor after metadata exists", async () => {
+    const plan = await note("Notes/Plan", { meta: null, comments: "{}", layout: "{}" });
+    const openForEditing = vi.fn(async () => {
+      await writeFile(plan.path, "# Plan\n\nInitialized in Moss.\n");
+      await writeFile(join(plan.directory, "meta.json"), meta());
+    });
+    await host.experimental_dispose();
+    host = createHost(openForEditing);
+
+    expect(await host.experimental_call("readNote", { path: plan.path }))
+      .toMatchObject({ editable: false, canPrepareEditor: true, noteId: null });
+    expect(openForEditing).not.toHaveBeenCalled();
+    const prepared = await Promise.all([
+      host.experimental_call("prepareEditor", { path: plan.path }),
+      host.experimental_call("prepareEditor", { path: plan.path }),
+    ]);
+    expect(prepared).toEqual([
+      expect.objectContaining({ editable: true, noteId: ID }),
+      expect.objectContaining({ editable: true, noteId: ID }),
+    ]);
+    expect(openForEditing).toHaveBeenCalledExactlyOnceWith(plan.path);
+    expect(await read()).toMatchObject({ files: { markdown: "# Plan\n\nInitialized in Moss.\n", comments: "{}", layout: "{}" } });
+  });
+
+  it("leaves external folders, folder containers, sibling Markdown and existing invalid metadata alone", async () => {
+    const external = await note("Notes/External/Reference", { meta: null });
+    const container = await note("Notes/Projects", { meta: null });
+    await writeFile(join(container.directory, ".folder.json"), "{}");
+    const invalid = await note("Notes/Invalid", { meta: "{" });
+    const plan = await note("Notes/Plan", { meta: null });
+    const sibling = join(plan.directory, "Other.md");
+    await writeFile(sibling, "# Other\n");
+    const openForEditing = vi.fn(async () => {});
+    await host.experimental_dispose();
+    host = createHost(openForEditing);
+
+    for (const path of [external.path, container.path, invalid.path, sibling]) {
+      expect(await host.experimental_call("prepareEditor", { path }))
+        .toMatchObject({ editable: false, canPrepareEditor: false, noteId: null });
+    }
+    expect(openForEditing).not.toHaveBeenCalled();
+    expect(await text(join(invalid.directory, "meta.json"))).toBe("{");
+  });
+
   it("returns its four files exactly as on disk, where it sits, and its two versions", async () => {
     const markdown = "﻿# Plan\r\n\r\nThe %%m:c1:start%%launch%%m:c1:end%% slips.\r\n";
     const comments = '{"c1":{"text":"Why?","createdAt":1,"updatedAt":1,"source":"user"}}';

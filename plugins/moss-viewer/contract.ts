@@ -142,6 +142,8 @@ const noteFile = z.discriminatedUnion("moss", [
     version: z.string().optional(),
     /** An adopted note in ~/Moss/Notes on a volume this host can edit; see editor-host.ts. */
     editable: z.boolean(),
+    /** The connected Mac can initialize this note for editing in bb. */
+    canPrepareEditor: z.boolean().optional(),
   }),
   /** `missing` when no file exists at the path on this host. */
   z.object({ moss: z.literal(false), path: filePath, missing: z.boolean() }),
@@ -151,6 +153,10 @@ export type HostNote = z.infer<typeof noteFile>;
 
 export const hostContract = defineRpcContract({
   readNote: {
+    input: z.object({ path: filePath }).strict(),
+    output: noteFile,
+  },
+  prepareEditor: {
     input: z.object({ path: filePath }).strict(),
     output: noteFile,
   },
@@ -207,6 +213,7 @@ const readResult = z.discriminatedUnion("moss", [
     assetRoute: z.string(),
     /** Set when the note opens in Moss's editor rather than the viewer. */
     editor: z.object({ noteId, frameUrl: z.string(), htmlFrameUrl: z.string() }).nullable(),
+    canPrepareEditor: z.boolean().optional(),
   }),
   /** Not a Moss note: bb's own preview takes it, unless `message` explains why the note could not be found. */
   z.object({ moss: z.literal(false), message: z.string().nullable() }),
@@ -233,6 +240,10 @@ export const rpcContract = defineRpcContract({
   notes: {
     input: z.object({ hostId: id }).strict(),
     output: z.object({ notes: z.array(note) }),
+  },
+  prepareEditor: {
+    input: z.object({ hostId: id, path: filePath }).strict(),
+    output: readResult,
   },
   openInMoss: {
     input: z.object({ hostId: id, path: filePath }).strict(),
