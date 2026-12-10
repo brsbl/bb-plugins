@@ -24,18 +24,14 @@ const hostEntryMinimumBb = [0, 43, 4];
 // Keep newer host requirements scoped to the plugin that consumes them
 // instead of raising the compatibility floor for every package.
 const pluginBbEngineOverrides = new Map([
-  ["content-calendar", ">=0.43.4"],
   ["context-katamari", ">=0.43.0"],
   ["file-pins", ">=0.43.4"],
   ["improve-prompt", ">=0.40.0"],
   ["moss-viewer", ">=0.43.4"],
   ["open-in-moss", ">=0.43.4"],
-  ["playgrounds", ">=0.46.0"],
   ["prism-frame", ">=0.46.0"],
-  ["pull-requests", ">=0.43.4"],
   ["server-switcher", ">=0.46.0"],
   ["theme-preview", ">=0.38.0"],
-  ["video-markup", ">=0.43.4"],
 ]);
 
 async function readJson(path) {
@@ -122,13 +118,12 @@ export async function checkRepository(repositoryRoot = defaultRoot, options = {}
   const plugins = await readPluginWorkspaces(root);
   const catalog = readme.split(/^## Plugins$/m)[1]?.split(/^## /m)[0] ?? "";
   const entries = new Map();
-  for (const section of catalog.split(/^### /m).slice(1)) {
-    const name = section.split("\n", 1)[0].trim();
+  for (const line of catalog.split("\n").filter((row) => row.startsWith("| ["))) {
+    const name = /^\| \[([^\]]+)\]/.exec(line)?.[1];
     assert(plugins.some((plugin) => plugin.name === name), `unknown catalog plugin: ${name}`);
     assert(!entries.has(name), `duplicate catalog entry: ${name}`);
-    entries.set(name, section);
+    entries.set(name, line);
   }
-  assert(entries.size > 0, "root plugin catalog is empty");
   const bundledTypesDirectory = resolve(
     options.bundledTypesDirectory ??
       resolve(root, "node_modules/@get-bb/plugin-sdk/bundled-types"),
@@ -204,7 +199,7 @@ export async function checkRepository(repositoryRoot = defaultRoot, options = {}
     ["improve-prompt", "prompt-shaper"],
   ]);
   for (const plugin of plugins) {
-    const { directory, installRef, manifest, name, packageName, pluginId, slug, source } =
+    const { directory, manifest, name, packageName, pluginId, slug, source } =
       plugin;
     assert(!packageNames.has(packageName), `duplicate package ${packageName}`);
     assert(!pluginIds.has(pluginId), `duplicate plugin id ${pluginId}`);
@@ -322,21 +317,20 @@ export async function checkRepository(repositoryRoot = defaultRoot, options = {}
         `${slug}: screenshot ${screenshot} is omitted by package files`,
       );
     }
-    const entry = entries.get(name);
-    if (entry) {
-      const rootImages = markdownImageTargets(entry);
-      assert(entry.includes(`(${source})`), `${slug}: root source link missing`);
-      assert(
-        entry.includes(`[README](${source}/README.md)`),
-        `${slug}: root README link missing`,
-      );
-      assert(entry.includes(`@${installRef}`), `${slug}: root install ref missing`);
-      assert(
-        screenshots.some((screenshot) => rootImages.includes(`${source}/${screenshot}`)) ||
-          attachedScreenshots.some((screenshot) => rootImages.includes(screenshot)),
-        `${slug}: root representative screenshot missing`,
-      );
-    }
+    const row = entries.get(name);
+    assert(row, `${slug}: root catalog entry missing`);
+    assert(row.includes(`[${name}](${source}/README.md)`), `${slug}: catalog README link missing`);
+    const images = [...row.matchAll(/<img src="([^"]+)"/g)];
+    assert(images.length === 1, `${slug}: expected one catalog screenshot`);
+    const image = images[0][1];
+    const catalogImage = image === `docs/catalog/${slug}.jpg` &&
+      (await stat(resolve(root, image)).catch(() => null))?.isFile();
+    assert(
+      screenshots.some((path) => image === `${source}/${path}`) ||
+        attachedScreenshots.includes(image) ||
+        catalogImage,
+      `${slug}: catalog screenshot must come from the plugin README or docs/catalog`,
+    );
     assert(
       !(await directoryContainsFiles(resolve(directory, ".github/workflows"))),
       `${slug}: nested plugin .github/workflows is not allowed`,

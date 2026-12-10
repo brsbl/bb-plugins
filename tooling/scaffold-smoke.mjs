@@ -119,15 +119,9 @@ async function addVisualIndex(repositoryRoot, directory, description) {
 
 ## Plugins
 
-### Scaffold Smoke
-
-${description}
-
-![Scaffold Smoke in bb](plugins/scaffold-smoke/${screenshot})
-
-[Source](plugins/scaffold-smoke) · [README](plugins/scaffold-smoke/README.md)
-
-Install: \`bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/scaffold-smoke --yes\`
+| Plugin | Screenshot |
+| --- | --- |
+| [Scaffold Smoke](plugins/scaffold-smoke/README.md) · Not listed<br>${description} | [<img src="plugins/scaffold-smoke/${screenshot}" alt="Scaffold Smoke in bb" width="180">](plugins/scaffold-smoke/${screenshot}) |
 `,
   );
   return screenshot;
@@ -149,7 +143,7 @@ try {
     /refusing to push install refs from a dirty worktree/,
   );
   assert.deepEqual(
-    resolveRetiredInstallRefs(["plugin/design-doctrine", "plugin/improve-prompt"]),
+    resolveRetiredInstallRefs(["plugin/ambient", "plugin/improve-prompt"]),
     ["plugin/omegacode", "plugin/saved-places", "plugin/ui-patterns"],
   );
   assert.throws(

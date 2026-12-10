@@ -2,7 +2,7 @@
 
 Answer everything agents need from you in one place: **Waiting on you**, a drawer above the prompt box that collects decisions, email replies and plain questions from every thread.
 
-![Minimal cards](https://github.com/user-attachments/assets/692e0678-252d-47cf-8e1f-01e2b5c3fa7e)
+![A decision awaiting a response in the Waiting on you drawer](https://github.com/user-attachments/assets/4986e8a9-3d80-43e9-9941-b684970b0140)
 
 ## Install
 
