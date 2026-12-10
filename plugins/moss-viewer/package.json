@@ -66,7 +66,7 @@
   "bbMarketplace": {
     "category": "file-viewers-and-editors",
     "screenshots": [
-      "./docs/viewer-read-only.png"
+      "./docs/editor.png"
     ]
   }
 }
