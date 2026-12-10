@@ -36,7 +36,7 @@ test('rejects personal account names case-insensitively without banning the publ
   }
   for (const url of [
     'https://github.com/brsbl/bb-plugins',
-    'git:https://github.com/brsbl/bb-plugins.git@plugin/playgrounds',
+    'git:https://github.com/brsbl/bb-plugins.git@plugin/ambient',
     'https://github.com/brsbl/marketplace',
     'https://raw.githubusercontent.com/brsbl/marketplace/main/marketplace.json',
     'alex@example.com',
