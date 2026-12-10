@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
-import { FolderArt, NotePadArt, RecycleBinArt, TrashGlyph } from "../art";
+import { OpenGlyph, FolderArt, NotePadArt, RecycleBinArt, TrashGlyph } from "../art";
 import type { DesktopGroup, DesktopThread, Point } from "../core";
 import { noteTitle, openNote, removeNote, type StickyNote } from "../page/sticky-notes";
 import { folderSummary, groupTone } from "../programs/threads/status";
@@ -106,7 +106,7 @@ export function MoreIcon({ position, selected, onPointerDown, onSelect }: IconPr
       }}
       onContextMenu={(event) => {
         onSelect();
-        menu.open(event, [{ label: "Open", run: open }]);
+        menu.open(event, [{ label: "Open", icon: <OpenGlyph className="size-3.5" />, run: open }]);
       }}
     >
       <span className="bbd-icon-art">
@@ -140,7 +140,7 @@ export function NoteIcon({ note, position, selected, onPointerDown, onSelect }: 
       onContextMenu={(event) => {
         onSelect();
         menu.open(event, [
-          { label: "Open", run: open },
+          { label: "Open", icon: <OpenGlyph className="size-3.5" />, run: open },
           "separator",
           { label: "Delete", icon: <TrashGlyph className="size-3.5" />, run: () => removeNote(note.id) },
         ]);
@@ -192,7 +192,7 @@ export function RecycleBinIcon({
       }}
       onContextMenu={(event) => {
         onSelect();
-        menu.open(event, [{ label: "Open", run: open }]);
+        menu.open(event, [{ label: "Open", icon: <OpenGlyph className="size-3.5" />, run: open }]);
       }}
     >
       <span className="bbd-icon-art">

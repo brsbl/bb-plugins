@@ -16,7 +16,7 @@ export interface DesktopAppWindow {
 export interface DesktopBridge {
   version: 1;
   registerApp(app: DesktopAppRegistration): () => void;
-  openApp(pluginId: string, id: string): boolean;
+  openApp(pluginId: string, id: string, besideThreadId?: string): boolean;
   windows(pluginId: string, id: string): readonly DesktopAppWindow[];
   subscribe(listener: () => void): () => void;
 }
@@ -67,7 +67,7 @@ let apps: readonly DesktopApp[] = [];
 const containers = new Map<string, { key: string; element: HTMLElement }>();
 const windowSnapshots = new Map<string, readonly DesktopAppWindow[]>();
 const listeners = new Set<() => void>();
-let opener: ((key: string) => void) | null = null;
+let opener: ((key: string, besideThreadId?: string) => void) | null = null;
 
 function emit() {
   windowSnapshots.clear();
@@ -87,7 +87,7 @@ export function findApp(key: string): DesktopApp | undefined {
   return apps.find((app) => app.key === key);
 }
 
-export function setAppOpener(open: ((key: string) => void) | null) {
+export function setAppOpener(open: ((key: string, besideThreadId?: string) => void) | null) {
   opener = open;
 }
 
@@ -117,10 +117,10 @@ const bridge: DesktopBridge = {
       }
     };
   },
-  openApp(pluginId, id) {
+  openApp(pluginId, id, besideThreadId) {
     const key = appKey(pluginId, id);
     if (opener === null || findApp(key) === undefined) return false;
-    opener(key);
+    opener(key, besideThreadId);
     return true;
   },
   windows(pluginId, id) {

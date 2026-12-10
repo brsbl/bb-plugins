@@ -4,6 +4,10 @@
   "name": "brsbl-bb-plugins",
   "plugins": [
     {
+      "name": "desktop",
+      "source": "./plugins/desktop"
+    },
+    {
       "name": "image-carousel",
       "source": "./plugins/image-carousel"
     },

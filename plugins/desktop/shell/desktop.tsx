@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { appPlacement } from "../windows/app-placement";
 import { setAppOpener } from "../bridge";
 import { useDesktopEnabled } from "../enabled";
 import { disposeWindow, windowSize } from "../programs/registry";
 import { useTerminalSdk } from "../services/terminal";
 import type { DockFrame } from "../taskbar/taskbar";
-import { WindowManagerProvider, useWindowManager } from "../windows";
+import { WindowManagerProvider, useWindowManager, workAreaRect, windowId } from "../windows";
 import { DesktopCanvas } from "./canvas";
 import { DesktopDataProvider } from "./data";
 import { MenuProvider } from "./menu";
@@ -41,7 +42,24 @@ function useDockFrame(rootRef: RefObject<HTMLDivElement | null>): DockFrame | nu
 function AppOpener() {
   const manager = useWindowManager();
   useEffect(() => {
-    setAppOpener((key) => manager.open({ kind: "app", key }));
+    setAppOpener((key, besideThreadId) => {
+      const spec = { kind: "app", key } as const;
+      const chat = besideThreadId && manager.windows.find((item) =>
+        item.spec.kind === "thread" && item.spec.threadId === besideThreadId && !item.minimized);
+      if (!chat) {
+        manager.open(spec);
+        return;
+      }
+      const placement = appPlacement(chat, manager.windows, windowSize(spec), workAreaRect());
+      if (placement.chat !== null) {
+        manager.move(chat.id, placement.chat, placement.attached);
+        manager.focus(chat.id);
+      }
+      const rect = placement.app;
+      manager.open(spec, rect);
+      // Opening an existing window focuses it. Move it alongside the requested chat as well.
+      manager.move(windowId(spec), rect);
+    });
     return () => setAppOpener(null);
   }, [manager]);
   return null;

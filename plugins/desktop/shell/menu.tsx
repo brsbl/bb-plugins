@@ -5,7 +5,7 @@ import { PLUGIN_SCOPE } from "../slots";
 
 export interface MenuItem {
   label: string;
-  icon?: ReactNode;
+  icon: ReactNode;
   disabled?: boolean;
   checked?: boolean;
   run: () => void;
@@ -14,7 +14,7 @@ export interface MenuItem {
 /** A row that opens its own list beside the menu, as Windows' cascading menus do. */
 export interface MenuSubmenu {
   label: string;
-  icon?: ReactNode;
+  icon: ReactNode;
   submenu: MenuEntry[];
 }
 

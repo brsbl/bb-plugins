@@ -1,7 +1,25 @@
 import { toast } from "sonner";
 import type { experimental_useSidebarThreadActions as useSidebarThreadActions } from "@get-bb/plugin-sdk/app";
-import { DetailsArt, ExternalLinkGlyph, NewThreadArt, TrashGlyph } from "../art";
-import { acceptsDrop, type DesktopGroup, type DesktopThread, type Organize, type SortKey } from "../core";
+import {
+  ArchiveGlyph,
+  CopyGlyph,
+  DetailsArt,
+  ExternalLinkGlyph,
+  FolderArt,
+  MoveFolderGlyph,
+  NewThreadArt,
+  OpenGlyph,
+  PinGlyph,
+  ReadGlyph,
+  RemoveFolderGlyph,
+  RenameGlyph,
+  SplitGlyph,
+  TrashGlyph,
+  UndoGlyph,
+  UnpinGlyph,
+  UnreadGlyph,
+} from "../art";
+import { acceptsDrop, type DesktopGroup, type DesktopThread } from "../core";
 import { windowId, type WindowManager } from "../windows";
 import { errorMessage, type DesktopContextValue } from "./data";
 import type { MenuEntry } from "./menu";
@@ -25,17 +43,19 @@ export function threadMenu(
       !(candidate.kind === "section" && thread.sectionId === candidate.id),
   );
   return [
-    { label: "Open", run: () => desktop.openThread(thread.id) },
+    { label: "Open", icon: <OpenGlyph className="size-3.5" />, run: () => desktop.openThread(thread.id) },
     { label: "Open details", icon: <DetailsArt size={16} />, run: () => manager.open({ kind: "panel", threadId: thread.id }) },
     { label: "Open in bb", icon: <ExternalLinkGlyph className="size-3.5" />, run: () => actions.open(thread.id) },
-    { label: "Open in split", run: () => actions.open(thread.id, { split: true }) },
+    { label: "Open in split", icon: <SplitGlyph className="size-3.5" />, run: () => actions.open(thread.id, { split: true }) },
     ...(targets.length > 0
       ? [
           "separator" as const,
           {
             label: "Move to",
+            icon: <MoveFolderGlyph className="size-3.5" />,
             submenu: targets.map((target): MenuEntry => ({
               label: target.name,
+              icon: <FolderArt kind={target.kind} size={16} />,
               run: () => void desktop.dropThread(target, { threadId: thread.id, fromFolderId }),
             })),
           },
@@ -46,6 +66,7 @@ export function threadMenu(
           "separator" as const,
           {
             label: `Remove from ${group.name}`,
+            icon: <RemoveFolderGlyph className="size-3.5" />,
             run: () =>
               void desktop
                 .call("removeFromFolder", { folderId: group.folder.id, threadId: thread.id })
@@ -54,9 +75,10 @@ export function threadMenu(
         ]
       : []),
     "separator",
-    { label: "Copy thread link", run: () => void copyThreadLink(thread) },
+    { label: "Copy thread link", icon: <CopyGlyph className="size-3.5" />, run: () => void copyThreadLink(thread) },
     {
       label: thread.isUnread ? "Mark as read" : "Mark as unread",
+      icon: thread.isUnread ? <ReadGlyph className="size-3.5" /> : <UnreadGlyph className="size-3.5" />,
       run: () => void actions.setRead(thread.id, thread.isUnread).catch((error) => toast.error(errorMessage(error))),
     },
     ...(thread.isArchived
@@ -64,12 +86,14 @@ export function threadMenu(
       : [
           {
             label: thread.isPinned ? "Unpin" : "Pin",
+            icon: thread.isPinned ? <UnpinGlyph className="size-3.5" /> : <PinGlyph className="size-3.5" />,
             run: () =>
               void actions.setPinned(thread.id, !thread.isPinned).then(desktop.refresh, (error) => toast.error(errorMessage(error))),
           },
         ]),
     {
       label: "Rename…",
+      icon: <RenameGlyph className="size-3.5" />,
       run: () =>
         void askText({ title: "Rename thread", label: "Thread name:", initial: thread.title }).then((title) => {
           if (title && title !== thread.title) {
@@ -79,9 +103,9 @@ export function threadMenu(
     },
     "separator",
     thread.isArchived
-      ? { label: "Restore", run: () => void desktop.restoreThread(thread.id) }
-      : { label: "Archive", run: () => desktop.archiveThread(thread.id) },
-    { label: "Delete…", run: () => actions.requestDelete(thread.id) },
+      ? { label: "Restore", icon: <UndoGlyph className="size-3.5" />, run: () => void desktop.restoreThread(thread.id) }
+      : { label: "Archive", icon: <ArchiveGlyph className="size-3.5" />, run: () => desktop.archiveThread(thread.id) },
+    { label: "Delete…", icon: <TrashGlyph className="size-3.5" />, run: () => actions.requestDelete(thread.id) },
   ];
 }
 
@@ -116,11 +140,12 @@ export function groupMenu(
   const fail = (error: unknown) => toast.error(errorMessage(error));
   if (group.kind === "folder") {
     return [
-      { label: "Open", run: open },
+      { label: "Open", icon: <OpenGlyph className="size-3.5" />, run: open },
       newThread,
       "separator",
       {
         label: "Rename…",
+        icon: <RenameGlyph className="size-3.5" />,
         run: () =>
           void askText({ title: "Rename folder", label: "Folder name:", initial: group.name }).then((name) => {
             if (name) void desktop.call("updateFolder", { id: group.folder.id, name }).catch(fail);
@@ -140,11 +165,12 @@ export function groupMenu(
   if (group.kind === "section" && group.id !== null) {
     const sectionId = group.id;
     return [
-      { label: "Open", run: open },
+      { label: "Open", icon: <OpenGlyph className="size-3.5" />, run: open },
       newThread,
       "separator",
       {
         label: "Rename section…",
+        icon: <RenameGlyph className="size-3.5" />,
         run: () =>
           void askText({ title: "Rename section", label: "Section name:", initial: group.name }).then((name) => {
             if (name) void desktop.call("renameSection", { id: sectionId, name }).catch(fail);
@@ -161,53 +187,5 @@ export function groupMenu(
       },
     ];
   }
-  return [{ label: "Open", run: open }, ...(group.kind === "machine" || group.kind === "pinned" ? [] : [newThread])];
-}
-
-const ORGANIZE_LABELS: Record<Organize, string> = {
-  section: "Sections",
-  project: "Projects",
-  machine: "Machines",
-};
-
-const SORT_LABELS: Record<SortKey, string> = {
-  updated: "Updated at",
-  created: "Created at",
-  alpha: "Alphabetical",
-};
-
-export function viewMenuEntries(desktop: DesktopContextValue): MenuEntry[] {
-  const { preferences } = desktop.snapshot;
-  return [
-    {
-      label: "Organize by",
-      submenu: [
-        {
-          label: "Same as sidebar",
-          checked: preferences.organize === "sidebar",
-          run: () => desktop.setPreferences({ organize: "sidebar" }),
-        },
-        ...(["section", "project", "machine"] as const).map((organize) => ({
-          label: ORGANIZE_LABELS[organize],
-          checked: preferences.organize === organize,
-          run: () => desktop.setPreferences({ organize }),
-        })),
-      ],
-    },
-    {
-      label: "Sort by",
-      submenu: [
-        {
-          label: "Same as sidebar",
-          checked: preferences.sort === "sidebar",
-          run: () => desktop.setPreferences({ sort: "sidebar" }),
-        },
-        ...(["updated", "created", "alpha"] as const).map((sort) => ({
-          label: SORT_LABELS[sort],
-          checked: preferences.sort === sort,
-          run: () => desktop.setPreferences({ sort }),
-        })),
-      ],
-    },
-  ];
+  return [{ label: "Open", icon: <OpenGlyph className="size-3.5" />, run: open }, ...(group.kind === "machine" || group.kind === "pinned" ? [] : [newThread])];
 }

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render as baseRender, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DesktopWindow } from "../../windows";
+import { ChatOverlay } from "./chat-overlay";
+const render = (ui: ReactNode) => baseRender(ui, { wrapper: ({ children }) => <><ChatOverlay />{children}</> });
 import { ThreadWindow } from "./instant-message";
 
 vi.mock("@get-bb/plugin-sdk/app", () => ({
