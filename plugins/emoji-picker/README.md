@@ -1,6 +1,6 @@
 # Emoji Picker
 
-Type `:` in a composer to open the emoji picker. Pick an emoji to replace that colon, keeping the rest of your draft. Search by name, keyword, shortcode, or emoji; browse eight categories; choose a skin tone; and return to recently used emojis.
+Type `:` in a composer and pause to open the emoji picker. Enter or Space dismisses it and keeps your draft. Pick an emoji to replace that colon, keeping the rest of your draft. Search by name, keyword, shortcode, or emoji; browse eight categories; choose a skin tone; and return to recently used emojis.
 
 ![Emoji picker with category browsing and skin tone selection](docs/composer.png)
 
@@ -12,7 +12,7 @@ bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/emoji-picke
 
 ## Use
 
-Type `:` and pause for 250 ms to open the picker, then search or browse and select an emoji. Continuing to type or leaving the composer before it opens cancels the picker. The chosen emoji replaces the colon. Dismiss the picker to keep the colon as punctuation. Picking never sends a message.
+Type `:` and pause for 400 ms to open the picker, then search or browse and select an emoji. Continuing to type or leaving the composer before it opens cancels the picker. The chosen emoji replaces the colon. Dismiss the picker to keep the colon as punctuation. Picking never sends a message.
 
 On desktop, the picker opens above the colon, or below it when space is tight. On mobile, it opens in a drawer.
 
