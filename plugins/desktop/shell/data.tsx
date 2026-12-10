@@ -78,8 +78,8 @@ export function errorMessage(error: unknown): string {
 const sidebarPreferencesSchema = z.object({ preferences: z.unknown() });
 
 /**
- * The sidebar's own organize and sort choices, which the desktop follows when set to "Same as sidebar". They belong to
- * bb's bundled thread-list plugin; when it can't answer, the desktop falls back to its defaults.
+ * The sidebar's own organize and sort choices, which the desktop always follows. They belong to bb's bundled
+ * thread-list plugin; when it can't answer, the desktop falls back to its defaults.
  */
 async function fetchSidebarPreferences(plugins: ReturnType<typeof useSdk>["plugins"]): Promise<unknown> {
   try {
@@ -95,8 +95,11 @@ async function fetchSidebarPreferences(plugins: ReturnType<typeof useSdk>["plugi
   }
 }
 
-/** How long the sidebar's organize and sort choices are reused before a snapshot load asks bb for them again. */
-const SIDEBAR_PREFERENCES_TTL = 15_000;
+/**
+ * How often a visible desktop asks the sidebar for its organize and sort choices. The sidebar broadcasts its changes
+ * only on its own realtime channel, which other plugins can't subscribe to.
+ */
+const SIDEBAR_PREFERENCES_POLL = 5_000;
 
 /**
  * The server snapshot, refreshed on realtime changes, reconnects and when the tab becomes visible. Loads can
@@ -185,7 +188,6 @@ export function DesktopDataProvider({ children }: { children: ReactNode }) {
   managerRef.current = manager;
   const actions = useSidebarThreadActions();
   const [sidebar, setSidebar] = useState<ReturnType<typeof resolveSidebarPreferences> | null>(null);
-  const sidebarFetchedAt = useRef(Number.NEGATIVE_INFINITY);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -195,15 +197,26 @@ export function DesktopDataProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // bb has no signal for sidebar preference changes, so they are picked up with snapshot loads, at most every
-  // SIDEBAR_PREFERENCES_TTL.
+  // Read now, on every SIDEBAR_PREFERENCES_POLL while the page is visible, and as soon as it becomes visible again.
   useEffect(() => {
-    if (snapshot === null || Date.now() - sidebarFetchedAt.current < SIDEBAR_PREFERENCES_TTL) return;
-    sidebarFetchedAt.current = Date.now();
-    void fetchSidebarPreferences(sdk.plugins).then((preferences) => {
-      if (mounted.current) setSidebar(resolveSidebarPreferences(preferences));
-    });
-  }, [sdk.plugins, snapshot]);
+    let latest = 0;
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      const request = ++latest;
+      void fetchSidebarPreferences(sdk.plugins).then((preferences) => {
+        if (!mounted.current || request !== latest) return;
+        const next = resolveSidebarPreferences(preferences);
+        setSidebar((current) => (current !== null && JSON.stringify(current) === JSON.stringify(next) ? current : next));
+      });
+    };
+    load();
+    const timer = window.setInterval(load, SIDEBAR_PREFERENCES_POLL);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [sdk.plugins]);
 
   // Preference edits show at once and stack: a second Quick Launch change made before the snapshot reloads builds on
   // the first instead of on the stale snapshot. The overlay clears once a snapshot requested after the last save lands.

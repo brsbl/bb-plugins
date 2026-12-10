@@ -33,6 +33,8 @@ export default definePluginApp((app) => {
     icon: "AppWindow",
     run: ({ openSettings }) => (readCompact() ? openSettings() : toggleDesktop()),
   });
+  // Stays on experimental_threadHeaderAction, which bb still renders: its replacement, experimental_threadAction, takes
+  // only a label, icon and run, and can't draw the folder chip, note button, question balloon or library sync.
   app.slots.experimental_threadHeaderAction({
     id: "sticky-note",
     title: "Note pads",

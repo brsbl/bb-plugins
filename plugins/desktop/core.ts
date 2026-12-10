@@ -7,6 +7,10 @@ export type OrganizePreference = "sidebar" | Organize;
 export type LifecyclePreference = "sidebar" | Lifecycle;
 
 export interface Preferences {
+  /**
+   * Legacy: sort, organize and lifecycle are no longer read. The desktop always follows the sidebar. They stay so
+   * settings saved by older Desktop versions still parse and older clients' saves are still accepted.
+   */
   sort: SortPreference;
   organize: OrganizePreference;
   lifecycle: LifecyclePreference;

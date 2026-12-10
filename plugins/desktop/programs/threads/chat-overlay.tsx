@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { memo, useLayoutEffect, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { ThreadChat } from "@get-bb/plugin-sdk/app";
 
@@ -9,10 +9,13 @@ const subscribe = (listener: () => void) => { listeners.add(listener); return ()
 const snapshot = () => chats;
 function publish(next: readonly Chat[]) { chats = next; for (const listener of listeners) listener(); }
 
+// A chat's stored props keep their identity until that window republishes, so one window's update skips the others.
+const OverlayChat = memo(({ props }: { props: Chat["props"] }) => <ThreadChat {...props} />);
+
 /** The overlay is outside the homepage composer, so each ThreadChat owns its composer context. */
 export function ChatOverlay() {
   return useSyncExternalStore(subscribe, snapshot, snapshot).map(({ target, props }) =>
-    createPortal(<ThreadChat {...props} />, target, props.threadId));
+    createPortal(<OverlayChat props={props} />, target, props.threadId));
 }
 
 export function WindowChat(props: ComponentProps<typeof ThreadChat>) {

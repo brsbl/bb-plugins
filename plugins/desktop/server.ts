@@ -23,6 +23,7 @@ const LAYOUT_KEY_LIMIT = 200;
 const LAYOUT_ENTRY_LIMIT = 2000;
 
 const pointSchema = z.object({ x: z.number().finite(), y: z.number().finite() }).strict();
+// sort, organize and lifecycle are legacy (see Preferences in core.ts); only quickLaunch is read.
 const preferenceFields = {
   sort: z.enum(["sidebar", "updated", "created", "alpha"]),
   organize: z.enum(["sidebar", "section", "project", "machine"]),

@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-desktop",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "A desktop for your threads: folders, a finder, and draggable thread windows.",
   "type": "module",
   "license": "UNLICENSED",
@@ -20,6 +20,7 @@
     "dist",
     "docs",
     "skills",
+    "screenshots",
     "README.md"
   ],
   "scripts": {
@@ -30,7 +31,7 @@
   },
   "engines": {
     "bb": ">=0.0.34",
-    "bbPluginSdk": ">=0.4.8"
+    "bbPluginSdk": ">=0.4.93"
   },
   "bb": {
     "name": "Desktop",
