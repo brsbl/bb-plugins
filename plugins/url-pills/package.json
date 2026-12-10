@@ -1,12 +1,14 @@
 {
   "name": "bb-plugin-url-pills",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Recognize website links and local files at a glance with compact pills in drafts and conversations.",
   "type": "module",
   "license": "UNLICENSED",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "PLUGIN_OVERVIEW.md",
+    "docs"
   ],
   "scripts": {
     "build": "node ../../tooling/build-plugin.mjs",
@@ -46,5 +48,17 @@
   "dependencies": {
     "@brsbl/bb-website-icons": "0.1.0",
     "zod": "^4.3.6"
+  },
+  "keywords": [
+    "bb-plugin",
+    "links",
+    "files",
+    "favicon"
+  ],
+  "bbMarketplace": {
+    "category": "thread-content",
+    "screenshots": [
+      "./docs/composer.png"
+    ]
   }
 }
