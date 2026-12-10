@@ -1,6 +1,6 @@
 import { useState, type HTMLAttributes, type ReactNode } from "react";
 import { toast } from "sonner";
-import { FolderArt, GridViewGlyph, ListViewGlyph, NewThreadArt, NotePadArt, RecycleBinArt, ThreadsArt } from "../../art";
+import { OpenGlyph, FolderArt, GridViewGlyph, ListViewGlyph, NewThreadArt, NotePadArt, RecycleBinArt, ThreadsArt } from "../../art";
 import { acceptsDrop, sortThreads, type DesktopGroup } from "../../core";
 import { openNote } from "../../page/sticky-notes";
 import { errorMessage, useDesktop } from "../../shell/data";
@@ -63,8 +63,7 @@ export function FinderWindow({ window: desktopWindow, groupKey }: { window: Desk
     return (
       <WindowFrame window={desktopWindow} title="Folder" icon={<FolderArt kind="section" size={16} />}>
         <p className="p-6 text-center text-xs text-muted-foreground">
-          This folder isn’t part of the current organization. Switch Organize by from the desktop’s right-click menu to
-          see it again.
+          This folder is outside the sidebar’s current grouping. Change the grouping in the sidebar to see it here.
         </p>
       </WindowFrame>
     );
@@ -305,7 +304,7 @@ function DesktopItem({ entry, windowId, view }: { entry: DesktopEntry; windowId:
   const art = entry.kind === "note" ? <NotePadArt size={size} /> : entry.kind === "more"
     ? <FolderArt kind="section" size={size} /> : <RecycleBinArt size={size} full={desktop.archivedThreads.length > 0} />;
   return <ExplorerItem title={entry.title} detail={detail} art={art} view={view} open={open}
-    onContextMenu={(event) => menu.open(event, [{ label: "Open", run: open }])}
+    onContextMenu={(event) => menu.open(event, [{ label: "Open", icon: <OpenGlyph className="size-3.5" />, run: open }])}
     {...(entry.kind === "recycle-bin" ? { "data-thread-drop": RECYCLE_BIN_DROP } : {})}
   />;
 }

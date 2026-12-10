@@ -19,7 +19,7 @@ interface DesktopAppWindow {
 interface DesktopBridge {
   version: 1;
   registerApp(app: DesktopAppRegistration): () => void;
-  openApp(pluginId: string, id: string): boolean;
+  openApp(pluginId: string, id: string, besideThreadId?: string): boolean;
   windows(pluginId: string, id: string): readonly DesktopAppWindow[];
   subscribe(listener: () => void): () => void;
 }
@@ -40,8 +40,8 @@ export function useDesktop(): DesktopBridge | undefined {
   return useSyncExternalStore(subscribeReady, desktopBridge);
 }
 
-export function openInDesktop(pluginId: string, id: string): boolean {
-  return desktopBridge()?.openApp(pluginId, id) ?? false;
+export function openInDesktop(pluginId: string, id: string, besideThreadId?: string): boolean {
+  return desktopBridge()?.openApp(pluginId, id, besideThreadId) ?? false;
 }
 
 export function DesktopApp({

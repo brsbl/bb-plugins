@@ -76,7 +76,7 @@ Thread status wording and ranking (`statusTone`, `folderSummary`, `statusKind`, 
 | `data.tsx` | The snapshot fetch (realtime refresh, stale responses dropped, sidebar preferences at most every 15 seconds), `DesktopDataProvider`, `useDesktop`, and actions: `openThread`, `dropThread`, `restoreThread`, `archiveThread`, `setPreferences` |
 | `desktop-entries.ts` | The shared live inventory and layout keys for the canvas and Finder: groups, saved notes, More, and Recycle Bin |
 | `menu.tsx` | `MenuEntry`, `MenuProvider`, `useMenu().open(event, entries)` |
-| `menus.tsx` | Shared entry builders: `threadMenu`, `groupMenu`, `viewMenuEntries` |
+| `menus.tsx` | Shared entry builders: `threadMenu`, `groupMenu` |
 | `canvas.tsx`, `canvas-icons.tsx` | The icon canvas (layout, selection, marquee, multi-drag, arrange, tile) and its icons: folders, More, note pads, the Recycle Bin |
 | `page-menu.ts` | The background right-click menu on the rest of the homepage |
 | `window-layer.tsx` | The `document.body` portal: windows from the registry, link capture |
