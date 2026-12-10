@@ -26,11 +26,11 @@ const productionDependencyFields = [
   "peerDependencies",
 ];
 // Opt in per plugin so existing release histories are never rewritten.
-const versionTaggedPlugins = new Set(["thread-organizer", "context-katamari", "ambient", "server-switcher", "improve-prompt", "desktop", "file-pins", "thread-hover-cards", "url-pills", "image-carousel", "inline-action-cards"]);
+const versionTaggedPlugins = new Set(["thread-organizer", "context-katamari", "ambient", "server-switcher", "improve-prompt", "desktop", "file-pins", "thread-hover-cards", "emoji-picker", "url-pills", "image-carousel", "inline-action-cards"]);
 // Preserve the published prefix when a workspace directory differs from its stable ID.
 const versionTagPrefixes = { "improve-prompt": "prompt-shaper" };
 // File Pins was published at the repository root, with no marketplace subdirectory.
-const versionTagSubdirectories = { "file-pins": "" };
+const versionTagSubdirectories = { "file-pins": "", "emoji-picker": "" };
 const explicitlyRetiredInstallRefs = Object.freeze([
   "plugin/omegacode",
   "plugin/saved-places",
