@@ -7,6 +7,7 @@ import { NeedsInputBalloon } from "./page/balloon";
 import { ComposerBridge, LibrarySync } from "./page/library-bridge";
 import { mountStickyNotes, StickyNoteHeaderButton } from "./page/sticky-notes";
 import { stopMic } from "./services/mic";
+import { ChatOverlay } from "./programs/threads/chat-overlay";
 import { DesktopSettings } from "./settings";
 import { Desktop } from "./shell/desktop";
 import { ThreadFolderChip } from "./shell/folder-chip";
@@ -24,6 +25,7 @@ export default definePluginApp((app) => {
       </>
     ),
   });
+  app.slots.experimental_appOverlay({ id: "chats", component: ChatOverlay });
   app.slots.settingsSection({ id: "desktop", component: DesktopSettings });
   app.slots.sidebarFooterAction({
     id: "toggle",

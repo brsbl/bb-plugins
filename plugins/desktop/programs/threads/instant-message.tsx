@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { flushSync } from "react-dom";
-import { ThreadChat, experimental_useSidebarThreadActions as useSidebarThreadActions } from "@get-bb/plugin-sdk/app";
+import { experimental_useSidebarThreadActions as useSidebarThreadActions } from "@get-bb/plugin-sdk/app";
 import { BuddyListArt, CommandPromptArt, DetailsArt, ExternalLinkGlyph, InternetExplorerArt, MoreGlyph, SendArt, StopArt, ThreadArt } from "../../art";
 import { playDoorClose, playDoorOpen } from "../../door-sounds";
 import { aimScreenName } from "../../screen-names";
@@ -11,6 +11,7 @@ import { threadMenu } from "../../shell/menus";
 import { WindowFrame, useWindowManager, viewportRect, windowId, type DesktopWindow, type ThreadTabKind } from "../../windows";
 import { COMPOSER_SUBMIT, inspectChatContract, readComposerSend, type ChatContract, type ComposerSend } from "./chat-contract";
 import { statusKind, typingLine } from "./status";
+import { WindowChat } from "./chat-overlay";
 import { useSideChatActions } from "./side-chat";
 
 /** A thread as an AIM conversation, with the Buddy List and Buddy Info docked beside it. */
@@ -129,7 +130,7 @@ export function ThreadWindow({ window: desktopWindow, threadId }: { window: Desk
           data-bbd-chat-contract={contract}
           data-archived={archived}
         >
-          <ThreadChat threadId={threadId} variant={archived && !restyled ? "timeline" : "compact"} layout="contained" permissionPolicy="editable" messageActions={messageActions} className="h-full" />
+          <WindowChat threadId={threadId} variant={archived && !restyled ? "timeline" : "compact"} layout="contained" permissionPolicy="editable" messageActions={messageActions} className="h-full" />
         </div>
         {archived ? (
           <div className="bbd-im-archived flex-none" role="status">

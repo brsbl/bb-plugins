@@ -1600,8 +1600,14 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
   display: none;
 }
 
+/* bb centers both columns on a reading width. In AIM the two fields resize with the window. */
+.bbd-im-chat .thread-scrollbar > div > .mx-auto:has(+ [data-scroll-footer]) {
+  max-width: none;
+}
+
 /* The message box lines up with the transcript above it, as AIM's two fields do. */
 .bbd-im-chat .sticky.bottom-0 > .relative > .px-4 {
+  max-width: none;
   padding: 4px 0 2px;
 }
 
@@ -1926,6 +1932,47 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
   border-color: var(--bbd-im-shadow) var(--bbd-im-light) var(--bbd-im-light) var(--bbd-im-shadow);
   background: var(--bbd-im-paper);
   box-shadow: inset 1px 1px 0 color-mix(in oklab, var(--ink) 14%, transparent);
+}
+
+/* Start at one line and let the editor grow and scroll as the draft fills the IM window. */
+.bbd-im-chat [data-follow-up-composer-anchor] [data-promptbox-editor-scroll] {
+  min-height: 0 !important; /* bb sets the expanded composer's minimum inline. */
+}
+
+/*
+ * bb sizes the Waiting on you drawer by the browser viewport: 60% of it, or a third on a phone-width screen. Here the
+ * same rules apply to the IM window, so a small window gets bb's phone layout and the drawer never outgrows it.
+ */
+.bbd-im-chat {
+  container-type: size;
+}
+
+/*
+ * bb's compact chat tones its prompt cards against the sidebar, which makes Waiting on you darker than the command row
+ * it overlaps. AIM's prompt area takes the thread view's tone, so the two read as one card as they do in a bb thread.
+ */
+.bbd-im-chat [data-scroll-footer] {
+  --surface-recessed-solid: color-mix(in oklab, var(--ink) 6%, var(--canvas));
+  --surface-recessed-soft-solid: color-mix(in oklch, var(--ink) 4.2%, var(--canvas));
+  --surface-raised-solid: color-mix(in oklab, var(--ink) 2.5%, var(--canvas));
+}
+
+/*
+ * Desktop's own .border utility also matches cards rendered inside its windows, and its stylesheet loads after theirs,
+ * so it beats their border-b-0. That drew a line across the command row Waiting on you tucks over.
+ */
+.bbd-im-chat section[aria-label="Waiting on you"].border-b-0 {
+  border-bottom-width: 0;
+}
+
+.bbd-im-chat section[aria-label="Waiting on you"] [class~="max-h-[60vh]"] {
+  max-height: 60cqh;
+}
+
+@container (max-width: 639.98px) {
+  .bbd-im-chat section[aria-label="Waiting on you"] :is([class~="max-h-[60vh]"], [class~="max-h-80"]) {
+    max-height: calc(33cqh - 2.5rem);
+  }
 }
 
 /*
