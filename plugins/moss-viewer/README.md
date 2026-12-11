@@ -4,7 +4,7 @@
 
 Open your market notes beside your bb conversation. Select the baker’s quote and choose **Send to agent** to share it with the agent writing your neighborhood guide.
 
-![Market field notes in bb with a baker’s quote, a walking route, and a fact-checking list](docs/market-guide.png)
+![Market field notes in bb with an embedded HTML ferry timetable and a baker’s quote](docs/market-guide.png)
 
 ## Install
 

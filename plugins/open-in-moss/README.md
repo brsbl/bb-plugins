@@ -4,7 +4,7 @@
 
 Click a link to your market notes in bb to open the file in Moss. When you confirm the ferry time, update it in those same notes.
 
-![Market morning open in Moss on the Mac, with reporting notes and the editing toolbar](docs/screenshot.png)
+![Field notes in Moss with an embedded ferry timetable and a fact-checking checklist](docs/screenshot.png)
 
 ## Install
 
