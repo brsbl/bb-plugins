@@ -2,30 +2,38 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const sdk = vi.hoisted(() => ({ threads: [] as { id: string; title: string; hasPendingInteraction: boolean; isArchived: boolean }[] }));
+const sdk = vi.hoisted(() => ({
+  enabled: true,
+  reads: 0,
+  threads: [] as { id: string; title: string; hasPendingInteraction: boolean; isArchived: boolean }[],
+}));
 vi.mock("@get-bb/plugin-sdk/app", () => ({
-  experimental_useSidebarThreads: () => ({ status: "ready", threads: sdk.threads }),
+  experimental_useSidebarThreads: () => {
+    sdk.reads += 1;
+    return { status: "ready", threads: sdk.threads };
+  },
   experimental_useSidebarThreadActions: () => ({ open: vi.fn() }),
   useBbContext: () => ({ threadId: null, projectId: null }),
 }));
-vi.mock("../enabled", () => ({ useDesktopEnabled: () => true }));
+vi.mock("../enabled", () => ({ useDesktopEnabled: () => sdk.enabled }));
 
+import { publishClockRect } from "../taskbar/tray";
 import { NeedsInputBalloon } from "./balloon";
 
 const thread = (id: string, pending: boolean) => ({ id, title: id, hasPendingInteraction: pending, isArchived: false });
 const balloon = () => document.querySelector<HTMLElement>(".bbd-balloon");
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+  sdk.enabled = true;
+});
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  document.querySelector(".bbd-clock")?.remove();
 });
 
-it("moves off the taskbar clock once the clock leaves the page", async () => {
-  const clock = document.body.appendChild(document.createElement("div"));
-  clock.className = "bbd-clock";
-  clock.getBoundingClientRect = () => ({ left: 900, top: 860, width: 60, height: 30 }) as DOMRect;
+it("moves off the taskbar clock as soon as the clock leaves the page", async () => {
+  act(() => publishClockRect({ left: 900, top: 860, width: 60, height: 30 } as DOMRect));
   sdk.threads = [thread("a", false)];
   const view = render(<NeedsInputBalloon />);
   sdk.threads = [thread("a", true)];
@@ -34,9 +42,15 @@ it("moves off the taskbar clock once the clock leaves the page", async () => {
   const onClock = balloon()?.style.left;
   expect(onClock).toBeTruthy();
 
-  clock.remove();
-  await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+  act(() => publishClockRect(null));
   expect(balloon()?.style.left).not.toBe(onClock);
+});
+
+it("doesn't read the thread list while Desktop is off", () => {
+  sdk.enabled = false;
+  sdk.reads = 0;
+  render(<NeedsInputBalloon />);
+  expect(sdk.reads).toBe(0);
 });
 
 it("still hides on its own after one was closed under the pointer", async () => {

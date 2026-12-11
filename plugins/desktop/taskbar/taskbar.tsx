@@ -11,7 +11,7 @@ import { useWindowManager } from "../windows";
 import { useTaskbarCapacity } from "./capacity";
 import { QuickLaunch, quickLaunchMenu } from "./quick-launch";
 import { StartFlag, StartMenu } from "./start-menu";
-import { TrayClock, TrayIcons } from "./tray";
+import { publishClockRect, TrayClock, TrayIcons } from "./tray";
 
 /** Where the floating taskbar centers: the desktop section's horizontal center and width. */
 export interface DockFrame {
@@ -54,6 +54,23 @@ export function Taskbar({ frame }: { frame: DockFrame | null }) {
     observer.observe(nav);
     return () => observer.disconnect();
   }, []);
+  // The taskbar is centred, so the clock moves whenever the taskbar's frame or contents change, without resizing.
+  const measureClock = useCallback(() => {
+    publishClockRect(navRef.current?.querySelector(".bbd-clock")?.getBoundingClientRect() ?? null);
+  }, []);
+  useLayoutEffect(measureClock);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (nav === null) return;
+    const observer = new ResizeObserver(measureClock);
+    observer.observe(nav);
+    window.addEventListener("resize", measureClock);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measureClock);
+      publishClockRect(null);
+    };
+  }, [measureClock]);
   const tasks = manager.windows.filter((window) => !(deskband && window.id === player?.id));
   const { quick: quickCapacity, tasks: capacity } = useTaskbarCapacity(navRef, quickLaunch.length, tasks.length, frame?.maxWidth);
   const quickShown = quickLaunch.slice(0, quickCapacity);
