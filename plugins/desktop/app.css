@@ -1169,21 +1169,6 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
   background: linear-gradient(135deg, transparent 50%, var(--bbd-xp-shadow) 50% 60%, transparent 60% 72%, var(--bbd-xp-shadow) 72% 82%, transparent 82%);
 }
 
-.bbd-note-add {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  color: var(--muted-foreground);
-  transition: background-color 120ms, color 120ms;
-}
-
-.bbd-note-add:hover {
-  background: var(--bbd-hover);
-  color: var(--foreground);
-}
-
 @media (hover: none) {
   .bbd-program-note .bbd-titlebar { touch-action: none; }
 
@@ -1198,8 +1183,7 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
   outline: none;
 }
 
-.bbd-note button:focus-visible,
-.bbd-note-add:focus-visible {
+.bbd-note button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }

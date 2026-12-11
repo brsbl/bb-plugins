@@ -25,6 +25,7 @@ const hostEntryMinimumBb = [0, 43, 4];
 // instead of raising the compatibility floor for every package.
 const pluginBbEngineOverrides = new Map([
   ["context-katamari", ">=0.43.0"],
+  ["desktop", ">=0.48.0"],
   ["file-pins", ">=0.43.4"],
   ["improve-prompt", ">=0.40.0"],
   ["moss-viewer", ">=0.43.4"],
