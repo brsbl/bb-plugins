@@ -1,0 +1,41 @@
+{
+  "name": "bb-plugin-moss-viewer",
+  "version": "0.1.2",
+  "description": "Read Moss notes beside your bb conversation and send a selected passage to your agent.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": [
+    "dist",
+    "docs",
+    "vendor",
+    "README.md",
+    "PLUGIN_OVERVIEW.md"
+  ],
+  "engines": {
+    "bb": ">=0.43.4",
+    "bbPluginSdk": ">=0.5.9"
+  },
+  "bb": {
+    "name": "Moss Viewer",
+    "description": "Read Moss notes beside your bb conversation and send a selected passage to your agent.",
+    "branding": {
+      "icon": "FileText"
+    },
+    "server": "./dist/install-server.mjs",
+    "app": "./dist/install-app.mjs",
+    "host": "./dist/install-host.mjs",
+    "skills": []
+  },
+  "keywords": [
+    "bb-plugin",
+    "moss",
+    "markdown",
+    "notes"
+  ],
+  "bbMarketplace": {
+    "category": "file-viewers-and-editors",
+    "screenshots": [
+      "./docs/product-spec.png"
+    ]
+  }
+}
