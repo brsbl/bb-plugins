@@ -41,6 +41,7 @@ it("reads a Moss note with its layout and id, and opens loose Markdown without b
   expect(await readNote({ path: tweets.path })).toEqual({
     moss: true,
     path: tweets.path,
+    external: false,
     markdown: "# Tweets\n\n| a | b |\n| - | - |\n",
     layout,
     noteId: "note-1",
@@ -56,6 +57,12 @@ it("reads a Moss note with its layout and id, and opens loose Markdown without b
   await writeFile(join(home, "Code", "meta.json"), JSON.stringify({ id: "unrelated" }));
   await writeFile(join(home, "Code", "layout.json"), JSON.stringify(layout));
   expect(await readNote({ path: readme })).toMatchObject({ moss: true, path: readme, layout: null, noteId: null });
+
+  const trash = join(home, "Moss", "Trash", "Old");
+  await mkdir(trash, { recursive: true });
+  await writeFile(join(trash, "Old.md"), "# Old");
+  await writeFile(join(trash, "layout.json"), JSON.stringify(layout));
+  expect(await readNote({ path: join(trash, "Old.md") })).toMatchObject({ external: false, layout, noteId: null });
 
   const marked = join(home, "Code", "spec.md");
   await writeFile(marked, "# Spec\n\n```moss-callout\nNote\n```\n");

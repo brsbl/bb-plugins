@@ -17,18 +17,18 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEditor?: boolean) {
+async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEditor?: boolean, options: { prepare?: Promise<void>; external?: boolean } = {}) {
   const app = await loadPluginApp(() => import("./app"));
   let adopted = false;
   const read = vi.fn(() => ({
     moss: true, hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md",
-    markdown: "# Plan", layout: null, noteId: adopted ? "note-1" : null,
+    external: options.external ?? false, markdown: "# Plan", layout: null, noteId: adopted ? "note-1" : null,
     modifiedMs: 1, version: "unchanged-markdown", canOpenInMoss,
     ...(canPrepareEditor === undefined ? {} : { canPrepareEditor }),
     frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets",
     editor: adopted ? { noteId: "note-1", frameUrl: "/editor", htmlFrameUrl: "/html" } : null,
   }));
-  const prepareEditor = vi.fn(() => { adopted = true; return read(); });
+  const prepareEditor = vi.fn(async () => { await options.prepare; adopted = true; return read(); });
   const openInMoss = vi.fn().mockResolvedValue({ opened: true });
   const slot = renderSlot(app.fileOpeners[0]!, {
     path: "/home/user/Moss/Notes/Plan/Plan.md",
@@ -37,7 +37,8 @@ async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEd
     read, prepareEditor, openInMoss, watchNote: () => ({ version: "unchanged-markdown" }),
     editorKept: () => ({ receipt: null, receiptVersion: null, draft: null }),
   } });
-  await waitFor(() => expect(slot.queryByText("Editable note") ?? slot.container.querySelector("iframe")).not.toBeNull());
+  if (options.prepare) await waitFor(() => expect(prepareEditor).toHaveBeenCalledOnce());
+  else await waitFor(() => expect(slot.queryByText("Editable note") ?? slot.container.querySelector("iframe")).not.toBeNull());
   return { slot, read, prepareEditor, openInMoss, adopt: () => { adopted = true; } };
 }
 
@@ -55,6 +56,25 @@ it("opens a preparable workspace note directly in the editor", async () => {
   expect(slot.getByText("Editable note")).toBeTruthy();
   expect(prepareEditor).toHaveBeenCalledTimes(1);
   expect(slot.queryByRole("button", { name: "Edit in bb" })).toBeNull();
+});
+
+it("shows progress while Moss prepares and opens the readable note if preparation fails", async () => {
+  let reject!: (error: Error) => void;
+  const prepare = new Promise<void>((_, fail) => { reject = fail; });
+  const { slot } = await openNote(true, true, { prepare });
+  expect(slot.getByRole("status").textContent).toBe("Loading note…");
+  expect(slot.getByRole("status").className).not.toContain("sr-only");
+  await act(async () => { reject(new Error("Moss unavailable")); });
+  await waitFor(() => expect(slot.container.querySelector("iframe")).not.toBeNull());
+});
+
+it("keeps unchanged external notes mounted when the panel regains focus", async () => {
+  const { slot, read } = await openNote(false, false, { external: true });
+  const frame = slot.container.querySelector("iframe");
+  const count = read.mock.calls.length;
+  await act(async () => { fireEvent(window, new Event("focus")); fireEvent(document, new Event("visibilitychange")); });
+  expect(read).toHaveBeenCalledTimes(count);
+  expect(slot.container.querySelector("iframe")).toBe(frame);
 });
 
 it("keeps a note readable when the host cannot open Moss", async () => {

@@ -117,11 +117,13 @@ export async function readNote({ path }: { path: string }) {
   }
   const markdown = await readFile(file.path, "utf8");
   const directory = dirname(file.path);
+  const inTrash = !inNotes && isInside(join(await canonicalWorkspaceRoot(), "Trash"), file.path);
   return {
     moss: true as const,
     path: file.path,
     markdown,
-    layout: inNotes ? await readLayout(directory) : null,
+    external: !inNotes && !inTrash,
+    layout: inNotes || inTrash ? await readLayout(directory) : null,
     noteId: inNotes ? await readNoteId(directory) : null,
     canOpenInMoss: await canOpenInMoss(),
     modifiedMs: file.modifiedMs,

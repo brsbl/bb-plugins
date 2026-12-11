@@ -32,6 +32,7 @@ import { ResponsiveDrawerShell } from "./components/ui/responsive-overlay";
 import { cn, formatHomePathForDisplay } from "./lib/utils";
 import {
   assetHref,
+  externalNoteMarkdown,
   frameSource,
   frameViewer,
   VIEWER_NOTE_CHANGED,
@@ -443,6 +444,7 @@ interface FrameProps {
 /** moss-multi's viewer, mounted in its own document so moss's page-wide stylesheet stays inside it. */
 function MossViewerFrame(props: FrameProps) {
   const { note, theme } = props;
+  const navigation = useBbNavigate();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const latest = useRef(props);
   latest.current = props;
@@ -467,7 +469,7 @@ function MossViewerFrame(props: FrameProps) {
     let handle: MossViewerHandle;
     try {
       handle = viewer.mountMossViewer(element, {
-        markdown: note.markdown,
+        markdown: note.external ? externalNoteMarkdown(note.markdown) : note.markdown,
         layout: note.layout ?? undefined,
         theme: themeRef.current,
         ...(note.noteId ? { noteId: note.noteId } : {}),
@@ -524,8 +526,11 @@ function MossViewerFrame(props: FrameProps) {
   useEffect(() => {
     const frame = frameRef.current;
     if (loads === 0 || !frame) return;
-    return routeFrameLinks(frame, (url) => latest.current.openUrl(url));
-  }, [loads]);
+    return routeFrameLinks(frame, (url) => latest.current.openUrl(url), note.external ? {
+      path: note.path,
+      open: (path) => navigation.experimental_openFilePreview({ target: { kind: "host", hostId: note.hostId, path }, location: null }),
+    } : undefined);
+  }, [loads, navigation, note.external, note.hostId, note.path]);
 
   return (
     <>
@@ -793,7 +798,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   }, [watchKey, connection, reloadViewer]);
   // Moss adoption only changes meta.json, which is not part of the viewer's file version.
   useEffect(() => {
-    if (viewerNote?.noteId !== null) return;
+    if (viewerNote?.noteId !== null || viewerNote.external) return;
     const refresh = () => {
       if (document.visibilityState !== "hidden" && viewerRef.current?.noteId === null) readChanged();
     };
@@ -812,7 +817,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       panel?.removeEventListener("focusin", refresh);
       observer?.disconnect();
     };
-  }, [watchKey, viewerNote?.noteId, readChanged]);
+  }, [watchKey, viewerNote?.noteId, viewerNote?.external, readChanged]);
 
   useRealtime(VIEWER_NOTE_CHANGED, (payload) => {
     const change = asViewerNoteChanged(payload);
@@ -832,7 +837,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   }
   if (note === null) {
     return (
-      <span role="status" className="sr-only">
+      <span role="status" className="block p-4 text-sm text-muted-foreground">
         Loading note…
       </span>
     );
