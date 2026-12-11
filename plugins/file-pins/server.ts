@@ -13,7 +13,7 @@ import { LinkPreviews, type PreviewResult } from "./link-preview.js";
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 const SKILL_PATH = join(basename(MODULE_DIR) === "dist" ? dirname(MODULE_DIR) : MODULE_DIR, "skills", "file-pins", "SKILL.md");
 const PROACTIVE_PIN_INSTRUCTIONS =
-  "Without being asked, pin the few links central to this thread's work with `bb file-pins pin <url> --title \"<title>\"`: the PR you open or drive, the issue or ticket being worked, the spec or design doc, and a dev site or dashboard you hand the user (local dev or story server, its shared URL, or a deployed preview). Remove a dev site's pin when you retire its server. Load the file-pins skill for the guardrails before pinning.";
+  "Without being asked, pin the few links central to this thread's work with `bb file-pins pin <url> --title \"<title>\"`: the PR you open or drive, the issue or ticket being worked, the spec or design doc, and a dev site or dashboard you hand the user (local dev or story server, its shared URL, or a deployed preview). Remove a dev site's pin when you retire its server. Keep pins current: remove a pin once its PR is merged or closed, its preview is retired, its review is done, or its file moves or is deleted; update a pinned doc that's gone stale; and check pins with `bb file-pins list` before your final reply. Load the file-pins skill for the guardrails before pinning.";
 
 const previewOf = ({ preview, status, retryAt, refreshing }: PreviewResult) => ({ preview, status, ...(retryAt ? { retryAt } : {}), ...(refreshing ? { refreshing } : {}) });
 
