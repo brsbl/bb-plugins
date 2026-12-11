@@ -40,6 +40,19 @@ Guardrails:
 - When you retire a dev server or its share, remove its pins too.
 - Mention it in one short line, such as "Pinned the PR.", with no further chatter.
 
+## Keep pins current
+
+Pins go stale as work moves. Update them as it happens:
+
+- Remove a pinned PR once it is merged or closed.
+- Remove a dev server or preview pin once it is retired.
+- Remove a doc pinned for review once it has been reviewed.
+- When a link is replaced, such as a new PR or a new preview URL, remove the old
+  pin and pin the new one.
+
+Before every final reply, run `bb file-pins list` and remove any pin the user
+no longer needs.
+
 ## Commands
 
 - `bb file-pins pin <path-or-url> [--thread <id>] [--machine <host-id>] [--title <text>] [--json]`
