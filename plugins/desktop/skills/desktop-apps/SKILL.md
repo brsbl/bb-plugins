@@ -75,7 +75,14 @@ Pass an AIM thread ID as the third argument to `openInDesktop` to place the app 
 
 ## Design
 
-Your UI sits inside an XP window body. Keep bb's own components and tokens for the content; Desktop supplies the window chrome. For icons, follow the icon rules in Desktop's `docs/DESIGN.md` if you want the app to feel native: an angled object lit from the upper left, a colored outline, and room for a soft drop shadow.
+Your UI sits inside an XP window body. Keep bb's own components and tokens for the content; Desktop supplies the window chrome. For an icon that feels native, follow Microsoft's Windows XP icon rules:
+
+- Rich color, soft slightly rounded corners, and gradients for depth.
+- Light from the upper left.
+- At 32 and 48 px the object sits at an angle in perspective; at 16 px it faces straight on.
+- An outline in a darker shade of the object's own color, never plain black.
+- A soft drop shadow down and to the right, drawn into the image.
+- No letters, words, hands or faces, and at most three objects.
 
 ## Sidebar footer panels need nothing
 
