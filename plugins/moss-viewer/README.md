@@ -1,6 +1,8 @@
 # Moss Viewer
 
-[Moss](https://www.mossnotes.app/) is a Mac notebook for research and writing. Writing a neighborhood guide? Open your market notes beside your bb thread. Select the baker’s quote and choose **Send to agent** to include the quote in your message.
+[Moss](https://www.mossnotes.app/) is a local-first notebook that stores your notes as Markdown files on your computer.
+
+Open your market notes beside your bb conversation. Select the baker’s quote and choose **Send to agent** to share it with the agent writing your neighborhood guide.
 
 ![Market field notes in bb with a baker’s quote, a walking route, and a fact-checking list](docs/market-guide.png)
 

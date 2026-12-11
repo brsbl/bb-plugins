@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-open-in-moss",
   "version": "0.1.1",
-  "description": "Click a link to your field notes in bb to edit the same Markdown file in Moss, a notebook on your Mac.",
+  "description": "Open local Markdown files from bb in Moss on your Mac.",
   "type": "module",
   "private": true,
   "license": "UNLICENSED",
@@ -17,7 +17,7 @@
   },
   "bb": {
     "name": "Open in Moss",
-    "description": "Click a link to your field notes in bb to edit the same Markdown file in Moss, a notebook on your Mac.",
+    "description": "Open local Markdown files from bb in Moss on your Mac.",
     "branding": {
       "icon": "ExternalLink"
     },

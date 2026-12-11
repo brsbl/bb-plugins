@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-moss-viewer",
   "version": "0.1.2",
-  "description": "Read interview notes from Moss, a Mac notebook, beside your bb thread. Send a quote to your agent for a neighborhood guide.",
+  "description": "Read Moss notes beside your bb conversation and send a selected passage to your agent.",
   "type": "module",
   "license": "UNLICENSED",
   "files": [
@@ -23,7 +23,7 @@
   },
   "bb": {
     "name": "Moss Viewer",
-    "description": "Read interview notes from Moss, a Mac notebook, beside your bb thread. Send a quote to your agent for a neighborhood guide.",
+    "description": "Read Moss notes beside your bb conversation and send a selected passage to your agent.",
     "branding": {
       "icon": "FileText"
     },

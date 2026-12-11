@@ -1,6 +1,8 @@
 # Open in Moss
 
-[Moss](https://www.mossnotes.app/) is a Mac notebook for research and writing. Click a link to your market notes in bb to open the Markdown file in Moss. When you confirm the ferry time for your neighborhood guide, update it in those same notes.
+[Moss](https://www.mossnotes.app/) is a local-first notebook that stores your notes as Markdown files on your computer.
+
+Click a link to your market notes in bb to open the file in Moss. When you confirm the ferry time, update it in those same notes.
 
 ![Market morning open in Moss on the Mac, with reporting notes and the editing toolbar](docs/screenshot.png)
 
