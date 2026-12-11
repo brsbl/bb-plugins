@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
   experimental_useSidebarThreadActions as useSidebarThreadActions,
@@ -13,6 +13,7 @@ import { useDesktopEnabled } from "../enabled";
 
 const BALLOON_WIDTH = 300;
 const BALLOON_TIMEOUT_MS = 10_000;
+const BALLOON_REPLACE_MS = 500;
 const LISTED = 3;
 
 interface BalloonState extends NeedsInputTracker {
@@ -67,7 +68,7 @@ export function NeedsInputBalloon() {
   const { threadId: currentThreadId } = useBbContext();
   const state = useSyncExternalStore(subscribeBalloon, () => balloon);
   const [hovered, setHovered] = useState(false);
-  const [, setViewport] = useState(0);
+  const [placement, setPlacement] = useState<ReturnType<typeof balloonPlacement> | null>(null);
 
   const pendingKey = threads
     .filter((thread) => thread.hasPendingInteraction && !thread.isArchived)
@@ -86,14 +87,25 @@ export function NeedsInputBalloon() {
     return () => clearTimeout(timer);
   }, [visible, hovered, state.version]);
 
-  useEffect(() => {
+  // The balloon stays mounted across pages, so it measures after each page is on screen, and again while it shows
+  // in case the taskbar clock appears or disappears later.
+  useLayoutEffect(() => {
     if (!visible) return;
-    const onResize = () => setViewport((count) => count + 1);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [visible]);
+    const place = () =>
+      setPlacement((current) => {
+        const next = balloonPlacement();
+        return current !== null && JSON.stringify(current) === JSON.stringify(next) ? current : next;
+      });
+    place();
+    const timer = setInterval(place, BALLOON_REPLACE_MS);
+    window.addEventListener("resize", place);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("resize", place);
+    };
+  }, [visible, currentThreadId]);
 
-  if (!visible) return null;
+  if (!visible || placement === null) return null;
 
   const byId = new Map(threads.map((thread) => [thread.id, thread]));
   const open = (threadId: string) => {
@@ -101,7 +113,6 @@ export function NeedsInputBalloon() {
     actions.open(threadId);
   };
   const [first] = shown;
-  const placement = balloonPlacement();
 
   return createPortal(
     <div data-bb-plugin="desktop" className="bbd-root">
