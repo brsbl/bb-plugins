@@ -9,7 +9,7 @@ Every surface belongs to exactly one layer. Decide which before designing anythi
 | Layer | Surfaces | Looks like | Why |
 | --- | --- | --- | --- |
 | **XP layer** | The desktop, icons, windows, taskbar, Start menu, tray, balloons, context menus opened on the desktop | Windows XP Luna: blue title bars, green Start, bevelled buttons, yellow balloons, drawn icons | This is the plugin's whole point |
-| **bb layer** | Anything the plugin renders inside bb's own chrome: the thread-header folder label, the note pad header button, settings | Native bb: bb tokens, bb typography, line glyphs, no XP chrome. The note pad header button is the one exception: it shows `NotePadArt` so it matches the note pads it creates | XP chrome inside bb's header would look broken, not nostalgic |
+| **bb layer** | Anything the plugin renders inside bb's own chrome: the note pad header button, settings | Native bb: bb tokens, bb typography, line glyphs, no XP chrome. The note pad header button is the one exception: it shows `NotePadArt` so it matches the note pads it creates | XP chrome inside bb's header would look broken, not nostalgic |
 
 Note pads still float on every page, but share the programs’ glass title bar and menus. XP Notepad had a plain white editing surface; the spiral binding and rules belong to its icon, not its document.
 
