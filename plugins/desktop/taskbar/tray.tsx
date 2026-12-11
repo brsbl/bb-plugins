@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { activateFooterItem, useFooterItems, usePanelWindows } from "./footer-panels";
 
 export function TrayIcons() {
@@ -25,7 +25,12 @@ export function TrayIcons() {
 let clockRect: DOMRect | null = null;
 const clockListeners = new Set<() => void>();
 
-function publishClockRect(rect: DOMRect | null) {
+/** Records where the clock is; the taskbar calls it whenever it may have moved. */
+export function publishClockRect(rect: DOMRect | null) {
+  const same =
+    rect === clockRect ||
+    (rect !== null && clockRect !== null && rect.left === clockRect.left && rect.top === clockRect.top && rect.width === clockRect.width);
+  if (same) return;
   clockRect = rect;
   for (const listener of clockListeners) listener();
 }
@@ -42,25 +47,12 @@ export function subscribeClockRect(listener: () => void): () => void {
 
 export function TrayClock() {
   const [now, setNow] = useState(() => new Date());
-  const trackClock = useCallback((clock: HTMLTimeElement | null) => {
-    if (clock === null) return publishClockRect(null);
-    const measure = () => publishClockRect(clock.getBoundingClientRect());
-    const observer = new ResizeObserver(measure);
-    observer.observe(clock);
-    window.addEventListener("resize", measure);
-    measure();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-      publishClockRect(null);
-    };
-  }, []);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
   return (
-    <time ref={trackClock} className="bbd-clock" dateTime={now.toISOString()} title={now.toLocaleDateString(undefined, { dateStyle: "full" })}>
+    <time className="bbd-clock" dateTime={now.toISOString()} title={now.toLocaleDateString(undefined, { dateStyle: "full" })}>
       {now.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
     </time>
   );

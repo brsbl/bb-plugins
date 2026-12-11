@@ -17,7 +17,7 @@ vi.mock("@get-bb/plugin-sdk/app", () => ({
 }));
 vi.mock("../enabled", () => ({ useDesktopEnabled: () => sdk.enabled }));
 
-import { TrayClock } from "../taskbar/tray";
+import { publishClockRect } from "../taskbar/tray";
 import { NeedsInputBalloon } from "./balloon";
 
 const thread = (id: string, pending: boolean) => ({ id, title: id, hasPendingInteraction: pending, isArchived: false });
@@ -26,17 +26,14 @@ const balloon = () => document.querySelector<HTMLElement>(".bbd-balloon");
 beforeEach(() => {
   vi.useFakeTimers();
   sdk.enabled = true;
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 it("moves off the taskbar clock as soon as the clock leaves the page", async () => {
-  vi.spyOn(HTMLTimeElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 900, top: 860, width: 60, height: 30 } as DOMRect);
-  const taskbar = render(<TrayClock />);
+  act(() => publishClockRect({ left: 900, top: 860, width: 60, height: 30 } as DOMRect));
   sdk.threads = [thread("a", false)];
   const view = render(<NeedsInputBalloon />);
   sdk.threads = [thread("a", true)];
@@ -45,7 +42,7 @@ it("moves off the taskbar clock as soon as the clock leaves the page", async () 
   const onClock = balloon()?.style.left;
   expect(onClock).toBeTruthy();
 
-  taskbar.unmount();
+  act(() => publishClockRect(null));
   expect(balloon()?.style.left).not.toBe(onClock);
 });
 
