@@ -4,7 +4,7 @@
 
 Open a decision doc beside your bb conversation. Select an acceptance criterion and choose **Send to agent** to include it in your message.
 
-![Product spec in bb with an interactive flow comparison and a QA checklist](docs/onboarding-decision.png)
+![Product spec in bb with an pull requests table and acceptance criteria](docs/product-spec.png)
 
 ## Install
 

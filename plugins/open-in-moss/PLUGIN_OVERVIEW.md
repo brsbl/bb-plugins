@@ -14,6 +14,6 @@
 - Checklists for tasks and callouts for details worth highlighting
 - Tables for comparisons and charts for trends
 - Tabs for alternate views and canvases for diagrams
-- HTML blocks for interactive tools, like the onboarding prototype shown above
+- HTML blocks for interactive tools, like the pull requests table shown above
 
 Install Moss on the Mac that holds the file. If Moss Viewer is also enabled, choose **Open in Moss** from the note in bb.

@@ -4,7 +4,7 @@
 
 Click a link to a product spec in bb to open it in Moss. Try the prototype and update the acceptance criteria in the same file.
 
-![Product spec in Moss with a prototype, research notes, and acceptance criteria](docs/screenshot.png)
+![Product spec in Moss with a pull requests table and acceptance criteria](docs/screenshot.png)
 
 ## Install
 
