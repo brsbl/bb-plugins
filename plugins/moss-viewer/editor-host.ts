@@ -484,7 +484,10 @@ export function createEditorHost(deps: EditorHostDeps) {
     try {
       const found = await lookup(noteId);
       if (found.kind !== "found" || (await realpath(found.directory)) !== dirname(notePath)) return false;
-      return (await refusalFor(await readState(found.directory))) === null;
+      const state = await readState(found.directory);
+      if (!state.markdown || (await refusalFor(state)) !== null) return false;
+      const selected = await stat(notePath);
+      return state.markdown.dev === selected.dev && state.markdown.ino === selected.ino;
     } catch {
       return false;
     }

@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEditor?: boolean) {
+async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEditor?: boolean, options: { prepare?: Promise<void> } = {}) {
   const app = await loadPluginApp(() => import("./app"));
   let adopted = false;
   const read = vi.fn(() => ({
@@ -28,43 +28,58 @@ async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEd
     frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets",
     editor: adopted ? { noteId: "note-1", frameUrl: "/editor", htmlFrameUrl: "/html" } : null,
   }));
-  const prepareEditor = vi.fn(() => {
-    adopted = true;
-    return read();
-  });
+  const prepareEditor = vi.fn(async () => { await options.prepare; adopted = true; return read(); });
+  const openInMoss = vi.fn().mockResolvedValue({ opened: true });
   const slot = renderSlot(app.fileOpeners[0]!, {
     path: "/home/user/Moss/Notes/Plan/Plan.md",
     source: { kind: "host", threadId: null, projectId: null, environmentId: null }, Original: () => null,
   }, { rpc: {
-    read, prepareEditor, watchNote: () => ({ version: "unchanged-markdown" }),
+    read, prepareEditor, openInMoss, watchNote: () => ({ version: "unchanged-markdown" }),
     editorKept: () => ({ receipt: null, receiptVersion: null, draft: null }),
   } });
-  await waitFor(() => expect(slot.container.querySelector("iframe")).not.toBeNull());
-  return { slot, read, prepareEditor, adopt: () => { adopted = true; } };
+  if (options.prepare) await waitFor(() => expect(prepareEditor).toHaveBeenCalledOnce());
+  else await waitFor(() => expect(slot.queryByText("Editable note") ?? slot.container.querySelector("iframe")).not.toBeNull());
+  return { slot, read, prepareEditor, openInMoss, adopt: () => { adopted = true; } };
 }
 
-it("lets an eligible uninitialized note enter the editor from bb", async () => {
-  const { slot, prepareEditor } = await openNote(true, true);
-  expect(slot.queryByText("Editable note")).toBeNull();
+it.each([false, undefined])("opens a note directly when preparation is unavailable (%s)", async (support) => {
+  const { slot, prepareEditor, openInMoss } = await openNote(true, support);
+  expect(slot.queryByRole("button", { name: "Edit in bb" })).toBeNull();
+  fireEvent.click(slot.getByRole("button", { name: "Open in Moss" }));
+  expect(openInMoss).toHaveBeenCalledWith({ hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md" });
   expect(prepareEditor).not.toHaveBeenCalled();
-  fireEvent.click(slot.getByRole("button", { name: "Edit in bb" }));
-  await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy());
+});
+
+it("opens a preparable workspace note directly in the editor", async () => {
+  const { slot, prepareEditor } = await openNote(true, true);
+  expect(slot.getByText("Editable note")).toBeTruthy();
   expect(prepareEditor).toHaveBeenCalledTimes(1);
   expect(slot.queryByRole("button", { name: "Edit in bb" })).toBeNull();
-  expect(slot.getByRole("button", { name: "Open in Moss" })).toBeTruthy();
 });
 
-it("explains an unadopted note without offering a broken Moss action on Linux", async () => {
+it("shows progress while Moss prepares and opens the readable note if preparation fails", async () => {
+  let reject!: (error: Error) => void;
+  const prepare = new Promise<void>((_, fail) => { reject = fail; });
+  const { slot } = await openNote(true, true, { prepare });
+  expect(slot.getByRole("status").textContent).toBe("Loading note…");
+  expect(slot.getByRole("status").className).not.toContain("sr-only");
+  await act(async () => { reject(new Error("Moss unavailable")); });
+  await waitFor(() => expect(slot.container.querySelector("iframe")).not.toBeNull());
+});
+
+it("returns an external Markdown file to bb's original preview", async () => {
+  const app = await loadPluginApp(() => import("./app"));
+  const slot = renderSlot(app.fileOpeners[0]!, {
+    path: "/work/README.md", source: { kind: "host", threadId: null, projectId: null, environmentId: null },
+    Original: () => <div>Original preview</div>,
+  }, { rpc: { read: () => ({ moss: false, message: null }) } });
+  await waitFor(() => expect(slot.getByText("Original preview")).toBeTruthy());
+  expect(slot.container.querySelector("iframe")).toBeNull();
+});
+
+it("keeps a note readable when the host cannot open Moss", async () => {
   const { slot } = await openNote();
-  expect(slot.getByText("Read-only until opened once in Moss on your Mac." )).toBeTruthy();
   expect(slot.queryByRole("button", { name: /Open in Moss/ })).toBeNull();
-  expect(slot.queryByText("Editable note")).toBeNull();
-});
-
-it("makes Open in Moss the visible primary action when the host can open it", async () => {
-  const { slot } = await openNote(true);
-  expect(slot.getByText("Open once in Moss to edit and comment here.")).toBeTruthy();
-  expect(slot.getByRole("button", { name: "Open in Moss" }).textContent).toContain("Open in Moss");
 });
 
 it.each(["focus", "visibilitychange"])("adopts a note on %s even when its Markdown version has not changed", async (event) => {
@@ -72,17 +87,16 @@ it.each(["focus", "visibilitychange"])("adopts a note on %s even when its Markdo
   adopt();
   await act(async () => { fireEvent(event === "focus" ? window : document, new Event(event)); });
   await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy());
-  expect(slot.queryByText("Read-only until opened once in Moss on your Mac.")).toBeNull();
 });
 
-it("opens a workspace note beside its AIM chat and returns unresolved links to bb", async () => {
+it.each(["Notes", "Trash"])("opens a %s note beside its AIM chat and returns unresolved links to bb", async (folder) => {
   const openApp = vi.fn(() => true);
   const windows: never[] = [];
   vi.stubGlobal("bbDesktopApps", {
     version: 1, registerApp: () => () => {}, windows: () => windows, subscribe: () => () => {}, openApp,
   });
   const app = await loadPluginApp(() => import("./app"));
-  const path = "/Moss/Notes/Sample note/Sample note.md";
+  const path = `/Moss/${folder}/Sample note/Sample note.md`;
   const read = vi.fn()
     .mockResolvedValueOnce({ moss: true, hostId: "notes", path })
     .mockResolvedValueOnce({ moss: false, message: null });
@@ -106,7 +120,8 @@ it("opens a workspace note beside its AIM chat and returns unresolved links to b
   expect(original).toHaveBeenCalledTimes(1);
   fireEvent.click(link, { metaKey: true });
   link.href = "file:///work/README.md";
-  fireEvent.click(link);
+  await act(async () => { fireEvent.click(link); });
+  expect(openApp).toHaveBeenCalledTimes(1);
   link.href = "file://" + encodeURI(path) + "#L5";
   fireEvent.click(link);
   delete wrapper.dataset.bbdChatThread;

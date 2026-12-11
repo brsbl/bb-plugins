@@ -575,7 +575,6 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   const reads = useRef(0);
   // Notes that opened in the viewer after the editor could not take them.
   const [viewerOnly, setViewerOnly] = useState<ReadonlySet<string>>(() => new Set());
-  const [preparingEditor, setPreparingEditor] = useState<string | null>(null);
   const [kept, setKept] = useState<Kept | null>(null);
   const [editorState, setEditorState] = useState<{ status: Moss.MossEditorStatus | null; version: string | null }>({
     status: null,
@@ -619,10 +618,20 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     return () => window.removeEventListener("focus", refresh);
   }, [connection]);
 
+  const prepareOpenedNote = useCallback(async (result: ReadResult): Promise<ReadResult> => {
+    if (!result.moss || result.editor || !result.canPrepareEditor) return result;
+    try {
+      return await rpcRef.current.call("prepareEditor", { hostId: result.hostId, path: result.path });
+    } catch (error) {
+      toast.error(`Couldn't open the Moss editor: ${messageOf(error)}`);
+      return result;
+    }
+  }, []);
+
   useEffect(() => {
     const read = (reads.current += 1);
     const load = loadInitial ? loadInitial() : rpcRef.current.call("read", initial);
-    load.then(
+    load.then((result) => read === reads.current ? prepareOpenedNote(result) : result).then(
       (result) => {
         if (read !== reads.current) return;
         if (result.moss) {
@@ -636,7 +645,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
         if (read === reads.current) setOriginal(true);
       },
     );
-  }, [initial, loadInitial]);
+    return () => { reads.current += 1; };
+  }, [initial, loadInitial, prepareOpenedNote]);
 
   const notesFor = useCallback((hostId: string) => {
     const cached = notesCache.current.get(hostId);
@@ -654,11 +664,13 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
 
   const readNote = useCallback(async (hostId: string, path: string): Promise<MossNote | null> => {
     const read = (reads.current += 1);
-    const result = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null });
+    const raw = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null });
+    if (read !== reads.current) return null;
+    const result = await prepareOpenedNote(raw);
     if (read !== reads.current) return null;
     if (!result.moss) throw new Error(result.message ?? `${formatHomePathForDisplay(path)} is not a Moss note.`);
     return result;
-  }, []);
+  }, [prepareOpenedNote]);
 
   const onNavigate = useCallback(
     (from: MossNote, target: MossViewerTarget) => {
@@ -820,7 +832,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   }
   if (note === null) {
     return (
-      <span role="status" className="sr-only">
+      <span role="status" className="block p-4 text-sm text-muted-foreground">
         Loading note…
       </span>
     );
@@ -888,27 +900,6 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       .catch((error: unknown) => toast.error(`Couldn't open in Moss: ${messageOf(error)}`));
   };
 
-  const prepareEditor = () => {
-    const target = noteKey(note);
-    setPreparingEditor(target);
-    rpcRef.current.call("prepareEditor", { hostId: note.hostId, path: note.path })
-      .then((result) => {
-        if (!viewerRef.current || noteKey(viewerRef.current) !== target) return;
-        if (!result.moss || !result.editor) {
-          throw new Error("This note is no longer available for editing.");
-        }
-        setStack((current) =>
-          current.note && noteKey(current.note) === target ? { ...current, note: result } : current,
-        );
-      })
-      .catch((error: unknown) => {
-        if (viewerRef.current && noteKey(viewerRef.current) === target) {
-          toast.error(`Couldn't prepare this note: ${messageOf(error)}`);
-        }
-      })
-      .finally(() => setPreparingEditor((current) => current === target ? null : current));
-  };
-
   const revealNote = () => {
     rpcRef.current
       .call("revealNote", { hostId: note.hostId, path: note.path })
@@ -941,7 +932,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   const actions: HeaderAction[] = [
     ...(restorable ? [{ icon: "ArrowTurnBackward", label: "Restore your last save from bb", onSelect: restoreLastSave }] : []),
     { icon: "FolderOpen", label: touch ? "Show in Finder on Mac" : "Show in Finder", onSelect: revealNote },
-    ...(note.canOpenInMoss && note.noteId !== null
+    ...(note.canOpenInMoss
       ? [{ icon: "ExternalLink", label: touch ? "Open in Moss on Mac" : "Open in Moss", onSelect: openInMoss }] : []),
   ];
   const header = (
@@ -960,28 +951,6 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   return (
     <div ref={panelRef} className="flex h-full min-h-0 flex-1 flex-col">
       {collapsed ? null : header}
-      {note.noteId === null ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface-raised-solid px-4 py-2 text-sm">
-          <span role="status" className="min-w-0 flex-1 text-muted-foreground">
-            {note.canPrepareEditor
-              ? "Moss may open on your Mac to prepare this note."
-              : note.canPrepareEditor === false && note.canOpenInMoss
-                ? "This note is read-only here."
-                : note.canOpenInMoss
-                  ? "Open once in Moss to edit and comment here."
-                  : "Read-only until opened once in Moss on your Mac."}
-          </span>
-          {note.canPrepareEditor || note.canOpenInMoss ? (
-            <button type="button" onClick={note.canPrepareEditor ? prepareEditor : openInMoss}
-              disabled={preparingEditor === noteKey(note)}
-              className="inline-flex shrink-0 items-center gap-2 rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
-              {note.canPrepareEditor
-                ? preparingEditor === noteKey(note) ? "Preparing…" : "Edit in bb"
-                : <><Icon name="ExternalLink" aria-hidden className="size-4" />Open in Moss</>}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
       <div className={cn("relative min-h-0 flex-1", collapsed && "overflow-hidden")}>
         {collapsed ? (
           touch ? (

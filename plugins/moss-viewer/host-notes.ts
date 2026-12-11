@@ -5,8 +5,6 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import { MAX_NOTE_BYTES, type AssetRefusal, type MossNoteEntry } from "./contract.js";
 
 const MARKDOWN = /\.(?:md|markdown)$/i;
-// Moss-only blocks that make Markdown outside ~/Moss/Notes a Moss note.
-const MOSS_MARKER = /\n[ \t]{0,3}(?:(?:`{3,}|~{3,})moss-[a-z][\w-]*\b|:::tabs\b)/;
 const MAX_LAYOUT_BYTES = 256 * 1024;
 const MAX_LISTED_NOTES = 5000;
 const MAX_LISTED_DIRECTORIES = 20000;
@@ -72,18 +70,23 @@ export async function canonicalWorkspaceRoot(): Promise<string> {
   return realpath(root).catch(() => root);
 }
 
-function hasMossMarkers(markdown: string): boolean {
-  return MOSS_MARKER.test(`\n${markdown}`);
+function isExternalMetadata(meta: object): boolean {
+  return Reflect.get(meta, "systemNoteType") === "external" || Boolean(Reflect.get(meta, "externalFilePath"));
 }
 
-async function readNoteId(directory: string): Promise<string | null> {
-  try {
-    const meta = JSON.parse(await readFile(join(directory, "meta.json"), "utf8")) as unknown;
-    const id = meta && typeof meta === "object" ? Reflect.get(meta, "id") : null;
-    return typeof id === "string" && id.length > 0 && id.length <= 200 ? id : null;
-  } catch {
-    return null;
+async function workspaceNote(file: string): Promise<{ noteId: string | null } | null> {
+  const notes = await canonicalNotesRoot();
+  const inNotes = isInside(notes, file);
+  if (!inNotes && !isInside(join(await canonicalWorkspaceRoot(), "Trash"), file)) return null;
+  if (isInside(join(notes, "External"), file)) return null;
+  const metadata = await readFile(join(dirname(file), "meta.json"), "utf8")
+    .then((text) => JSON.parse(text) as unknown).catch(() => null);
+  if (metadata && typeof metadata === "object") {
+    if (isExternalMetadata(metadata)) return null;
+    const id = Reflect.get(metadata, "id");
+    if (inNotes && typeof id === "string" && id.length > 0 && id.length <= 200) return { noteId: id };
   }
+  return { noteId: null };
 }
 
 async function readLayout(directory: string): Promise<unknown> {
@@ -115,23 +118,16 @@ export async function readNote({ path }: { path: string }) {
     throw error;
   }
   if (!MARKDOWN.test(file.path)) return { moss: false as const, path: file.path, missing: false };
-  const inNotes = isInside(await canonicalNotesRoot(), file.path);
-  if (file.size > MAX_NOTE_BYTES) {
-    // bb's own preview handles large Markdown; only a real Moss note is refused.
-    if (!inNotes) return { moss: false as const, path: file.path, missing: false };
-    throw new HostFileError("too_large", "This note is too large to preview.");
-  }
-  const markdown = await readFile(file.path, "utf8");
-  const moss = inNotes || hasMossMarkers(markdown);
-  if (!moss) return { moss: false as const, path: file.path, missing: false };
-  const directory = dirname(file.path);
+  const workspace = await workspaceNote(file.path);
+  if (!workspace || !await canOpenInMoss()) return { moss: false as const, path: file.path, missing: false };
+  if (file.size > MAX_NOTE_BYTES) throw new HostFileError("too_large", "This note is too large to preview.");
   return {
     moss: true as const,
     path: file.path,
-    markdown,
-    layout: await readLayout(directory),
-    noteId: await readNoteId(directory),
-    canOpenInMoss: await canOpenInMoss(),
+    markdown: await readFile(file.path, "utf8"),
+    layout: await readLayout(dirname(file.path)),
+    noteId: workspace.noteId,
+    canOpenInMoss: true,
     modifiedMs: file.modifiedMs,
     version: await noteVersion(file.path),
   };
@@ -151,7 +147,7 @@ async function noteEntry(directory: string, names: readonly string[], root: stri
   } catch {
     return null;
   }
-  if (!meta || typeof meta !== "object") return null;
+  if (!meta || typeof meta !== "object" || isExternalMetadata(meta)) return null;
   const id = Reflect.get(meta, "id");
   const title = Reflect.get(meta, "title");
   const folderPath = Reflect.get(meta, "folderPath");
@@ -192,6 +188,7 @@ export async function listNotes(): Promise<{ notes: MossNoteEntry[]; truncated: 
       if (entry) notes.push(entry);
     }
     for (const entry of entries) {
+      if (directory === root && entry.name === "External") continue;
       if (entry.isDirectory() && entry.name !== "assets" && !entry.name.startsWith(".")) {
         queue.push(join(directory, entry.name));
       }
@@ -201,21 +198,11 @@ export async function listNotes(): Promise<{ notes: MossNoteEntry[]; truncated: 
   return listed.result;
 }
 
-const mossNoteCache = new Map<string, { modifiedMs: number; moss: boolean }>();
-
 async function mossNoteDirectory(notePath: string): Promise<string> {
-  if (!MARKDOWN.test(notePath)) throw new HostFileError("not_allowed", "Assets load only for Moss notes.");
   const note = await canonicalFile(notePath);
-  const cached = mossNoteCache.get(note.path);
-  let moss = cached?.modifiedMs === note.modifiedMs ? cached.moss : null;
-  if (moss === null) {
-    moss =
-      MARKDOWN.test(note.path) &&
-      (isInside(await canonicalNotesRoot(), note.path) ||
-        (note.size <= MAX_NOTE_BYTES && hasMossMarkers(await readFile(note.path, "utf8"))));
-    mossNoteCache.set(note.path, { modifiedMs: note.modifiedMs, moss });
+  if (!MARKDOWN.test(notePath) || !MARKDOWN.test(note.path) || note.size > MAX_NOTE_BYTES || !await workspaceNote(note.path)) {
+    throw new HostFileError("not_allowed", "Assets load only for Moss workspace notes.");
   }
-  if (!moss) throw new HostFileError("not_allowed", "Assets load only for Moss notes.");
   return dirname(note.path);
 }
 

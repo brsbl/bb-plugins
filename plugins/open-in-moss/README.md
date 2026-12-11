@@ -1,8 +1,10 @@
 # Open in Moss
 
-Makes local Markdown links in bb open directly in Moss.
+[Moss](https://www.mossnotes.app/) is a local-first notebook that stores your notes as Markdown files on your computer.
 
-![A Markdown file link from bb open in Moss](docs/screenshot.png)
+Click a link to a product spec in bb to open it in Moss. Try the prototype and update the acceptance criteria in the same file.
+
+![Product spec in Moss with a pull requests table and acceptance criteria](docs/screenshot.png)
 
 ## Install
 
