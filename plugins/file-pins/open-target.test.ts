@@ -20,7 +20,8 @@ describe("previewTarget", () => {
     expect(previewTarget({ hostId: mac, path: "/Users/alex/readme.md.bak" }, linux)).toBeNull();
   });
 
-  it("has no preview when the thread has no environment", () => {
-    expect(previewTarget({ hostId: mac, path: "/Users/alex/Moss/Notes/A/A.md" }, null)).toBeNull();
+  it("previews hostless Markdown pins on their owning machine", () => {
+    expect(previewTarget({ hostId: mac, path: "/Users/alex/Moss/Notes/A/A.md" }, null)).toEqual({ kind: "host", hostId: mac, path: "/Users/alex/Moss/Notes/A/A.md" });
+    expect(previewTarget({ hostId: mac, path: "/Users/alex/photo.png" }, null)).toBeNull();
   });
 });

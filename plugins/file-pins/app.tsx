@@ -152,7 +152,6 @@ function PinStrip({ threadId }: { threadId: string }) {
     if (pin.status !== "available") { event.preventDefault(); report(new Error(`${pin.hostName} is unavailable. Reconnect the machine and try again.`)); }
     else if (!previewTarget(pin, threadHostId)) { event.preventDefault(); elsewhere(pin); }
   }
-  // bb previews only files on this thread's machine, so say where the file is instead of doing nothing.
   function elsewhere(pin: FileReference) {
     toast(`${pin.name} is on ${pin.hostName}, so it can't be previewed here.`);
   }
@@ -198,7 +197,7 @@ function PinStrip({ threadId }: { threadId: string }) {
     const preview = previewTarget(pin, threadHostId);
     return [
       [
-        { label: "Open preview", run: () => {
+        { label: "Open preview", disabled: pin.status !== "available", run: () => {
           if (preview) navigate.experimental_openFilePreview({ target: preview, location: null }); else elsewhere(pin);
         } },
         { label: "Open externally", disabled: pin.status !== "available", run: () => navigate.experimental_openFileExternally(file) },
