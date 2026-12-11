@@ -1,42 +1,85 @@
-# bb plugins
+# Pinned Files & Links
 
-Plugins for [bb](https://getbb.app). Choose a plugin for installation and usage, or open its screenshot for a closer look.
+Keep local files and web links within reach in each thread. Pins stay above the
+composer even when the file viewer is closed, and are shared across clients.
 
-## Plugins
+![A pull request, a Markdown file, a localhost dev server, a Linear issue and a Figma link pinned above the composer](docs/strip.png)
 
-| Plugin | Screenshot |
-| --- | --- |
-| [Ambient](plugins/ambient/README.md) · [Published](https://getbb.app/marketplace/ambient)<br>Give bb a live background that responds to your agents. Tune a scene’s palette and motion, or ask an agent to paint a new one. | [<img src="docs/catalog/ambient.jpg" alt="Quiet Reach in Ambient, with a pale sunset over water behind the bb composer" width="180">](docs/catalog/ambient.jpg) |
-| [Color Swatches](plugins/color-swatches/README.md) · [Published](https://getbb.app/marketplace/color-swatches)<br>See a color beside its hex, RGB, HSL, or OKLCH value while reading a thread. | [<img src="plugins/color-swatches/docs/screenshot.png" alt="Color Swatches in bb" width="180">](plugins/color-swatches/docs/screenshot.png) |
-| [Compact Links](plugins/url-pills/README.md) · [Published](https://getbb.app/marketplace/url-pills)<br>Turn long URLs and file paths into compact, clickable pills in drafts and conversations. | [<img src="https://github.com/user-attachments/assets/50b2bbde-30f6-4ac2-9060-a92d04a6bc07" alt="SaaS and localhost links in drafts and conversations" width="180">](https://github.com/user-attachments/assets/50b2bbde-30f6-4ac2-9060-a92d04a6bc07) |
-| [Context Katamari](plugins/context-katamari/README.md) · [Published](https://getbb.app/marketplace/context-katamari)<br>Track how much of a thread’s context window is in use. Its katamari grows as the conversation fills the window and rolls while the agent works. | [<img src="plugins/context-katamari/docs/screenshot.png" alt="Context Katamari rolling in its floating window" width="180">](plugins/context-katamari/docs/screenshot.png) |
-| [Emoji Picker](plugins/emoji-picker/README.md) · [Published](https://getbb.app/marketplace/emoji-picker)<br>Type `:` in the composer to search for emoji by name or shortcode, browse categories, and insert a pick. | [<img src="plugins/emoji-picker/docs/composer.png" alt="Emoji picker with category browsing and skin tone selection" width="180">](plugins/emoji-picker/docs/composer.png) |
-| [Endless](plugins/endless/README.md) · [Published](https://getbb.app/marketplace/endless)<br>Give bb a grainy, monochrome palette and squared corners inspired by Frank Ocean’s *Endless*. | [<img src="plugins/endless/docs/screenshot.png" alt="The Endless palette in bb" width="180">](plugins/endless/docs/screenshot.png) |
-| [Image Carousel](plugins/image-carousel/README.md) · [Published](https://getbb.app/marketplace/image-carousel)<br>Browse screenshots inline, one at a time, or compare a before-and-after pair side by side. | [<img src="plugins/image-carousel/docs/before-after.png" alt="A before/after carousel in a bb thread showing two sample layouts side by side" width="180">](plugins/image-carousel/docs/before-after.png) |
-| [Inline Decisions](plugins/inline-action-cards/README.md) · [Published](https://getbb.app/marketplace/inline-action-cards)<br>Review agent questions, decisions, and draft replies from across your threads in **Waiting on you**. | [<img src="https://github.com/user-attachments/assets/4986e8a9-3d80-43e9-9941-b684970b0140" alt="A decision awaiting a response in the Waiting on you drawer" width="180">](https://github.com/user-attachments/assets/4986e8a9-3d80-43e9-9941-b684970b0140) |
-| [Mesh Gradient](plugins/mesh-gradient/README.md) · [Published](https://getbb.app/marketplace/mesh-gradient)<br>Design a mesh gradient, check the text contrast, and export it as an image or design token. | [<img src="plugins/mesh-gradient/docs/screenshot.png" alt="Mesh Gradient editor with a gradient preview and color controls" width="180">](plugins/mesh-gradient/docs/screenshot.png) |
-| [Pinned Files & Links](plugins/file-pins/README.md) · [Published](https://getbb.app/marketplace/file-pins)<br>Pin files, pull requests, and other links above a thread’s composer so they’re easy to reopen. | [<img src="plugins/file-pins/docs/strip.png" alt="A pull request, a Markdown file, a localhost dev server, a Linear issue and a Figma link pinned above the composer" width="180">](plugins/file-pins/docs/strip.png) |
-| [Plugin Finder](plugins/at-plugin/README.md) · [Published](https://getbb.app/marketplace/at-plugin)<br>Type `#plugin` or `@plugin` to find installed and Community plugins and share them in a thread. | [<img src="plugins/at-plugin/docs/screenshot.png" alt="Plugin mentions in bb" width="180">](plugins/at-plugin/docs/screenshot.png) |
-| [Prism Frame](plugins/prism-frame/README.md) · [Published](https://getbb.app/marketplace/prism-frame)<br>Add an animated sheen to bb’s frame and glass mention pills in colors drawn from your active theme. | [<img src="plugins/prism-frame/docs/overview.png" alt="Prism Frame in light mode with a glass plugin mention" width="180">](plugins/prism-frame/docs/overview.png) |
-| [Prompt Improver](plugins/improve-prompt/README.md) · [Published](https://getbb.app/marketplace/prompt-shaper)<br>Revise a rough composer draft with one action, then review the result before sending. | [<img src="plugins/improve-prompt/docs/screenshot-result.png" alt="Prompt Improver returning the revised draft for review" width="180">](plugins/improve-prompt/docs/screenshot-result.png) |
-| [Server Switcher](plugins/server-switcher/README.md) · [Published](https://getbb.app/marketplace/server-switcher)<br>See which bb server you’re on and switch servers from the sidebar. Give each server a distinct avatar ring. | [<img src="plugins/server-switcher/docs/switcher.png" alt="The current server in the sidebar strip, with the other servers on the account listed below it" width="180">](plugins/server-switcher/docs/switcher.png) |
-| [Theme Preview](plugins/theme-preview/README.md) · [Bundled with bb](https://getbb.app/marketplace/theme-preview)<br>Preview a bb theme across the sidebar, timelines, panels, and overlays before applying it. | [<img src="plugins/theme-preview/docs/screenshot.png" alt="Theme Preview in bb" width="180">](plugins/theme-preview/docs/screenshot.png) |
-| [Thread Hover Cards](plugins/thread-hover-cards/README.md) · [Published](https://getbb.app/marketplace/thread-hover-cards)<br>Hover over a thread to see its status, latest agent update, and pull request without leaving the sidebar. | [<img src="plugins/thread-hover-cards/docs/screenshot.png" alt="A thread hover card showing live worker and repository context" width="180">](plugins/thread-hover-cards/docs/screenshot.png) |
-| [Thread Organizer](plugins/thread-organizer/README.md) · [Published](https://getbb.app/marketplace/thread-organizer)<br>Group threads into workflow sections, keep unread results in Inbox, and set a prompt for threads entering a section. | [<img src="plugins/thread-organizer/docs/screenshot.png" alt="Thread Organizer showing the current development-phase sections in bb&#x27;s sidebar" width="180">](plugins/thread-organizer/docs/screenshot.png) |
-| [Desktop](plugins/desktop/README.md) · Not listed<br>Open threads as instant messages on a Windows XP–style desktop. Browse projects in the Buddy List and launch apps from the Start menu. | [<img src="plugins/desktop/screenshots/overview.png" alt="Desktop with a thread open as an Instant Message window beside its project&#x27;s Buddy List" width="180">](plugins/desktop/screenshots/overview.png) |
-| [Moss Viewer](plugins/moss-viewer/README.md) · Not listed<br>Read [Moss](https://www.mossnotes.app/) notes beside your bb conversation and send a selected passage to your agent. | [<img src="plugins/moss-viewer/docs/product-spec.png" alt="Product spec in bb with a pull requests table and acceptance criteria" width="180">](plugins/moss-viewer/docs/product-spec.png) |
-| [Open in Moss](plugins/open-in-moss/README.md) · Not listed<br>Open local Markdown files from bb in [Moss](https://www.mossnotes.app/) on your Mac. | [<img src="plugins/open-in-moss/docs/screenshot.png" alt="Product spec in Moss with a pull requests table and acceptance criteria" width="180">](plugins/open-in-moss/docs/screenshot.png) |
+![Pins on a phone in one row, scrolled partway, with fades on both sides where more pins wait](docs/phone-strip.png)
+
+![The Pin pill in the composer, followed by the files and link to pin](docs/pin-files-pill.png)
+
+## Install
+
+```bash
+bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/file-pins --yes
+```
+
+## Use
+
+Click the pin button in the composer's action row. It adds a **Pin** pill at the cursor;
+type one or more paths, file names or URLs after it and send. The pill carries this plugin's
+[skill](skills/file-pins/SKILL.md) to the agent, which finds each file (absolute, `~/`, or relative
+to the workspace or the thread's files), asks about any that are ambiguous, pins them and any
+http(s) links with `bb file-pins pin`, and confirms.
+
+Agents also pin a thread's few key links without being asked: the PR they open or drive, the
+issue or ticket, the spec or design doc, and a dev site or dashboard they hand you (a local dev or
+story server, its BB Connect URL, or a deployed preview). Each gets a clear title; secret-bearing
+URLs are never pinned, superseded links are replaced rather than piling up, and a dev site's pin is
+removed when its server is retired. A short always-on instruction points every thread at the skill's rule.
+
+Pinned files read as quiet raised chips above the composer. Every pin keeps its whole label,
+in order, in one row. When they don't all fit, the row scrolls sideways at any window width:
+swipe on a trackpad or touch screen, or turn the mouse wheel over it. A soft fade marks each
+side that has more pins, and focusing a pin from the keyboard scrolls it into view.
+Long names and addresses still use the label rules in [`pin-label.ts`](pin-label.ts).
+Previously hand-hidden pins show in the strip again; saved hiding preferences are ignored. Hover cards open once the preview and its image have loaded (prefetched as the
+pointer arrives), or after 800 ms with what has arrived. A link preview older than an hour shows at once and updates
+in place when the reload finishes, with no notice; a failed reload keeps the last preview.
+File icons mark code, documents and images in the theme's file color. Hover or focus a pin for a preview card with its URL or path in a subtle header. Web links use Moss’s rich-card layout: a thumbnail or site-icon fallback, site name, title, and description. Files show their title, availability, and machine when needed.
+Right-click a strip file for **Open preview**, **Open externally**, **Copy file path** and
+**Copy file name**, then **Unpin**; on a touch screen, long-press a pin for the same menu.
+Hovering or focusing a pin shows its **×**, which unpins it. **Unpin** removes the
+item from the thread and offers **Undo**. Missing files keep their light red tint and
+assistive labels, and their **×** also unpins them. Availability refreshes on focus and every
+30 seconds.
+
+Pinned links share the same strip context menus and Undo behavior. Clicking a link follows bb's browser
+preference; its menu offers **Open**, **Copy link**, and **Unpin**.
+
+A thread without pins shows no strip; the pin button is always in the action row.
+
+```bash
+bb file-pins pin ./docs/launch-checklist.md
+bb file-pins pin https://example.com/guide --title 'Launch guide'
+bb file-pins list --json
+bb file-pins remove <pin-id>
+```
+
+`--thread` defaults to the current thread. The file host defaults to the invoking
+thread's host, then the target thread's host. Relative CLI paths use the invoking
+thread's directory only when it belongs to that same host. Duplicate paths on
+the same host, and identical URLs, produce one pin; each thread supports 40 pins, files and links
+together. Only `http` and `https` URLs without credentials can be pinned.
+
+Paths resolve on the selected machine through the plugin's host entry. File
+contents never enter pin storage. Pins survive reloads and thread environment
+changes and can be removed while a machine is offline. Deleting the thread
+removes its pins. Pinning does not send file content to the agent. Web preview metadata and PNG/JPEG/WebP thumbnails are fetched on hover from public HTTPS destinations, without cookies or credentials, and cached in memory for up to an hour. Direct raster image links show the image itself. Local URLs, PDFs, and unavailable pages keep the site-icon fallback. Redirects and resolved addresses are checked before connecting; previews never load remote images in the browser. Icons are looked up only for a
+pinned link's public HTTPS origin, never its path or query, and cached in the plugin's database. For a
+pinned GitHub pull request, the bb server sends the PR's owner, repository and number to GitHub's public
+API, without credentials, and caches its state. GitHub answers only for public repositories, so a private
+PR keeps the site icon unless it is the thread's own PR, whose state comes from bb. A rate limit from
+GitHub pauses every lookup until it resets, and the last known state stays meanwhile.
+
+A normal click on a pinned file follows bb's FileLink click behavior and opener
+choices. Strip context menus start with bb's open and copy items, then Unpin.
+The pill is a plugin mention whose content is the shipped skill, read when the
+message is sent, so the button and the agent share one set of instructions. Placing
+it at the cursor needs bb 0.45 or later; older bb adds it at the end of the draft.
 
 ## Develop
 
-Each plugin has its own workspace under `plugins/`. After CI passes on `main`, the publish workflow generates the `plugin/*` install branches.
-
-```bash
-npm ci
-npm run check
-npm run new:plugin -- --slug example --name "Example" --description "Adds an example capability."
-```
-
-To work on one plugin, install its workspace directly: `bb plugin install "path:$PWD/plugins/<slug>" --yes`.
-
-See [contributor guidance](CONTRIBUTING.md), the [plugin catalog entry template](tooling/plugin-catalog-entry.md), and [repository tooling](tooling/README.md).
+Remote CI runs `npm run check --workspace=bb-plugin-file-pins`. For targeted UI
+verification, build/install this package in an isolated bb development app.
