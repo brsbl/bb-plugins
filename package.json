@@ -1,0 +1,45 @@
+{
+  "name": "bb-plugin-inline-action-cards",
+  "version": "0.3.5",
+  "description": "Answer what each thread needs from you in a drawer above its prompt box, and track results in the Decision log.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": [
+    "assets",
+    "dist",
+    "README.md",
+    "skills",
+    "docs",
+    "PLUGIN_OVERVIEW.md"
+  ],
+  "engines": {
+    "bb": ">=0.0.34",
+    "bbPluginSdk": ">=0.5.9"
+  },
+  "bb": {
+    "name": "Inline Decisions",
+    "description": "Answer what each thread needs from you in a drawer above its prompt box, and track results in the Decision log.",
+    "branding": {
+      "icon": "./assets/action-log.svg",
+      "experimental_icons": {
+        "action-log": "./assets/action-log.svg"
+      }
+    },
+    "server": "./dist/install-server.mjs",
+    "skills": [
+      "skills"
+    ],
+    "app": "./dist/install-app.mjs"
+  },
+  "keywords": [
+    "bb-plugin",
+    "decisions",
+    "approvals"
+  ],
+  "bbMarketplace": {
+    "category": "tasks-and-workflows",
+    "screenshots": [
+      "./docs/decision.png"
+    ]
+  }
+}
