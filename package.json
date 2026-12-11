@@ -1,0 +1,53 @@
+{
+  "name": "bb-plugin-desktop",
+  "version": "1.0.8",
+  "description": "A desktop for your threads: folders, a finder, and draggable thread windows.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "keywords": [
+    "bb-plugin",
+    "windows-xp",
+    "retro",
+    "folders",
+    "taskbar",
+    "start-menu",
+    "aim",
+    "paint",
+    "games",
+    "apps"
+  ],
+  "files": [
+    "dist",
+    "skills",
+    "screenshots",
+    "README.md",
+    "PLUGIN_OVERVIEW.md"
+  ],
+  "engines": {
+    "bb": ">=0.48.0",
+    "bbPluginSdk": ">=0.4.93"
+  },
+  "bb": {
+    "name": "Desktop",
+    "description": "A Windows XP desktop for your threads and the apps your agents build. Pair it with Ambient for live wallpaper.",
+    "branding": {
+      "icon": "AppWindow"
+    },
+    "server": "./dist/install-server.mjs",
+    "app": "./dist/install-app.mjs",
+    "skills": [
+      "skills"
+    ]
+  },
+  "bbMarketplace": {
+    "category": "thread-management",
+    "secondaryCategories": [
+      "themes-and-appearance"
+    ],
+    "screenshots": [
+      "./screenshots/overview.png",
+      "./screenshots/start-menu.png",
+      "./screenshots/new-app.png"
+    ]
+  }
+}
