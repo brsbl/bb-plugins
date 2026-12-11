@@ -42,6 +42,16 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+/** The repository's marketplace index, or null when the repository has none. A file that exists but can't be read fails. */
+export async function readMarketplaceIndex(path) {
+  try {
+    return await readJson(path);
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw new Error(`.bb/plugins.json: ${error.message}`);
+  }
+}
+
 function normalizeRelativePath(path, label) {
   assert(typeof path === "string", `${label} must be a string`);
   const normalized = path
@@ -117,7 +127,7 @@ export async function checkRepository(repositoryRoot = defaultRoot, options = {}
   const readme = await readFile(resolve(root, "README.md"), "utf8");
   const plugins = await readPluginWorkspaces(root);
   // The marketplace crawler reads this index; a bad entry silently drops that plugin from the marketplace.
-  const marketplaceIndex = await readJson(resolve(root, ".bb/plugins.json")).catch(() => null);
+  const marketplaceIndex = await readMarketplaceIndex(resolve(root, ".bb/plugins.json"));
   if (marketplaceIndex !== null) {
     assert(marketplaceIndex.schemaVersion === 1, ".bb/plugins.json: schemaVersion must be 1");
     assert(Array.isArray(marketplaceIndex.plugins), ".bb/plugins.json: plugins must be a list");
