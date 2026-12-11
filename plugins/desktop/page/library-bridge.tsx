@@ -207,8 +207,8 @@ export function ComposerBridge() {
 }
 
 /**
- * Lives where the plugin renders inside bb (the Desktop and each thread's header) and tells code outside bb's tree,
- * such as the note pad layer, when notes or pictures change.
+ * Mounted once in Desktop's app overlay; tells code outside bb's tree, such as the note pad layer, when notes or
+ * pictures change.
  */
 export function LibrarySync() {
   useRealtime(LIBRARY_CHANNEL, (payload) => {
