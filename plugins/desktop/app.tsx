@@ -18,14 +18,20 @@ export default definePluginApp((app) => {
   app.slots.homepageSection({
     id: "desktop",
     title: "Desktop",
+    component: Desktop,
+  });
+  app.slots.experimental_appOverlay({ id: "chats", component: ChatOverlay });
+  // Mounted once on every page, so the needs-input balloon and the note pad layer's library updates don't depend on
+  // which bb surface is showing.
+  app.slots.experimental_appOverlay({
+    id: "background",
     component: () => (
       <>
-        <Desktop />
+        <NeedsInputBalloon />
         <LibrarySync />
       </>
     ),
   });
-  app.slots.experimental_appOverlay({ id: "chats", component: ChatOverlay });
   app.slots.settingsSection({ id: "desktop", component: DesktopSettings });
   app.slots.sidebarFooterAction({
     id: "toggle",
@@ -33,8 +39,8 @@ export default definePluginApp((app) => {
     icon: "AppWindow",
     run: ({ openSettings }) => (readCompact() ? openSettings() : toggleDesktop()),
   });
-  // Stays on experimental_threadHeaderAction, which bb still renders: its replacement, experimental_threadAction, takes
-  // only a label, icon and run, and can't draw the folder chip, note button, question balloon or library sync.
+  // Stays on experimental_threadHeaderAction, which bb still renders: experimental_threadAction takes only a label, icon
+  // and run, and a thread context card row would move the chip and note button out of the header.
   app.slots.experimental_threadHeaderAction({
     id: "sticky-note",
     title: "Note pads",
@@ -42,8 +48,6 @@ export default definePluginApp((app) => {
       <>
         {isCompactViewport ? null : <ThreadFolderChip threadId={threadId} />}
         <StickyNoteHeaderButton isCompactViewport={isCompactViewport} />
-        <NeedsInputBalloon />
-        <LibrarySync />
       </>
     ),
   });
