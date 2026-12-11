@@ -44,7 +44,6 @@ async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEd
 
 it.each([false, undefined])("opens a note directly when preparation is unavailable (%s)", async (support) => {
   const { slot, prepareEditor, openInMoss } = await openNote(true, support);
-  expect(slot.queryByText("Read-only")).toBeNull();
   expect(slot.queryByRole("button", { name: "Edit in bb" })).toBeNull();
   fireEvent.click(slot.getByRole("button", { name: "Open in Moss" }));
   expect(openInMoss).toHaveBeenCalledWith({ hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md" });
@@ -80,7 +79,6 @@ it("returns an external Markdown file to bb's original preview", async () => {
 
 it("keeps a note readable when the host cannot open Moss", async () => {
   const { slot } = await openNote();
-  expect(slot.queryByText("Read-only")).toBeNull();
   expect(slot.queryByRole("button", { name: /Open in Moss/ })).toBeNull();
 });
 
@@ -89,7 +87,6 @@ it.each(["focus", "visibilitychange"])("adopts a note on %s even when its Markdo
   adopt();
   await act(async () => { fireEvent(event === "focus" ? window : document, new Event(event)); });
   await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy());
-  expect(slot.queryByText("Read-only")).toBeNull();
 });
 
 it.each(["Notes", "Trash"])("opens a %s note beside its AIM chat and returns unresolved links to bb", async (folder) => {

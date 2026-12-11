@@ -133,7 +133,8 @@ it("reads byte ranges of media inside the note's folder and refuses everything e
   await writeFile(join(home, "Code", "README.md"), "# Plain\n");
   await writeFile(join(home, "Code", "pic.png"), bytes);
   expect(await readAsset({ notePath: join(home, "Code", "README.md"), ref: "pic.png", offset: 0, length: 10 })).toMatchObject({
-    ok: false, code: "not_allowed",
+    ok: false,
+    code: "not_allowed",
   });
 });
 
