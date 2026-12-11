@@ -2,15 +2,14 @@ import { definePluginApp } from "@get-bb/plugin-sdk/app";
 
 import "./app.css";
 import { installDesktopBridge } from "./bridge";
-import { installMicRelease, readCompact, toggleDesktop } from "./enabled";
+import { installMicRelease, readCompact, toggleDesktop, useDesktopEnabled } from "./enabled";
 import { NeedsInputBalloon } from "./page/balloon";
 import { ComposerBridge, LibrarySync } from "./page/library-bridge";
-import { mountStickyNotes, StickyNoteHeaderButton } from "./page/sticky-notes";
+import { addNotePadFromHeader, mountStickyNotes, NOTE_PAD_ICON, NotePadIcon } from "./page/sticky-notes";
 import { stopMic } from "./services/mic";
 import { ChatOverlay } from "./programs/threads/chat-overlay";
 import { DesktopSettings } from "./settings";
 import { Desktop } from "./shell/desktop";
-import { ThreadFolderChip } from "./shell/folder-chip";
 
 export default definePluginApp((app) => {
   const removeBridge = installDesktopBridge();
@@ -39,17 +38,16 @@ export default definePluginApp((app) => {
     icon: "AppWindow",
     run: ({ openSettings }) => (readCompact() ? openSettings() : toggleDesktop()),
   });
-  // Stays on experimental_threadHeaderAction, which bb still renders: experimental_threadAction takes only a label, icon
-  // and run, and a thread context card row would move the chip and note button out of the header.
-  app.slots.experimental_threadHeaderAction({
-    id: "sticky-note",
-    title: "Note pads",
-    component: ({ threadId, isCompactViewport }) => (
-      <>
-        {isCompactViewport ? null : <ThreadFolderChip threadId={threadId} />}
-        <StickyNoteHeaderButton isCompactViewport={isCompactViewport} />
-      </>
-    ),
+  app.experimental_icons.register({ name: NOTE_PAD_ICON, component: NotePadIcon });
+  headerActions(app.slots).experimental_threadAction({
+    id: "note-pad",
+    title: "Note pad",
+    icon: NOTE_PAD_ICON,
+    group: "desktop",
+    placement: "header",
+    useData: useDesktopEnabled,
+    item: ({ data: enabled }) =>
+      enabled ? { label: "Note pad", detail: "Add a note pad", icon: NOTE_PAD_ICON, run: addNotePadFromHeader } : null,
   });
   app.contentScripts.register({ id: "sticky-notes", mount: mountStickyNotes });
   // Runs when this frontend generation goes away (Desktop disabled, updated or reloaded): a module-level microphone
@@ -65,3 +63,18 @@ export default definePluginApp((app) => {
   // Inside every message box, including thread windows', so note pads and Paint can send to the one in use.
   app.composer.customize({ id: "library", actions: [{ id: "library-bridge", component: ComposerBridge }] });
 });
+
+interface HeaderThreadAction {
+  id: string;
+  title: string;
+  icon: string;
+  group: string;
+  placement: "header";
+  useData(): boolean;
+  item(input: { data: boolean }): { label: string; detail: string; icon: string; run(): void } | null;
+}
+
+/** Header thread actions run on bb 0.48 and later (this plugin's floor) but postdate the vendored SDK's typings. */
+function headerActions<Slots extends object>(slots: Slots) {
+  return slots as Slots & { experimental_threadAction(registration: HeaderThreadAction): void };
+}

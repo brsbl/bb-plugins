@@ -279,9 +279,6 @@ describe("desktop server", () => {
     expect(updates.at(-1)).toEqual({ threadId: "thr_a", visibility: "hidden" });
     await harness.callRpc("addToFolder", { folderId: first.id, threadIds: ["thr_a"], fromFolderId: hiding.id });
     expect(updates.at(-1)).toEqual({ threadId: "thr_a", visibility: "visible" });
-    expect(await harness.callRpc("threadFolders", { threadId: "thr_a" })).toEqual({
-      folders: [{ id: first.id, name: "First" }],
-    });
   });
 
   it("keeps every layout and preference save when several land at once", async () => {

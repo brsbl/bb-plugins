@@ -483,21 +483,18 @@ export function mountStickyNotes() {
   };
 }
 
-export function StickyNoteHeaderButton({ isCompactViewport }: { isCompactViewport: boolean }) {
-  const enabled = useDesktopEnabled();
-  if (!enabled || isCompactViewport) return null;
+export const NOTE_PAD_ICON = "desktop-note-pad";
+
+/** The note pad artwork as a bb icon, so the thread header button matches the pads it creates. */
+export function NotePadIcon({ className }: { className?: string }) {
   return (
-    <button
-      type="button"
-      className="bbd-root bbd-note-add"
-      aria-label="Add a note pad"
-      title="Add a note pad"
-      onClick={(event) => {
-        const button = event.currentTarget.getBoundingClientRect();
-        addStickyNote({ left: window.innerWidth - DEFAULT_SIZE.width - MARGIN, top: button.bottom + 12 });
-      }}
-    >
-      <NotePadArt size={20} />
-    </button>
+    <span className={className} style={{ display: "inline-grid", placeItems: "center" }}>
+      <NotePadArt size={16} />
+    </span>
   );
+}
+
+/** Adds a pad at the top right, just below the thread header. */
+export function addNotePadFromHeader() {
+  addStickyNote({ left: window.innerWidth - DEFAULT_SIZE.width - MARGIN, top: 56 });
 }
