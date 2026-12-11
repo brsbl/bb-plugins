@@ -49,6 +49,9 @@ Pins go stale as work moves. Update them as it happens:
 - Remove a doc pinned for review once it has been reviewed.
 - When a link is replaced, such as a new PR or a new preview URL, remove the old
   pin and pin the new one.
+- When a pinned doc is out of date with the work, update the doc itself.
+- When a pinned file is moved or renamed, remove its pin and pin the new path.
+- When a pinned file is deleted, remove its pin.
 
 Before every final reply, run `bb file-pins list` and remove any pin the user
 no longer needs.
