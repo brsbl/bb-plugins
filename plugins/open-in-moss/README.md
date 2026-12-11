@@ -2,7 +2,7 @@
 
 [Moss](https://www.mossnotes.app/) is a Mac notebook for writing with your source notes close by. When your bb agent links a Markdown draft, click it to open the same file in Moss. Check a quote against your interview notes and edit it in place.
 
-![Market morning open in Moss on the Mac, with the reporting notes and editing toolbar visible](docs/screenshot.png)
+![Market morning open in Moss on the Mac, with reporting notes and the editing toolbar](docs/screenshot.png)
 
 ## Install
 
