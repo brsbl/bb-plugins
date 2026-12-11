@@ -17,12 +17,12 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEditor?: boolean, options: { prepare?: Promise<void>; external?: boolean } = {}) {
+async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEditor?: boolean, options: { prepare?: Promise<void> } = {}) {
   const app = await loadPluginApp(() => import("./app"));
   let adopted = false;
   const read = vi.fn(() => ({
     moss: true, hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md",
-    external: options.external ?? false, markdown: "# Plan", layout: null, noteId: adopted ? "note-1" : null,
+    markdown: "# Plan", layout: null, noteId: adopted ? "note-1" : null,
     modifiedMs: 1, version: "unchanged-markdown", canOpenInMoss,
     ...(canPrepareEditor === undefined ? {} : { canPrepareEditor }),
     frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets",
@@ -68,13 +68,14 @@ it("shows progress while Moss prepares and opens the readable note if preparatio
   await waitFor(() => expect(slot.container.querySelector("iframe")).not.toBeNull());
 });
 
-it("keeps unchanged external notes mounted when the panel regains focus", async () => {
-  const { slot, read } = await openNote(false, false, { external: true });
-  const frame = slot.container.querySelector("iframe");
-  const count = read.mock.calls.length;
-  await act(async () => { fireEvent(window, new Event("focus")); fireEvent(document, new Event("visibilitychange")); });
-  expect(read).toHaveBeenCalledTimes(count);
-  expect(slot.container.querySelector("iframe")).toBe(frame);
+it("returns an external Markdown file to bb's original preview", async () => {
+  const app = await loadPluginApp(() => import("./app"));
+  const slot = renderSlot(app.fileOpeners[0]!, {
+    path: "/work/README.md", source: { kind: "host", threadId: null, projectId: null, environmentId: null },
+    Original: () => <div>Original preview</div>,
+  }, { rpc: { read: () => ({ moss: false, message: null }) } });
+  await waitFor(() => expect(slot.getByText("Original preview")).toBeTruthy());
+  expect(slot.container.querySelector("iframe")).toBeNull();
 });
 
 it("keeps a note readable when the host cannot open Moss", async () => {
@@ -101,8 +102,7 @@ it("opens a workspace note beside its AIM chat and returns unresolved links to b
   const path = "/Moss/Notes/Sample note/Sample note.md";
   const read = vi.fn()
     .mockResolvedValueOnce({ moss: true, hostId: "notes", path })
-    .mockResolvedValueOnce({ moss: false, message: null })
-    .mockResolvedValueOnce({ moss: true, hostId: "notes", path: "/work/README.md" });
+    .mockResolvedValueOnce({ moss: false, message: null });
   const slot = renderSlot(app.appOverlays[0]!, {}, {
     rpc: { read }, sdk: { threads: { get: vi.fn().mockResolvedValue({ environmentId: "workspace" }) } },
   });
@@ -124,12 +124,12 @@ it("opens a workspace note beside its AIM chat and returns unresolved links to b
   fireEvent.click(link, { metaKey: true });
   link.href = "file:///work/README.md";
   await act(async () => { fireEvent.click(link); });
-  expect(openApp).toHaveBeenCalledTimes(2);
+  expect(openApp).toHaveBeenCalledTimes(1);
   link.href = "file://" + encodeURI(path) + "#L5";
   fireEvent.click(link);
   delete wrapper.dataset.bbdChatThread;
   link.href = "file://" + encodeURI(path);
   fireEvent.click(link);
-  expect(original).toHaveBeenCalledTimes(4);
-  expect(read).toHaveBeenCalledTimes(3);
+  expect(original).toHaveBeenCalledTimes(5);
+  expect(read).toHaveBeenCalledTimes(2);
 });

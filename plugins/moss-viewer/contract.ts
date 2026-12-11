@@ -137,7 +137,6 @@ const noteFile = z.discriminatedUnion("moss", [
     noteId: id.nullable(),
     /** Absent on older hosts; only offer the native action when availability is known. */
     canOpenInMoss: z.boolean().optional(),
-    external: z.boolean().optional(),
     modifiedMs: z.number(),
     /** The note's version on disk as read, in `watchNote`'s terms; absent from hosts older than live reload. */
     version: z.string().optional(),
@@ -203,7 +202,6 @@ const readResult = z.discriminatedUnion("moss", [
     noteId: id.nullable(),
     /** Absent on older hosts; only offer the native action when availability is known. */
     canOpenInMoss: z.boolean().optional(),
-    external: z.boolean().optional(),
     modifiedMs: z.number(),
     /** The note's version on disk as read, in `watchNote`'s terms. */
     version: z.string().optional(),

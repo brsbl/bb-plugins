@@ -9,7 +9,7 @@ export function aimNoteLink(event: MouseEvent): { anchor: HTMLAnchorElement; pat
     const url = new URL(anchor.href);
     if (url.protocol !== "file:" || url.host || url.hash || url.search) return null;
     const path = decodeURIComponent(url.pathname);
-    if (!/\.(?:md|markdown)$/i.test(path)) return null;
+    if (!path.includes("/Moss/Notes/") || !/\.(?:md|markdown)$/i.test(path)) return null;
     return { anchor, path, threadId };
   } catch {
     return null;

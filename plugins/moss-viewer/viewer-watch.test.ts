@@ -90,7 +90,7 @@ it("ends a watch the panel stops renewing", async () => {
   expect(fake.disposed).toHaveBeenCalledOnce();
 });
 
-it("watches external Markdown and rejects other file types", async () => {
+it("leaves external Markdown and other file types unwatched", async () => {
   const plain = join(root, "README.md");
   await writeFile(plain, "# Just Markdown\n");
   const fake = fakeContext();
@@ -98,9 +98,9 @@ it("watches external Markdown and rejects other file types", async () => {
   const textFile = join(root, "README.txt");
   await writeFile(textFile, "Plain text");
   await expect(watches.watchNote({ path: textFile }, fake.context)).rejects.toThrow("Only Moss notes");
-  await expect(watches.watchNote({ path: plain }, fake.context)).resolves.toEqual({ version: expect.any(String) });
+  await expect(watches.watchNote({ path: plain }, fake.context)).rejects.toThrow("Only Moss notes");
   await watches.dispose();
-  expect(fake.roots).toHaveLength(1);
+  expect(fake.roots).toHaveLength(0);
 });
 
 it("caps how many notes it watches, ending the one renewed longest ago", async () => {

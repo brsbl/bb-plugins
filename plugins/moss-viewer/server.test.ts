@@ -16,7 +16,7 @@ const httpRoot = "/api/v1/plugins/moss-viewer/http";
 const video = Buffer.from(Array.from({ length: ASSET_CHUNK_BYTES * 2 + 10 }, (_, index) => index % 251));
 const notePath = "/Users/alex/Moss/Notes/Clip/Clip.md";
 /** A Moss note the host says bb may not edit. */
-const readOnlyPath = "/Users/alex/Moss/Notes/External/Clip/Clip.md";
+const readOnlyPath = "/Users/alex/Moss/Trash/Clip/Clip.md";
 const V1 = "sha256:content-1";
 const V2 = "sha256:content-2";
 const M1 = "sha256:meta-1";

@@ -161,7 +161,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         if (!note.missing) return { moss: false as const, message: null };
       }
       // So is a missing workspace file: bb resolved it inside the thread's own worktree.
-      if (input.kind === "workspace") return { moss: false as const, message: null };
+      if (input.kind === "workspace" || !/\/Moss\/(?:Notes|Trash)\//.test(target.path)) return { moss: false as const, message: null };
       let hosts: Awaited<ReturnType<typeof bb.sdk.hosts.list>> = [];
       try {
         hosts = await bb.sdk.hosts.list();

@@ -4,7 +4,7 @@
 
 Open a decision doc beside your bb conversation. Select an acceptance criterion and choose **Send to agent** to include it in your message.
 
-![Product spec in bb with an pull requests table and acceptance criteria](docs/product-spec.png)
+![Product spec in bb with a pull requests table and acceptance criteria](docs/product-spec.png)
 
 ## Install
 
@@ -14,13 +14,13 @@ bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/moss-viewer
 
 ## Use
 
-Open a Moss note from bb the way you open any file: a file link, the file picker, `bb thread open`, or a pin from Pinned Files & Links. Local `.md` and `.markdown` files outside your Moss workspace open in the panel as external notes. They stay at their original paths.
+Open a Moss note from bb the way you open any file: a file link, the file picker, `bb thread open`, or a pin from Pinned Files & Links. Moss Viewer requires [Moss](https://www.mossnotes.app/) on the Mac that holds your notes. Markdown files outside the Moss workspace use bb’s usual file preview.
 
-With Desktop enabled, click a local Markdown file link in an AIM conversation to open the note in a Moss Viewer window.
+With Desktop enabled, click a Moss workspace note link in an AIM conversation to open the note in a Moss Viewer window.
 
 Supported notes in `~/Moss/Notes` on a Mac open in Moss's own editor: type with Moss's shortcuts, slash menu and formatting, add images, and comment as you would in Moss. Edits save a moment after you stop typing, to the note's own files, written the way Moss writes them. The header stays quiet while edits save, and says **Saving…** only if a save takes more than a couple of seconds, or **Not saved** if one fails. If Moss changes the note while you have unsaved edits, the editor shows **Changed in Moss** so you can reload or keep your version, and bb never overwrites what Moss wrote. If Moss later replaces a save you made in bb, **Restore your last save from bb** brings it back.
 
-Moss Viewer renders tables, callouts, tabs, wiki links, images, and HTML blocks in external Markdown files. On a Mac with Moss installed, **Open in Moss** opens the original file for editing in the desktop app.
+Moss Viewer renders tables, callouts, tabs, wiki links, images, and HTML blocks in Moss workspace notes. On a Mac with Moss installed, **Open in Moss** opens the original file for editing in the desktop app.
 
 Wiki links open the linked note in the same tab; Back returns to the previous note. The header matches bb's file preview: click the path to copy it, **Show in Finder** reveals the note on the Mac that holds it, and **Open in Moss** opens it in the Moss app there. In a narrow panel the buttons fold into the **Note actions** menu. **Hide header** (the chevron at the end) leaves just bb's tab. Point at the top edge of the note, or tab into it, and the header slides down over the note; it slides back up when you move away. **Keep header shown** brings it back for good. The panel remembers the choice. A note in the viewer follows its file: when the note or its `layout.json` changes on disk, the panel shows the new version where you were reading.
 

@@ -15,3 +15,5 @@
 - Tables for comparisons and charts for trends
 - Tabs for alternate views and canvases for diagrams
 - HTML blocks for interactive tools, like the pull requests table shown above
+
+Install [Moss](https://www.mossnotes.app/) on the Mac that holds your notes. Open a Markdown file from your Moss workspace to view it beside your bb conversation.

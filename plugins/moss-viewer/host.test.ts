@@ -34,14 +34,13 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-it("reads a Moss note with its layout and id, and opens loose Markdown without borrowing adjacent metadata", async () => {
+it("reads a Moss note with its layout and id, and leaves external Markdown to bb", async () => {
   const layout = { version: 1, tableCount: 1, tables: [{ columnWidths: [120, 240] }] };
   const tweets = await note("Tweets", "# Tweets\n\n| a | b |\n| - | - |\n", { id: "note-1", title: "Tweets" });
   await writeFile(join(tweets.directory, "layout.json"), JSON.stringify(layout));
   expect(await readNote({ path: tweets.path })).toEqual({
     moss: true,
     path: tweets.path,
-    external: false,
     markdown: "# Tweets\n\n| a | b |\n| - | - |\n",
     layout,
     noteId: "note-1",
@@ -56,17 +55,26 @@ it("reads a Moss note with its layout and id, and opens loose Markdown without b
   await writeFile(readme, "# Readme\n\nPlain Markdown.\n");
   await writeFile(join(home, "Code", "meta.json"), JSON.stringify({ id: "unrelated" }));
   await writeFile(join(home, "Code", "layout.json"), JSON.stringify(layout));
-  expect(await readNote({ path: readme })).toMatchObject({ moss: true, path: readme, layout: null, noteId: null });
+  expect(await readNote({ path: readme })).toMatchObject({ moss: false, path: readme, missing: false });
 
   const trash = join(home, "Moss", "Trash", "Old");
   await mkdir(trash, { recursive: true });
   await writeFile(join(trash, "Old.md"), "# Old");
   await writeFile(join(trash, "layout.json"), JSON.stringify(layout));
-  expect(await readNote({ path: join(trash, "Old.md") })).toMatchObject({ external: false, layout, noteId: null });
+  expect(await readNote({ path: join(trash, "Old.md") })).toMatchObject({ moss: true, layout, noteId: null });
 
   const marked = join(home, "Code", "spec.md");
   await writeFile(marked, "# Spec\n\n```moss-callout\nNote\n```\n");
-  expect(await readNote({ path: marked })).toMatchObject({ moss: true, layout: null, noteId: null });
+  expect(await readNote({ path: marked })).toMatchObject({ moss: false, missing: false });
+  const mirror = await note("External/Plan", "# Plan");
+  expect(await readNote({ path: mirror.path })).toMatchObject({ moss: false });
+  const markedMirror = await note("Mirror", "# Plan", { externalFilePath: readme });
+  expect(await readNote({ path: markedMirror.path })).toMatchObject({ moss: false });
+  const alias = join(tweets.directory, "External.md");
+  await symlink(marked, alias);
+  expect(await readNote({ path: alias })).toMatchObject({ moss: false });
+  vi.mocked(execFile).mockImplementationOnce(((_file: unknown, _args: unknown, _options: unknown, callback: (error: Error) => void) => callback(new Error("not installed"))) as typeof execFile);
+  expect(await readNote({ path: tweets.path })).toMatchObject({ moss: false, missing: false });
 
   expect(await readNote({ path: join(home, "Code", "notes.txt") })).toEqual({ moss: false, path: join(home, "Code", "notes.txt"), missing: false });
   // A missing note is an answer, not an error: the server asks the other hosts next.
@@ -125,8 +133,7 @@ it("reads byte ranges of media inside the note's folder and refuses everything e
   await writeFile(join(home, "Code", "README.md"), "# Plain\n");
   await writeFile(join(home, "Code", "pic.png"), bytes);
   expect(await readAsset({ notePath: join(home, "Code", "README.md"), ref: "pic.png", offset: 0, length: 10 })).toMatchObject({
-    ok: true,
-    contentType: "image/png",
+    ok: false, code: "not_allowed",
   });
 });
 

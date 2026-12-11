@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { VIEWER_NOTE_CHANGED_CHANNEL } from "./contract.js";
-import { VIEWER_NOTE_CHANGED, asViewerNoteChanged, assetHref, externalNoteMarkdown, localLinkPath, safeExternalUrl } from "./viewer-frame.js";
+import { VIEWER_NOTE_CHANGED, asViewerNoteChanged, assetHref, safeExternalUrl } from "./viewer-frame.js";
 
 it("opens only web and mail links from a note", () => {
   expect(safeExternalUrl("https://x.com/alex/status/1")).toBe("https://x.com/alex/status/1");
@@ -26,17 +26,5 @@ it("reads the viewer's change relay from the server's channel, and nothing else"
   expect(asViewerNoteChanged({ hostId: "mac", path: "/n/Plan.md", version: "v2" })).toEqual({ hostId: "mac", path: "/n/Plan.md", version: "v2" });
   for (const payload of [null, "x", { hostId: "mac", path: "/n/Plan.md" }, { hostId: 1, path: "/n/Plan.md", version: "v2" }]) {
     expect(asViewerNoteChanged(payload)).toBeNull();
-  }
-});
-
-it("preserves local link destinations in external Markdown without changing examples, images or web links", () => {
-  const text = "[Plan](Plan.md) [Guide](docs/guide.md) ![pic](image.png) [Site](https://example.com) `[Code](Plan.md)`";
-  expect(externalNoteMarkdown(text)).toBe(text.replace("](Plan.md)", "](./Plan.md)").replace("](docs/", "](./docs/"));
-  const path = "/work/my # project/docs/README.md";
-  expect(localLinkPath("../Plan%201.md", path)).toBe("/work/my # project/Plan 1.md");
-  expect(localLinkPath("/work/Notes.md", path)).toBe("/work/Notes.md");
-  expect(localLinkPath("file:///work/Notes.md", path)).toBe("/work/Notes.md");
-  for (const url of ["https://example.com", "//example.com", "#heading", "javascript:alert(1)"]) {
-    expect(localLinkPath(url, path)).toBeNull();
   }
 });

@@ -22,6 +22,12 @@ const helpers = mossEditorHost;
 vi.mock("node:os", async (original) => ({
   ...(await original<typeof import("node:os")>()),
   homedir: vi.fn(),
+  platform: () => "darwin",
+}));
+
+vi.mock("node:child_process", async (original) => ({
+  ...(await original<typeof import("node:child_process")>()),
+  execFile: vi.fn((_file, _args, _options, callback) => callback(null)),
 }));
 
 interface FakeWatch {
@@ -44,18 +50,14 @@ function createHost(openForEditing?: (path: string) => Promise<unknown>) {
     openForEditing,
     uuid: () => uuid((count += 1)),
   });
-  const readFixture: typeof readNote = async (input) => {
-    const result = await readNote(input);
-    return result.moss && openForEditing ? { ...result, canOpenInMoss: true } : result;
-  };
   return experimental_createHostEntryHarness(
     {
       experimental_apiVersion: 1,
       contract: hostContract,
       experimental_signals: hostSignals,
       handlers: {
-        readNote: async (input) => editor.annotate(await readFixture(input)),
-        prepareEditor: ({ path }) => editor.prepareEditor(path, readFixture),
+        readNote: async (input) => editor.annotate(await readNote(input)),
+        prepareEditor: ({ path }) => editor.prepareEditor(path, readNote),
         listNotes,
         readAsset,
         openInMoss: (input) => openInMoss(input),
@@ -164,7 +166,8 @@ describe("reading a note", () => {
     await host.experimental_dispose();
     host = createHost(openForEditing);
 
-    for (const path of [external.path, container.path, invalid.path, sibling]) {
+    expect(await host.experimental_call("prepareEditor", { path: external.path })).toMatchObject({ moss: false });
+    for (const path of [container.path, invalid.path, sibling]) {
       expect(await host.experimental_call("prepareEditor", { path }))
         .toMatchObject({ editable: false, canPrepareEditor: false, noteId: null });
     }

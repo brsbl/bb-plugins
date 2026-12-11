@@ -1,4 +1,3 @@
-import { parser } from "@lezer/markdown";
 // The parts of @moss-multi/viewer's API version 1 (packages/viewer/src/types.ts)
 // this plugin uses. The viewer runs inside its own frame document; the panel
 // mounts it there and supplies every service it may reach.
@@ -98,41 +97,6 @@ export function safeExternalUrl(url: string, base?: string): string | null {
   }
 }
 
-/** Keep the source file's bare relative links local when Moss normalizes domain-like names. */
-export function externalNoteMarkdown(markdown: string): string {
-  if (!markdown.includes("]")) return markdown;
-  const pieces: string[] = [];
-  let start = 0;
-  parser.parse(markdown).iterate({
-    enter(node) {
-      if (node.name !== "URL") return;
-      const parent = node.node.parent?.name;
-      if (parent !== "Link" && parent !== "LinkReference") return;
-      const pos = node.from + Number(markdown[node.from] === "<");
-      const url = markdown.slice(pos, node.to);
-      if (!url || /^(?:[./#?]|[a-z][a-z0-9+.-]*:)/i.test(url)) return;
-      pieces.push(markdown.slice(start, pos), "./");
-      start = pos;
-    },
-  });
-  if (!pieces.length) return markdown;
-  pieces.push(markdown.slice(start));
-  return pieces.join("");
-}
-
-export function localLinkPath(href: string, notePath: string): string | null {
-  if (!href || href.startsWith("#") || href.startsWith("//")) return null;
-  try {
-    const base = new URL("file:///");
-    base.pathname = notePath.split("/").map(encodeURIComponent).join("/");
-    const url = new URL(href, base);
-    if (url.protocol !== "file:" || url.host) return null;
-    return decodeURIComponent(url.pathname);
-  } catch {
-    return null;
-  }
-}
-
 /** The viewer entry the frame exposes once its module has run, or null when it failed to load. */
 export function frameViewer(frame: HTMLIFrameElement): NonNullable<FrameGlobals["mossViewer"]> | null {
   const viewer = (frame.contentWindow as (Window & FrameGlobals) | null)?.mossViewer;
@@ -151,7 +115,7 @@ export function setFrameTheme(frame: HTMLIFrameElement, theme: MossViewerTheme):
  * the link opens through bb instead. Moss's own link handling runs first and
  * marks the clicks it takes.
  */
-export function routeFrameLinks(frame: HTMLIFrameElement, openUrl: (url: string) => void, local?: { path: string; open(path: string): void }): () => void {
+export function routeFrameLinks(frame: HTMLIFrameElement, openUrl: (url: string) => void): () => void {
   const document = frame.contentDocument;
   if (!document) return () => undefined;
   const onClick = (event: MouseEvent) => {
@@ -166,20 +130,6 @@ export function routeFrameLinks(frame: HTMLIFrameElement, openUrl: (url: string)
     const url = safeExternalUrl(href, document.baseURI);
     if (url !== null) openUrl(url);
   };
-  const onLocalClick = (event: MouseEvent) => {
-    if (!local || event.defaultPrevented || event.button !== 0 || document.getSelection()?.isCollapsed === false) return;
-    const target = event.target as Element | null;
-    const href = target?.closest?.("a[href]")?.getAttribute("href");
-    const path = href && localLinkPath(href, local.path);
-    if (!path) return;
-    event.preventDefault();
-    event.stopPropagation();
-    local.open(path);
-  };
-  if (local) document.addEventListener("click", onLocalClick, true);
   document.addEventListener("click", onClick);
-  return () => {
-    document.removeEventListener("click", onLocalClick, true);
-    document.removeEventListener("click", onClick);
-  };
+  return () => document.removeEventListener("click", onClick);
 }
