@@ -81,6 +81,11 @@ export function NeedsInputBalloon() {
   const shown = state.queue.filter((id) => id !== currentThreadId);
   const visible = enabled && shown.length > 0;
 
+  // A hidden balloon gets no mouseleave, and this one stays mounted across pages, so forget the hover when it hides.
+  useEffect(() => {
+    if (!visible) setHovered(false);
+  }, [visible]);
+
   useEffect(() => {
     if (!visible || hovered) return;
     const timer = setTimeout(dismissBalloon, BALLOON_TIMEOUT_MS);
