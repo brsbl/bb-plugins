@@ -92,14 +92,14 @@ it.each(["focus", "visibilitychange"])("adopts a note on %s even when its Markdo
   expect(slot.queryByText("Read-only")).toBeNull();
 });
 
-it("opens a workspace note beside its AIM chat and returns unresolved links to bb", async () => {
+it.each(["Notes", "Trash"])("opens a %s note beside its AIM chat and returns unresolved links to bb", async (folder) => {
   const openApp = vi.fn(() => true);
   const windows: never[] = [];
   vi.stubGlobal("bbDesktopApps", {
     version: 1, registerApp: () => () => {}, windows: () => windows, subscribe: () => () => {}, openApp,
   });
   const app = await loadPluginApp(() => import("./app"));
-  const path = "/Moss/Notes/Sample note/Sample note.md";
+  const path = `/Moss/${folder}/Sample note/Sample note.md`;
   const read = vi.fn()
     .mockResolvedValueOnce({ moss: true, hostId: "notes", path })
     .mockResolvedValueOnce({ moss: false, message: null });

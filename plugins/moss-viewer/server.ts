@@ -17,6 +17,7 @@ import { editorFrameDocument, findEditorDirectory, loadEditorBundle } from "./ed
 import { editorSaves } from "./editor-saves.js";
 import { registerShareProvider, sharedNotes } from "./shared-notes.js";
 import { findViewerDirectory, frameDocument, HTML_FRAME_CSP, loadViewerBundle, type ViewerFile } from "./viewer-bundle.js";
+import { looksLikeMossWorkspacePath } from "./workspace-path.js";
 
 type HttpContext = Parameters<Parameters<BbPluginApi["http"]["route"]>[2]>[0];
 
@@ -161,7 +162,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         if (!note.missing) return { moss: false as const, message: null };
       }
       // So is a missing workspace file: bb resolved it inside the thread's own worktree.
-      if (input.kind === "workspace" || !/\/Moss\/(?:Notes|Trash)\//.test(target.path)) return { moss: false as const, message: null };
+      if (input.kind === "workspace" || !looksLikeMossWorkspacePath(target.path)) return { moss: false as const, message: null };
       let hosts: Awaited<ReturnType<typeof bb.sdk.hosts.list>> = [];
       try {
         hosts = await bb.sdk.hosts.list();

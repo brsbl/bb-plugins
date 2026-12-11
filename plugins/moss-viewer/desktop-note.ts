@@ -1,3 +1,5 @@
+import { looksLikeMossWorkspacePath } from "./workspace-path.js";
+
 /** bb emits Markdown links to absolute local files as file URLs. Links carrying
  * an explicit host, line target or custom opener keep bb's own routing. */
 export function aimNoteLink(event: MouseEvent): { anchor: HTMLAnchorElement; path: string; threadId: string } | null {
@@ -9,7 +11,7 @@ export function aimNoteLink(event: MouseEvent): { anchor: HTMLAnchorElement; pat
     const url = new URL(anchor.href);
     if (url.protocol !== "file:" || url.host || url.hash || url.search) return null;
     const path = decodeURIComponent(url.pathname);
-    if (!path.includes("/Moss/Notes/") || !/\.(?:md|markdown)$/i.test(path)) return null;
+    if (!looksLikeMossWorkspacePath(path) || !/\.(?:md|markdown)$/i.test(path)) return null;
     return { anchor, path, threadId };
   } catch {
     return null;

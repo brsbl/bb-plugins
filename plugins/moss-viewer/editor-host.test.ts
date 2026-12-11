@@ -171,6 +171,9 @@ describe("reading a note", () => {
       expect(await host.experimental_call("prepareEditor", { path }))
         .toMatchObject({ editable: false, canPrepareEditor: false, noteId: null });
     }
+    await writeFile(join(plan.directory, "meta.json"), meta());
+    expect(await host.experimental_call("readNote", { path: plan.path })).toMatchObject({ editable: true });
+    expect(await host.experimental_call("readNote", { path: sibling })).toMatchObject({ editable: false });
     expect(openForEditing).not.toHaveBeenCalled();
     expect(await text(join(invalid.directory, "meta.json"))).toBe("{");
   });
