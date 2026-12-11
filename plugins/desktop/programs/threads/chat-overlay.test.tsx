@@ -4,7 +4,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ChatOverlay, WindowChat } from "./chat-overlay";
 const composer = createContext("overlay");
+const renders: Record<string, number> = {};
 vi.mock("@get-bb/plugin-sdk/app", () => ({ ThreadChat: ({ threadId }: { threadId: string }) => {
+  renders[threadId] = (renders[threadId] ?? 0) + 1;
   const scope = useContext(composer);
   const [draft, setDraft] = useState("");
   return <input aria-label={threadId} data-scope={scope} value={draft} onChange={(event) => setDraft(event.target.value)} />;
@@ -21,4 +23,13 @@ it("isolates chats from the home composer and keeps their drafts through updates
   expect((screen.getByLabelText("b") as HTMLInputElement).value).toBe("Second draft");
   result.rerender(view("full", false));
   expect(screen.queryByLabelText("b")).toBeNull();
+});
+
+it("re-renders only the chat whose window changed", () => {
+  const view = (variant: "compact" | "full") => <><ChatOverlay /><WindowChat threadId="c" variant={variant} /><WindowChat threadId="d" /></>;
+  const result = render(view("compact"));
+  const before = { c: renders.c, d: renders.d };
+  result.rerender(view("full"));
+  expect(renders.c).toBeGreaterThan(before.c!);
+  expect(renders.d).toBe(before.d);
 });
