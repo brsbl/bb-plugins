@@ -135,10 +135,6 @@ export const rpcContract = defineRpcContract({
     input: z.object({ folderId: z.string(), threadId: z.string() }).strict(),
     output: folderSchema,
   },
-  threadFolders: {
-    input: z.object({ threadId: z.string() }).strict(),
-    output: z.object({ folders: z.array(namedSchema) }).strict(),
-  },
   setLayout: {
     input: z
       .object({
@@ -643,15 +639,6 @@ export default function plugin(bb: BbPluginApi) {
     },
     addToFolder: (input) => addToFolder(input),
     removeFromFolder: ({ folderId, threadId }) => removeFromFolder(folderId, threadId),
-    async threadFolders({ threadId }) {
-      const rows = db
-        .prepare(
-          `SELECT f.id, f.name FROM folders f JOIN folder_threads ft ON ft.folder_id = f.id
-           WHERE ft.thread_id = ? ORDER BY f.created_at`,
-        )
-        .all(threadId) as Row[];
-      return { folders: rows.map((row) => ({ id: String(row.id), name: String(row.name) })) };
-    },
     async setLayout({ entries }) {
       await writeLayout(entries);
       changed("layout");

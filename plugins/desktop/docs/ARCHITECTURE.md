@@ -14,7 +14,7 @@ Imports only point down this list. A module never imports from a layer above it.
 | Shell services | `shell/data.tsx`, `shell/menu.tsx`, `shell/menus.tsx`, `shell/links.ts`, `shell/commands.ts`, `shell/thread-drag.ts` | Desktop data and actions, context menus, in-desktop link routing, bb keyboard commands, thread drag and drop |
 | Programs | `programs/`, `games/`, `apps/` | Everything that renders inside a window |
 | Registry | `programs/registry.tsx`, `programs/launcher-ids.ts`, `programs/launchers.tsx` | Which program renders each window kind, and the catalog of things a person can launch |
-| Chrome | `shell/canvas.tsx`, `shell/page-menu.ts`, `taskbar/`, `shell/window-layer.tsx`, `shell/folder-chip.tsx` | The icon canvas, the taskbar and Start menu, the portal that stacks windows over bb |
+| Chrome | `shell/canvas.tsx`, `shell/page-menu.ts`, `taskbar/`, `shell/window-layer.tsx` | The icon canvas, the taskbar and Start menu, the portal that stacks windows over bb |
 | Composition | `shell/desktop.tsx` | Wires the providers and chrome together |
 | Entry | `app.tsx` | Registers the homepage section, footer action, thread header action and content script |
 
@@ -83,7 +83,6 @@ Thread status wording and ranking (`statusTone`, `folderSummary`, `statusKind`, 
 | `links.ts` | Thread-link and chat web-link routing |
 | `commands.ts` | `runAppCommand` (bb keybindings), `navigateInApp` |
 | `thread-drag.ts` | Pointer thread drags onto `[data-thread-drop]` targets, which set `data-drop-target` while hovered |
-| `folder-chip.tsx` | The thread-header folder label, loaded with the `threadFolders` RPC rather than the whole snapshot |
 | `desktop.tsx` | `Desktop`: the providers, `DesktopShell`, and the taskbar's dock frame |
 
 ## Taskbar (`taskbar/`)

@@ -10,7 +10,6 @@ import { stopMic } from "./services/mic";
 import { ChatOverlay } from "./programs/threads/chat-overlay";
 import { DesktopSettings } from "./settings";
 import { Desktop } from "./shell/desktop";
-import { ThreadFolderChip } from "./shell/folder-chip";
 
 export default definePluginApp((app) => {
   const removeBridge = installDesktopBridge();
@@ -39,17 +38,12 @@ export default definePluginApp((app) => {
     icon: "AppWindow",
     run: ({ openSettings }) => (readCompact() ? openSettings() : toggleDesktop()),
   });
-  // Stays on experimental_threadHeaderAction, which bb still renders: experimental_threadAction takes only a label, icon
-  // and run, and a thread context card row would move the chip and note button out of the header.
+  // Stays on experimental_threadHeaderAction, which bb still renders: header thread actions share one split button
+  // across plugins, so the note pad would hide in the menu behind Git's Commit.
   app.slots.experimental_threadHeaderAction({
     id: "sticky-note",
     title: "Note pads",
-    component: ({ threadId, isCompactViewport }) => (
-      <>
-        {isCompactViewport ? null : <ThreadFolderChip threadId={threadId} />}
-        <StickyNoteHeaderButton isCompactViewport={isCompactViewport} />
-      </>
-    ),
+    component: ({ isCompactViewport }) => <StickyNoteHeaderButton isCompactViewport={isCompactViewport} />,
   });
   app.contentScripts.register({ id: "sticky-notes", mount: mountStickyNotes });
   // Runs when this frontend generation goes away (Desktop disabled, updated or reloaded): a module-level microphone
