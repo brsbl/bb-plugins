@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
   experimental_useSidebarThreadActions as useSidebarThreadActions,
@@ -10,10 +10,10 @@ import {
 import { CloseGlyph, WarningArt } from "../art";
 import { trackNeedsInput, type NeedsInputTracker } from "../core";
 import { useDesktopEnabled } from "../enabled";
+import { readClockRect, subscribeClockRect } from "../taskbar/tray";
 
 const BALLOON_WIDTH = 300;
 const BALLOON_TIMEOUT_MS = 10_000;
-const BALLOON_REPLACE_MS = 500;
 const LISTED = 3;
 
 interface BalloonState extends NeedsInputTracker {
@@ -50,9 +50,8 @@ function threadTitle(thread: PluginSidebarThread | undefined): string {
   return thread?.title ?? thread?.titleFallback ?? "Untitled thread";
 }
 
-function balloonPlacement(): { left: number; bottom: number; tail: number } {
-  const clock = document.querySelector(".bbd-clock")?.getBoundingClientRect();
-  if (clock === undefined || clock.width === 0) {
+function balloonPlacement(clock: DOMRect | null): { left: number; bottom: number; tail: number } {
+  if (clock === null || clock.width === 0) {
     const left = window.innerWidth - BALLOON_WIDTH - 20;
     return { left, bottom: 34, tail: BALLOON_WIDTH - 48 };
   }
@@ -61,14 +60,19 @@ function balloonPlacement(): { left: number; bottom: number; tail: number } {
   return { left, bottom: window.innerHeight - clock.top + 14, tail: anchor - left - 8 };
 }
 
+/** Only while Desktop is on does the balloon read the thread list. */
 export function NeedsInputBalloon() {
-  const enabled = useDesktopEnabled();
+  return useDesktopEnabled() ? <Balloon /> : null;
+}
+
+function Balloon() {
   const { status, threads } = useSidebarThreads();
   const actions = useSidebarThreadActions();
   const { threadId: currentThreadId } = useBbContext();
   const state = useSyncExternalStore(subscribeBalloon, () => balloon);
   const [hovered, setHovered] = useState(false);
-  const [placement, setPlacement] = useState<ReturnType<typeof balloonPlacement> | null>(null);
+  const clock = useSyncExternalStore(subscribeClockRect, readClockRect);
+  const [, setViewport] = useState(0);
 
   const pendingKey = threads
     .filter((thread) => thread.hasPendingInteraction && !thread.isArchived)
@@ -79,7 +83,7 @@ export function NeedsInputBalloon() {
   }, [pendingKey, status]);
 
   const shown = state.queue.filter((id) => id !== currentThreadId);
-  const visible = enabled && shown.length > 0;
+  const visible = shown.length > 0;
 
   // A hidden balloon gets no mouseleave, and this one stays mounted across pages, so forget the hover when it hides.
   useEffect(() => {
@@ -92,25 +96,14 @@ export function NeedsInputBalloon() {
     return () => clearTimeout(timer);
   }, [visible, hovered, state.version]);
 
-  // The balloon stays mounted across pages, so it measures after each page is on screen, and again while it shows
-  // in case the taskbar clock appears or disappears later.
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!visible) return;
-    const place = () =>
-      setPlacement((current) => {
-        const next = balloonPlacement();
-        return current !== null && JSON.stringify(current) === JSON.stringify(next) ? current : next;
-      });
-    place();
-    const timer = setInterval(place, BALLOON_REPLACE_MS);
-    window.addEventListener("resize", place);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("resize", place);
-    };
-  }, [visible, currentThreadId]);
+    const onResize = () => setViewport((count) => count + 1);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [visible]);
 
-  if (!visible || placement === null) return null;
+  if (!visible) return null;
 
   const byId = new Map(threads.map((thread) => [thread.id, thread]));
   const open = (threadId: string) => {
@@ -118,6 +111,7 @@ export function NeedsInputBalloon() {
     actions.open(threadId);
   };
   const [first] = shown;
+  const placement = balloonPlacement(clock);
 
   return createPortal(
     <div data-bb-plugin="desktop" className="bbd-root">
