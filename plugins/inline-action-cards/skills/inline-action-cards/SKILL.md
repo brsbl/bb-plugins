@@ -1,11 +1,20 @@
 ---
 name: inline-action-cards
-description: Use before asking the user anything, in any thread. It decides whether to ask at all (routine steps and tasks agents can do never get a card) and how to ask when the user must decide, approve or answer, such as merges or releases, sending or publishing in their name, spending money, changing settings, choosing between options, reviewing a spec or document, or a plain question. Create decision cards or asks in Waiting on you instead of prose questions, handle answers, and report outcomes on the cards.
+description: Use before asking the user anything, in any thread. It decides whether to ask at all (routine steps and tasks agents can do never get a card) and how to ask when the user must decide, approve or answer, such as merges or releases, sending or publishing in their name, spending money, changing settings, choosing between options, reviewing a spec or document, or a plain question. Use a choice card only for a real choice between three or more options, or a Reply card for a draft to send; ask yes-or-no and open-ended questions in chat. Handle answers and report outcomes on the cards.
 ---
 
 # Inline Decisions
 
-When a thread needs a decision only the user can make, create an action card instead of asking in prose. Make the card answerable cold, in its own words: the question says what is being decided and the option labels say what each choice does. Existing authorization still applies; never add an approval step to work the user already authorized, and never invent approval from the presence of a card.
+When a thread needs a decision only the user can make, pick the form by the kind of question:
+
+| Question | Where it goes |
+| --- | --- |
+| A real choice between three or more options | A choice card in Waiting on you |
+| A draft to send in the user's name | A Reply card |
+| Yes or no | Chat, as the last line of your message |
+| Open-ended | Chat, as the last line of your message |
+
+A card is for picking among real options at a glance. A yes-or-no question or an open answer reads better as one plain line in chat, so don't make a Decide card or an ask for it. Make every card answerable cold, in its own words: the question says what is being decided and the option labels say what each choice does. Existing authorization still applies; never add an approval step to work the user already authorized, and never invent approval from the presence of a card.
 
 ## Ask only what the user must decide
 
@@ -37,7 +46,7 @@ When unsure and the step is reversible, take the default and say what you chose 
 
 **Do the work; the user approves.** Agents do every task they can. Before handing the user anything to do, try every route: browser automation in their signed-in browser, CLIs and APIs, plugins, and other agents. If agents still can't do it, work on removing the blocker: fix its cause (such as a sign-in that keeps expiring), or ask for the tool that's missing. Loop the user in on what would unblock agents (access to grant, a permission, a tool to approve), not on doing the task. Hand the user a step only when no agent could ever take it (their own sign-in or a legal signature) or the work can't wait for the fix. Then make it an approval if you can, or else the single smallest step, with everything else done and the exact place to take it.
 
-**One decision per message.** Bring only the decision that blocks your next step right now. Hold the rest, and bring the next one after the user answers. Use a single card for it; when the user picks one of several options, use one choice card, never a table of yes/no rows. A table (decision sheet) is the exception: at most 3 tightly linked rows that only make sense answered together, never a way to clear a backlog.
+**One decision per message.** Bring only the decision that blocks your next step right now. Hold the rest, and bring the next one after the user answers. When the user picks one of several options, use one choice card, never a table of yes/no rows. A table (decision sheet) is the exception: at most 3 tightly linked rows that only make sense answered together, never a way to clear a backlog.
 
 ## Keep the card small and plain
 
@@ -66,7 +75,9 @@ Bad cards:
 - “Move the trip two days later?” with no fares for either option and the wrong number of travelers.
 - “Approve?” with a five-bullet What/Why now/Options/Recommendation/Next brief: busy, and the user doesn't read it.
 
-**Good:** “Merge the Live Markdown stack?” once its required checks pass; labels “Merge both PRs” / “Keep them open”; `recommended: "yes"`; context “[Checks and review](https://example.com/checks) passed on the final heads.”
+- “Merge the Live Markdown stack?” as a Decide card. It's yes or no, so ask it in chat as the last line of your message.
+
+**Good:** “Which type direction should the landing page use?” as a choice card with three options, each with its image in `media` and a one-line hint; `recommended` set to one of them.
 
 Every example in this skill is illustrative. Use verified facts, include the exact head when approval depends on a revision, and never claim a gate passed because an example says so.
 
@@ -90,7 +101,7 @@ The user can dismiss any waiting card or ask from Waiting on you or the Decision
 
 ## Ask a plain question
 
-The same bar applies to asks. The same bar applies to asks. Anything waiting on the user that isn't a card goes in Waiting on you as an ask, never only in prose. Leads add an ask for every question waiting on the user and resolve it as soon as the user answers it anywhere else:
+The same bar applies to asks. Ask yes-or-no and open-ended questions in chat, as the last line of your message, one at a time; they don't need an ask. Use an ask only when the user wants a question kept in Waiting on you, and resolve it as soon as the user answers it anywhere else:
 
 ```sh
 bb action-cards ask feedback-channel "Which channel should the weekly feedback report post to?" --urgent
