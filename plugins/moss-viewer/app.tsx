@@ -919,7 +919,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   const actions: HeaderAction[] = [
     ...(restorable ? [{ icon: "ArrowTurnBackward", label: "Restore your last save from bb", onSelect: restoreLastSave }] : []),
     { icon: "FolderOpen", label: touch ? "Show in Finder on Mac" : "Show in Finder", onSelect: revealNote },
-    ...(note.canOpenInMoss && note.noteId !== null
+    ...(note.canOpenInMoss
       ? [{ icon: "ExternalLink", label: touch ? "Open in Moss on Mac" : "Open in Moss", onSelect: openInMoss }] : []),
   ];
   const header = (

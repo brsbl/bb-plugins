@@ -29,21 +29,24 @@ async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEd
     editor: adopted ? { noteId: "note-1", frameUrl: "/editor", htmlFrameUrl: "/html" } : null,
   }));
   const prepareEditor = vi.fn();
+  const openInMoss = vi.fn().mockResolvedValue({ opened: true });
   const slot = renderSlot(app.fileOpeners[0]!, {
     path: "/home/user/Moss/Notes/Plan/Plan.md",
     source: { kind: "host", threadId: null, projectId: null, environmentId: null }, Original: () => null,
   }, { rpc: {
-    read, prepareEditor, watchNote: () => ({ version: "unchanged-markdown" }),
+    read, prepareEditor, openInMoss, watchNote: () => ({ version: "unchanged-markdown" }),
     editorKept: () => ({ receipt: null, receiptVersion: null, draft: null }),
   } });
   await waitFor(() => expect(slot.container.querySelector("iframe")).not.toBeNull());
-  return { slot, read, prepareEditor, adopt: () => { adopted = true; } };
+  return { slot, read, prepareEditor, openInMoss, adopt: () => { adopted = true; } };
 }
 
 it.each([true, false, undefined])("keeps the note read-only even when a host reports preparation support (%s)", async (support) => {
-  const { slot, prepareEditor } = await openNote(true, support);
+  const { slot, prepareEditor, openInMoss } = await openNote(true, support);
   expect(slot.getByText("Read-only")).toBeTruthy();
   expect(slot.queryByRole("button", { name: "Edit in bb" })).toBeNull();
+  fireEvent.click(slot.getByRole("button", { name: "Open in Moss" }));
+  expect(openInMoss).toHaveBeenCalledWith({ hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md" });
   expect(prepareEditor).not.toHaveBeenCalled();
 });
 
