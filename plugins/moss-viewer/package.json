@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-moss-viewer",
   "version": "0.1.2",
-  "description": "Read Moss notes alongside your bb thread and edit supported notes from your Mac in the same panel.",
+  "description": "Bring a quote into your next draft. Open interview notes from Moss, a Mac notebook, beside your bb thread and send a passage to your agent.",
   "type": "module",
   "license": "UNLICENSED",
   "files": [
@@ -23,7 +23,7 @@
   },
   "bb": {
     "name": "Moss Viewer",
-    "description": "Read Moss notes alongside your bb thread and edit supported notes from your Mac in the same panel.",
+    "description": "Bring a quote into your next draft. Open interview notes from Moss, a Mac notebook, beside your bb thread and send a passage to your agent.",
     "branding": {
       "icon": "FileText"
     },
@@ -66,7 +66,7 @@
   "bbMarketplace": {
     "category": "file-viewers-and-editors",
     "screenshots": [
-      "./docs/editor.png"
+      "./docs/market-guide.png"
     ]
   }
 }

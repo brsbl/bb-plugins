@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-open-in-moss",
   "version": "0.1.1",
-  "description": "Open a local Markdown link from bb in the Moss desktop app on the Mac that holds the file.",
+  "description": "Click a Markdown draft in bb to edit it in Moss, a Mac notebook where you can keep your sources alongside your writing.",
   "type": "module",
   "private": true,
   "license": "UNLICENSED",
@@ -17,7 +17,7 @@
   },
   "bb": {
     "name": "Open in Moss",
-    "description": "Open a local Markdown link from bb in the Moss desktop app on the Mac that holds the file.",
+    "description": "Click a Markdown draft in bb to edit it in Moss, a Mac notebook where you can keep your sources alongside your writing.",
     "branding": {
       "icon": "ExternalLink"
     },

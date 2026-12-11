@@ -1,10 +1,8 @@
 # Moss Viewer
 
-[Moss](https://www.mossnotes.app/) is a local-first notebook that stores your notes as Markdown files on your computer. Open a Moss note beside your bb conversation to follow wiki links, read callouts, or share a selected passage with your agent.
+[Moss](https://www.mossnotes.app/) is a Mac notebook for keeping interviews, research, and drafts together. Open a note beside your bb conversation, select a quote, and choose **Send to agent** to use it in a draft.
 
-![A sample Moss note open read-only in bb's panel, explaining it stays read-only until opened once in Moss on a Mac, with its callout and table rendered](docs/viewer-read-only.png)
-
-![Field Notes open in bb after saving an edit to the note on the Mac](docs/editor.png)
+![Market field notes in bb with a baker’s quote, a walking route, and a fact-checking list](docs/market-guide.png)
 
 ## Install
 
