@@ -34,7 +34,7 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-it("reads a Moss note with its layout and id, and leaves other Markdown to bb", async () => {
+it("reads a Moss note with its layout and id, and opens loose Markdown without borrowing adjacent metadata", async () => {
   const layout = { version: 1, tableCount: 1, tables: [{ columnWidths: [120, 240] }] };
   const tweets = await note("Tweets", "# Tweets\n\n| a | b |\n| - | - |\n", { id: "note-1", title: "Tweets" });
   await writeFile(join(tweets.directory, "layout.json"), JSON.stringify(layout));
@@ -53,7 +53,9 @@ it("reads a Moss note with its layout and id, and leaves other Markdown to bb", 
   await mkdir(join(home, "Code"), { recursive: true });
   const readme = join(home, "Code", "README.md");
   await writeFile(readme, "# Readme\n\nPlain Markdown.\n");
-  expect(await readNote({ path: readme })).toEqual({ moss: false, path: readme, missing: false });
+  await writeFile(join(home, "Code", "meta.json"), JSON.stringify({ id: "unrelated" }));
+  await writeFile(join(home, "Code", "layout.json"), JSON.stringify(layout));
+  expect(await readNote({ path: readme })).toMatchObject({ moss: true, path: readme, layout: null, noteId: null });
 
   const marked = join(home, "Code", "spec.md");
   await writeFile(marked, "# Spec\n\n```moss-callout\nNote\n```\n");
@@ -116,8 +118,8 @@ it("reads byte ranges of media inside the note's folder and refuses everything e
   await writeFile(join(home, "Code", "README.md"), "# Plain\n");
   await writeFile(join(home, "Code", "pic.png"), bytes);
   expect(await readAsset({ notePath: join(home, "Code", "README.md"), ref: "pic.png", offset: 0, length: 10 })).toMatchObject({
-    ok: false,
-    code: "not_allowed",
+    ok: true,
+    contentType: "image/png",
   });
 });
 

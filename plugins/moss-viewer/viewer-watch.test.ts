@@ -90,13 +90,16 @@ it("ends a watch the panel stops renewing", async () => {
   expect(fake.disposed).toHaveBeenCalledOnce();
 });
 
-it("watches only Moss notes", async () => {
+it("watches external Markdown and rejects other file types", async () => {
   const plain = join(root, "README.md");
   await writeFile(plain, "# Just Markdown\n");
   const fake = fakeContext();
-  await expect(createViewerWatches().watchNote({ path: plain }, fake.context)).rejects.toThrow("Only Moss notes");
-  await writeFile(plain, "# Notes\n\n```moss-callout\ntype: info\nHi\n```\n");
-  await expect(createViewerWatches().watchNote({ path: plain }, fake.context)).resolves.toEqual({ version: expect.any(String) });
+  const watches = createViewerWatches();
+  const textFile = join(root, "README.txt");
+  await writeFile(textFile, "Plain text");
+  await expect(watches.watchNote({ path: textFile }, fake.context)).rejects.toThrow("Only Moss notes");
+  await expect(watches.watchNote({ path: plain }, fake.context)).resolves.toEqual({ version: expect.any(String) });
+  await watches.dispose();
   expect(fake.roots).toHaveLength(1);
 });
 

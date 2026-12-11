@@ -618,10 +618,20 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     return () => window.removeEventListener("focus", refresh);
   }, [connection]);
 
+  const prepareOpenedNote = useCallback(async (result: ReadResult): Promise<ReadResult> => {
+    if (!result.moss || result.editor || !result.canPrepareEditor) return result;
+    try {
+      return await rpcRef.current.call("prepareEditor", { hostId: result.hostId, path: result.path });
+    } catch (error) {
+      toast.error(`Couldn't open the Moss editor: ${messageOf(error)}`);
+      return result;
+    }
+  }, []);
+
   useEffect(() => {
     const read = (reads.current += 1);
     const load = loadInitial ? loadInitial() : rpcRef.current.call("read", initial);
-    load.then(
+    load.then((result) => read === reads.current ? prepareOpenedNote(result) : result).then(
       (result) => {
         if (read !== reads.current) return;
         if (result.moss) {
@@ -635,7 +645,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
         if (read === reads.current) setOriginal(true);
       },
     );
-  }, [initial, loadInitial]);
+    return () => { reads.current += 1; };
+  }, [initial, loadInitial, prepareOpenedNote]);
 
   const notesFor = useCallback((hostId: string) => {
     const cached = notesCache.current.get(hostId);
@@ -653,11 +664,13 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
 
   const readNote = useCallback(async (hostId: string, path: string): Promise<MossNote | null> => {
     const read = (reads.current += 1);
-    const result = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null });
+    const raw = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null });
+    if (read !== reads.current) return null;
+    const result = await prepareOpenedNote(raw);
     if (read !== reads.current) return null;
     if (!result.moss) throw new Error(result.message ?? `${formatHomePathForDisplay(path)} is not a Moss note.`);
     return result;
-  }, []);
+  }, [prepareOpenedNote]);
 
   const onNavigate = useCallback(
     (from: MossNote, target: MossViewerTarget) => {
@@ -938,11 +951,6 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   return (
     <div ref={panelRef} className="flex h-full min-h-0 flex-1 flex-col">
       {collapsed ? null : header}
-      {note.noteId === null ? (
-        <div role="status" className="shrink-0 border-b border-border bg-surface-raised-solid px-4 py-2 text-sm text-muted-foreground">
-          Read-only
-        </div>
-      ) : null}
       <div className={cn("relative min-h-0 flex-1", collapsed && "overflow-hidden")}>
         {collapsed ? (
           touch ? (

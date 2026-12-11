@@ -28,7 +28,7 @@ async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEd
     frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets",
     editor: adopted ? { noteId: "note-1", frameUrl: "/editor", htmlFrameUrl: "/html" } : null,
   }));
-  const prepareEditor = vi.fn();
+  const prepareEditor = vi.fn(() => { adopted = true; return read(); });
   const openInMoss = vi.fn().mockResolvedValue({ opened: true });
   const slot = renderSlot(app.fileOpeners[0]!, {
     path: "/home/user/Moss/Notes/Plan/Plan.md",
@@ -37,22 +37,29 @@ async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEd
     read, prepareEditor, openInMoss, watchNote: () => ({ version: "unchanged-markdown" }),
     editorKept: () => ({ receipt: null, receiptVersion: null, draft: null }),
   } });
-  await waitFor(() => expect(slot.container.querySelector("iframe")).not.toBeNull());
+  await waitFor(() => expect(slot.queryByText("Editable note") ?? slot.container.querySelector("iframe")).not.toBeNull());
   return { slot, read, prepareEditor, openInMoss, adopt: () => { adopted = true; } };
 }
 
-it.each([true, false, undefined])("keeps the note read-only even when a host reports preparation support (%s)", async (support) => {
+it.each([false, undefined])("opens a note directly when preparation is unavailable (%s)", async (support) => {
   const { slot, prepareEditor, openInMoss } = await openNote(true, support);
-  expect(slot.getByText("Read-only")).toBeTruthy();
+  expect(slot.queryByText("Read-only")).toBeNull();
   expect(slot.queryByRole("button", { name: "Edit in bb" })).toBeNull();
   fireEvent.click(slot.getByRole("button", { name: "Open in Moss" }));
   expect(openInMoss).toHaveBeenCalledWith({ hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md" });
   expect(prepareEditor).not.toHaveBeenCalled();
 });
 
+it("opens a preparable workspace note directly in the editor", async () => {
+  const { slot, prepareEditor } = await openNote(true, true);
+  expect(slot.getByText("Editable note")).toBeTruthy();
+  expect(prepareEditor).toHaveBeenCalledTimes(1);
+  expect(slot.queryByRole("button", { name: "Edit in bb" })).toBeNull();
+});
+
 it("keeps a note readable when the host cannot open Moss", async () => {
   const { slot } = await openNote();
-  expect(slot.getByText("Read-only")).toBeTruthy();
+  expect(slot.queryByText("Read-only")).toBeNull();
   expect(slot.queryByRole("button", { name: /Open in Moss/ })).toBeNull();
 });
 
@@ -74,7 +81,8 @@ it("opens a workspace note beside its AIM chat and returns unresolved links to b
   const path = "/Moss/Notes/Sample note/Sample note.md";
   const read = vi.fn()
     .mockResolvedValueOnce({ moss: true, hostId: "notes", path })
-    .mockResolvedValueOnce({ moss: false, message: null });
+    .mockResolvedValueOnce({ moss: false, message: null })
+    .mockResolvedValueOnce({ moss: true, hostId: "notes", path: "/work/README.md" });
   const slot = renderSlot(app.appOverlays[0]!, {}, {
     rpc: { read }, sdk: { threads: { get: vi.fn().mockResolvedValue({ environmentId: "workspace" }) } },
   });
@@ -95,12 +103,13 @@ it("opens a workspace note beside its AIM chat and returns unresolved links to b
   expect(original).toHaveBeenCalledTimes(1);
   fireEvent.click(link, { metaKey: true });
   link.href = "file:///work/README.md";
-  fireEvent.click(link);
+  await act(async () => { fireEvent.click(link); });
+  expect(openApp).toHaveBeenCalledTimes(2);
   link.href = "file://" + encodeURI(path) + "#L5";
   fireEvent.click(link);
   delete wrapper.dataset.bbdChatThread;
   link.href = "file://" + encodeURI(path);
   fireEvent.click(link);
-  expect(original).toHaveBeenCalledTimes(5);
-  expect(read).toHaveBeenCalledTimes(2);
+  expect(original).toHaveBeenCalledTimes(4);
+  expect(read).toHaveBeenCalledTimes(3);
 });

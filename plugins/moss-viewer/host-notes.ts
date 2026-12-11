@@ -5,8 +5,6 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import { MAX_NOTE_BYTES, type AssetRefusal, type MossNoteEntry } from "./contract.js";
 
 const MARKDOWN = /\.(?:md|markdown)$/i;
-// Moss-only blocks that make Markdown outside ~/Moss/Notes a Moss note.
-const MOSS_MARKER = /\n[ \t]{0,3}(?:(?:`{3,}|~{3,})moss-[a-z][\w-]*\b|:::tabs\b)/;
 const MAX_LAYOUT_BYTES = 256 * 1024;
 const MAX_LISTED_NOTES = 5000;
 const MAX_LISTED_DIRECTORIES = 20000;
@@ -72,10 +70,6 @@ export async function canonicalWorkspaceRoot(): Promise<string> {
   return realpath(root).catch(() => root);
 }
 
-function hasMossMarkers(markdown: string): boolean {
-  return MOSS_MARKER.test(`\n${markdown}`);
-}
-
 async function readNoteId(directory: string): Promise<string | null> {
   try {
     const meta = JSON.parse(await readFile(join(directory, "meta.json"), "utf8")) as unknown;
@@ -122,15 +116,13 @@ export async function readNote({ path }: { path: string }) {
     throw new HostFileError("too_large", "This note is too large to preview.");
   }
   const markdown = await readFile(file.path, "utf8");
-  const moss = inNotes || hasMossMarkers(markdown);
-  if (!moss) return { moss: false as const, path: file.path, missing: false };
   const directory = dirname(file.path);
   return {
     moss: true as const,
     path: file.path,
     markdown,
-    layout: await readLayout(directory),
-    noteId: await readNoteId(directory),
+    layout: inNotes ? await readLayout(directory) : null,
+    noteId: inNotes ? await readNoteId(directory) : null,
     canOpenInMoss: await canOpenInMoss(),
     modifiedMs: file.modifiedMs,
     version: await noteVersion(file.path),
@@ -201,21 +193,11 @@ export async function listNotes(): Promise<{ notes: MossNoteEntry[]; truncated: 
   return listed.result;
 }
 
-const mossNoteCache = new Map<string, { modifiedMs: number; moss: boolean }>();
-
 async function mossNoteDirectory(notePath: string): Promise<string> {
-  if (!MARKDOWN.test(notePath)) throw new HostFileError("not_allowed", "Assets load only for Moss notes.");
   const note = await canonicalFile(notePath);
-  const cached = mossNoteCache.get(note.path);
-  let moss = cached?.modifiedMs === note.modifiedMs ? cached.moss : null;
-  if (moss === null) {
-    moss =
-      MARKDOWN.test(note.path) &&
-      (isInside(await canonicalNotesRoot(), note.path) ||
-        (note.size <= MAX_NOTE_BYTES && hasMossMarkers(await readFile(note.path, "utf8"))));
-    mossNoteCache.set(note.path, { modifiedMs: note.modifiedMs, moss });
+  if (!MARKDOWN.test(notePath) || !MARKDOWN.test(note.path) || note.size > MAX_NOTE_BYTES) {
+    throw new HostFileError("not_allowed", "Assets load only for supported Markdown notes.");
   }
-  if (!moss) throw new HostFileError("not_allowed", "Assets load only for Moss notes.");
   return dirname(note.path);
 }
 
