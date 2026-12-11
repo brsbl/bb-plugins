@@ -16,6 +16,14 @@
       "source": "./plugins/inline-action-cards"
     },
     {
+      "name": "moss-viewer",
+      "source": "./plugins/moss-viewer"
+    },
+    {
+      "name": "open-in-moss",
+      "source": "./plugins/open-in-moss"
+    },
+    {
       "name": "url-pills",
       "source": "./plugins/url-pills"
     }
