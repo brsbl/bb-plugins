@@ -45,27 +45,6 @@ function dropFromBalloon(threadId: string) {
   setBalloon({ ...balloon, queue: balloon.queue.filter((id) => id !== threadId) });
 }
 
-const owners: symbol[] = [];
-const ownerListeners = new Set<() => void>();
-
-function subscribeOwners(listener: () => void) {
-  ownerListeners.add(listener);
-  return () => ownerListeners.delete(listener);
-}
-
-function useIsBalloonOwner(): boolean {
-  const [token] = useState(() => Symbol("balloon"));
-  useEffect(() => {
-    owners.push(token);
-    for (const listener of ownerListeners) listener();
-    return () => {
-      owners.splice(owners.indexOf(token), 1);
-      for (const listener of ownerListeners) listener();
-    };
-  }, [token]);
-  return useSyncExternalStore(subscribeOwners, () => owners[0] === token);
-}
-
 function threadTitle(thread: PluginSidebarThread | undefined): string {
   return thread?.title ?? thread?.titleFallback ?? "Untitled thread";
 }
@@ -86,7 +65,6 @@ export function NeedsInputBalloon() {
   const { status, threads } = useSidebarThreads();
   const actions = useSidebarThreadActions();
   const { threadId: currentThreadId } = useBbContext();
-  const owner = useIsBalloonOwner();
   const state = useSyncExternalStore(subscribeBalloon, () => balloon);
   const [hovered, setHovered] = useState(false);
   const [, setViewport] = useState(0);
@@ -100,7 +78,7 @@ export function NeedsInputBalloon() {
   }, [pendingKey, status]);
 
   const shown = state.queue.filter((id) => id !== currentThreadId);
-  const visible = owner && enabled && shown.length > 0;
+  const visible = enabled && shown.length > 0;
 
   useEffect(() => {
     if (!visible || hovered) return;

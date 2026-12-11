@@ -1,6 +1,5 @@
 import { CopyGlyph, ExternalLinkGlyph, InternetExplorerArt } from "../art";
 import { createPortal } from "react-dom";
-import { NeedsInputBalloon } from "../page/balloon";
 import { ProgramWindow } from "../programs/registry";
 import { PLUGIN_SCOPE } from "../slots";
 import { Taskbar, type DockFrame } from "../taskbar/taskbar";
@@ -54,7 +53,6 @@ export function WindowLayer({ dockFrame }: { dockFrame: DockFrame | null }) {
         <ProgramWindow key={window.id} window={window} />
       ))}
       <Taskbar frame={dockFrame} />
-      <NeedsInputBalloon />
       <AskTextDialog />
     </div>,
     document.body,

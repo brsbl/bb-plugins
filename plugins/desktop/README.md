@@ -49,7 +49,7 @@ Other plugins can opt in to Desktop: their UI opens as an XP window, with a Star
 
 ## Develop
 
-Before adding a feature, read the [design system](docs/DESIGN.md): which surfaces are Windows XP and which are bb, the color tokens, how icons are drawn, and the components to reuse.
+Before adding a feature, read the [design system](https://github.com/brsbl/bb-plugins/blob/main/plugins/desktop/docs/DESIGN.md): which surfaces are Windows XP and which are bb, the color tokens, how icons are drawn, and the components to reuse.
 
 Run the focused package check from the repository root:
 
