@@ -52,20 +52,6 @@ export async function readMarketplaceIndex(path) {
   }
 }
 
-export function checkMarketplaceIndex(marketplaceIndex, plugins) {
-  if (marketplaceIndex === null) return;
-  assert(marketplaceIndex?.schemaVersion === 1, ".bb/plugins.json: schemaVersion must be 1");
-  assert(Array.isArray(marketplaceIndex.plugins), ".bb/plugins.json: plugins must be a list");
-  const indexed = new Set();
-  for (const entry of marketplaceIndex.plugins) {
-    const plugin = plugins.find((candidate) => `./${candidate.source}` === entry?.source);
-    assert(plugin, `.bb/plugins.json: ${entry?.source} is not a plugin workspace`);
-    assert(entry.name === plugin.pluginId, `.bb/plugins.json: ${entry.source} must be named ${plugin.pluginId}`);
-    assert(!indexed.has(entry.name), `.bb/plugins.json: duplicate entry ${entry.name}`);
-    indexed.add(entry.name);
-  }
-}
-
 function normalizeRelativePath(path, label) {
   assert(typeof path === "string", `${label} must be a string`);
   const normalized = path
@@ -141,7 +127,19 @@ export async function checkRepository(repositoryRoot = defaultRoot, options = {}
   const readme = await readFile(resolve(root, "README.md"), "utf8");
   const plugins = await readPluginWorkspaces(root);
   // The marketplace crawler reads this index; a bad entry silently drops that plugin from the marketplace.
-  checkMarketplaceIndex(await readMarketplaceIndex(resolve(root, ".bb/plugins.json")), plugins);
+  const marketplaceIndex = await readMarketplaceIndex(resolve(root, ".bb/plugins.json"));
+  if (marketplaceIndex !== null) {
+    assert(marketplaceIndex.schemaVersion === 1, ".bb/plugins.json: schemaVersion must be 1");
+    assert(Array.isArray(marketplaceIndex.plugins), ".bb/plugins.json: plugins must be a list");
+    const indexed = new Set();
+    for (const entry of marketplaceIndex.plugins) {
+      const plugin = plugins.find((candidate) => `./${candidate.source}` === entry?.source);
+      assert(plugin, `.bb/plugins.json: ${entry?.source} is not a plugin workspace`);
+      assert(entry.name === plugin.pluginId, `.bb/plugins.json: ${entry.source} must be named ${plugin.pluginId}`);
+      assert(!indexed.has(entry.name), `.bb/plugins.json: duplicate entry ${entry.name}`);
+      indexed.add(entry.name);
+    }
+  }
   const catalog = readme.split(/^## Plugins$/m)[1]?.split(/^## /m)[0] ?? "";
   const entries = new Map();
   for (const line of catalog.split("\n").filter((row) => row.startsWith("| ["))) {
