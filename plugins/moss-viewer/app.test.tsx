@@ -28,10 +28,7 @@ async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEd
     frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets",
     editor: adopted ? { noteId: "note-1", frameUrl: "/editor", htmlFrameUrl: "/html" } : null,
   }));
-  const prepareEditor = vi.fn(() => {
-    adopted = true;
-    return read();
-  });
+  const prepareEditor = vi.fn();
   const slot = renderSlot(app.fileOpeners[0]!, {
     path: "/home/user/Moss/Notes/Plan/Plan.md",
     source: { kind: "host", threadId: null, projectId: null, environmentId: null }, Original: () => null,
@@ -43,28 +40,17 @@ async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEd
   return { slot, read, prepareEditor, adopt: () => { adopted = true; } };
 }
 
-it("lets an eligible uninitialized note enter the editor from bb", async () => {
-  const { slot, prepareEditor } = await openNote(true, true);
-  expect(slot.queryByText("Editable note")).toBeNull();
-  expect(prepareEditor).not.toHaveBeenCalled();
-  fireEvent.click(slot.getByRole("button", { name: "Edit in bb" }));
-  await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy());
-  expect(prepareEditor).toHaveBeenCalledTimes(1);
+it.each([true, false, undefined])("keeps the note read-only even when a host reports preparation support (%s)", async (support) => {
+  const { slot, prepareEditor } = await openNote(true, support);
+  expect(slot.getByText("Read-only")).toBeTruthy();
   expect(slot.queryByRole("button", { name: "Edit in bb" })).toBeNull();
-  expect(slot.getByRole("button", { name: "Open in Moss" })).toBeTruthy();
+  expect(prepareEditor).not.toHaveBeenCalled();
 });
 
-it("explains an unadopted note without offering a broken Moss action on Linux", async () => {
+it("keeps a note readable when the host cannot open Moss", async () => {
   const { slot } = await openNote();
-  expect(slot.getByText("Read-only until opened once in Moss on your Mac." )).toBeTruthy();
+  expect(slot.getByText("Read-only")).toBeTruthy();
   expect(slot.queryByRole("button", { name: /Open in Moss/ })).toBeNull();
-  expect(slot.queryByText("Editable note")).toBeNull();
-});
-
-it("makes Open in Moss the visible primary action when the host can open it", async () => {
-  const { slot } = await openNote(true);
-  expect(slot.getByText("Open once in Moss to edit and comment here.")).toBeTruthy();
-  expect(slot.getByRole("button", { name: "Open in Moss" }).textContent).toContain("Open in Moss");
 });
 
 it.each(["focus", "visibilitychange"])("adopts a note on %s even when its Markdown version has not changed", async (event) => {
@@ -72,7 +58,7 @@ it.each(["focus", "visibilitychange"])("adopts a note on %s even when its Markdo
   adopt();
   await act(async () => { fireEvent(event === "focus" ? window : document, new Event(event)); });
   await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy());
-  expect(slot.queryByText("Read-only until opened once in Moss on your Mac.")).toBeNull();
+  expect(slot.queryByText("Read-only")).toBeNull();
 });
 
 it("opens a workspace note beside its AIM chat and returns unresolved links to bb", async () => {

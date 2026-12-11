@@ -2,9 +2,9 @@
 
 [Moss](https://www.mossnotes.app/) is a local-first notebook that stores your notes as Markdown files on your computer.
 
-Click a link to your market notes in bb to open the file in Moss. When you confirm the ferry time, update it in those same notes.
+Click a link to a product spec in bb to open it in Moss. Try the prototype and update the acceptance criteria in the same file.
 
-![Field notes in Moss with an embedded ferry timetable and a fact-checking checklist](docs/screenshot.png)
+![An onboarding decision doc in Moss with a prototype, research notes, and acceptance criteria](docs/screenshot.png)
 
 ## Install
 

@@ -2,9 +2,9 @@
 
 [Moss](https://www.mossnotes.app/) is a local-first notebook that stores your notes as Markdown files on your computer.
 
-Open your market notes beside your bb conversation. Select the baker’s quote and choose **Send to agent** to share it with the agent writing your neighborhood guide.
+Open a decision doc beside your bb conversation. Select an acceptance criterion and choose **Send to agent** to include it in your message.
 
-![Market field notes in bb with an embedded HTML ferry timetable and a baker’s quote](docs/market-guide.png)
+![An onboarding decision doc in bb with an interactive flow comparison and a QA checklist](docs/onboarding-decision.png)
 
 ## Install
 
