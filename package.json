@@ -1,0 +1,40 @@
+{
+  "name": "bb-plugin-open-in-moss",
+  "version": "0.1.1",
+  "description": "Open local Markdown files from bb in Moss on your Mac.",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "files": [
+    "dist",
+    "docs",
+    "README.md",
+    "PLUGIN_OVERVIEW.md"
+  ],
+  "engines": {
+    "bb": ">=0.43.4",
+    "bbPluginSdk": "^0.4.1"
+  },
+  "bb": {
+    "name": "Open in Moss",
+    "description": "Open local Markdown files from bb in Moss on your Mac.",
+    "branding": {
+      "icon": "ExternalLink"
+    },
+    "server": "./dist/install-server.mjs",
+    "app": "./dist/install-app.mjs",
+    "skills": [],
+    "host": "./dist/install-host.mjs"
+  },
+  "keywords": [
+    "bb-plugin",
+    "markdown",
+    "moss"
+  ],
+  "bbMarketplace": {
+    "category": "file-viewers-and-editors",
+    "screenshots": [
+      "./docs/screenshot.png"
+    ]
+  }
+}
