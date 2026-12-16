@@ -22,6 +22,7 @@ export interface EditorFrameProps {
   openUrl(url: string): void;
   /** Where the header's Send to agent reads the editor's selection; null while no editor is open. */
   onSelectionSource(source: (() => Moss.MossSelection | null) | null): void;
+  previewHandle?: { current: Moss.MossEditorHandle | null };
   onStatus(status: Moss.MossEditorStatus): void;
   /** The version on disk as the editor last read, saved or reloaded it. */
   onVersion(version: string): void;
@@ -51,6 +52,7 @@ export function MossEditorFrame(props: EditorFrameProps) {
   const [shown, setShown] = useState(false);
 
   useLayoutEffect(() => {
+    const previewHandle = latest.current.previewHandle;
     const container = slot.current;
     if (!container) return;
     const frame = container.ownerDocument.createElement("iframe");
@@ -145,6 +147,7 @@ export function MossEditorFrame(props: EditorFrameProps) {
       }
       const mounted = handle;
       handleRef.current = mounted;
+      if (previewHandle) previewHandle.current = mounted;
       latest.current.onSelectionSource(() => mounted.selection());
       mounted.ready.then(
         () => {
@@ -167,6 +170,7 @@ export function MossEditorFrame(props: EditorFrameProps) {
       stopLinks();
       stopTyping();
       frameRef.current = null;
+      if (previewHandle?.current === handle && previewHandle) previewHandle.current = null;
       handleRef.current = null;
       latest.current.onSelectionSource(null);
       if (handle === null) {

@@ -75,6 +75,7 @@ window.mossEditor = { api: MOSS_EDITOR_API, info: MOSS_EDITOR_INFO, mountMossEdi
 `;
 
 export interface EditorBundle {
+  hostHash: string;
   version: string;
   bundleHash: string;
   /** Route prefix that changes with the bundle or frame, so every file can be cached as immutable. */
@@ -177,6 +178,7 @@ export async function loadEditorBundle(directory: string): Promise<EditorBundle>
   files.set("theme.js", { body: new TextEncoder().encode(THEME_JS), contentType: CONTENT_TYPES[".js"]! });
   files.set("frame.js", { body: new TextEncoder().encode(FRAME_JS), contentType: CONTENT_TYPES[".js"]! });
   return {
+    hostHash: record.files[record.hostEntry]!.sha256,
     version: record.version,
     bundleHash: record.bundleHash,
     base: `/editor/${sha256(record.bundleHash + JSON.stringify(editorFrameDocument(record.csp, "")) + THEME_JS + FRAME_JS).slice(0, 16)}`,

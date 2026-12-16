@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { posix } from "node:path";
+import { join, posix } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import {
   ASSET_CHUNK_BYTES,
@@ -14,6 +14,7 @@ import {
   type ViewerNoteChanged,
 } from "./contract.js";
 import { editorFrameDocument, findEditorDirectory, loadEditorBundle } from "./editor-bundle.js";
+import { previewCatalog } from "./preview-catalog.js";
 import { editorSaves } from "./editor-saves.js";
 import { registerShareProvider, sharedNotes } from "./shared-notes.js";
 import { findViewerDirectory, frameDocument, HTML_FRAME_CSP, loadViewerBundle, type ViewerFile } from "./viewer-bundle.js";
@@ -88,6 +89,10 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
           return null;
         });
 
+  const previews = editorBundle && editorDirectory
+    ? await previewCatalog(join(editorDirectory, "../preview"), httpRoot, { viewer: bundle, editor: editorBundle }, (message) => bb.log.warn(message))
+    : [];
+
   async function locate(input: {
     kind: "host" | "workspace";
     path: string;
@@ -113,6 +118,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
 
   const opened = ({ editable, canPrepareEditor, ...note }: Extract<HostNote, { moss: true }>, hostId: string) => ({
     ...note,
+    ...(previews.length ? { preview: previews.map((p) => p.build) } : {}),
     hostId,
     frameUrl,
     htmlFrameUrl: `${httpRoot}${htmlFramePath}`,
@@ -149,6 +155,22 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   }
 
   bb.rpc.register(rpcContract, {
+    previewChoice: async ({ threadId, build }) => {
+      if (!previews.length) throw new Error("Preview is not enabled.");
+      const key = "preview-build:" + threadId;
+      if (build === undefined) {
+        const stored = await bb.storage.kv.get<string>(key);
+        return { build: stored ?? previews[0]!.build.id };
+      }
+      if (!previews.some((p) => p.build.id === build)) throw new Error("Preview build unavailable.");
+      await bb.storage.kv.set(key, build);
+      return { build };
+    },
+    previewLog: ({ hostId, build, report }) => {
+      const match = previews.find((p) => p.build.id === build);
+      if (!match) throw new Error("Preview build unavailable. Reopen the note to refresh builds.");
+      return host.call("previewLog", { stream: match.build.stream, build, report }, { hostId });
+    },
     read: async (input) => {
       const target = await locate(input);
       const impliedHost = input.kind === "host" && input.hostId === null;
@@ -215,11 +237,14 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
    * A frame bundle's routes: its page under a fresh script nonce, Moss's page for
    * HTML blocks under the sandbox policy, and its verified files as immutable.
    */
+  const registered = new Set<string>();
   function routeBundle(
     frame: { base: string; files: ReadonlyMap<string, ViewerFile>; htmlFrame: Uint8Array<ArrayBuffer> },
     htmlFrame: string,
     page: (nonce: string) => { html: string; csp: string },
   ): void {
+    if (registered.has(frame.base)) return;
+    registered.add(frame.base);
     bb.http.route(
       "GET",
       `${frame.base}/frame.html`,
@@ -276,6 +301,11 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   // The editor's HTML blocks run under the viewer's stricter sandbox, which also keeps them off the web.
   if (editorBundle !== null) {
     routeBundle(editorBundle, `${editorBundle.base}/moss-html-frame.html`, (nonce) => editorFrameDocument(editorBundle.policy, nonce));
+  }
+
+  for (const { viewer, editor } of previews) {
+    routeBundle(viewer, viewer.base + "/moss-viewer-frame.html", frameDocument);
+    routeBundle(editor, editor.base + "/moss-html-frame.html", (nonce) => editorFrameDocument(editor.policy, nonce));
   }
 
   bb.http.route("GET", "/asset", (context) => serveAsset(context), { auth: "local" });

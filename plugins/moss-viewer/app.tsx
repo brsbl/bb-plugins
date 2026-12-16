@@ -24,6 +24,8 @@ import {
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
 import { EDITOR_NOTE_CHANGED, asNoteChanged, createEditorBridge, fromFrame, type EditorBridge, type EditorBridgeOptions } from "./editor-bridge";
+import { usePreviewChoice } from "./preview-choice";
+import { PreviewTools } from "./preview-tools";
 import { EditorStatus, MossEditorFrame, type EditorNote } from "./editor-panel";
 import type * as Moss from "./vendor/moss-editor.contract.js";
 import { COARSE_POINTER_COMPACT_ICON_BUTTON_CLASS, COARSE_POINTER_TEXT_SM_CLASS } from "./components/ui/coarse-pointer-sizing";
@@ -546,7 +548,7 @@ function MossViewerFrame(props: FrameProps) {
   );
 }
 
-function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadInitial?: () => Promise<ReadResult>; sourceThreadId?: string }) {
+function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadInitial?: () => Promise<ReadResult>; sourceThreadId?: string; panelThreadId?: string }) {
   const { Original } = props;
   const panelRef = useRef<HTMLDivElement>(null);
   // The parent keys this tab by its file, so the first request is the file for its lifetime.
@@ -689,9 +691,16 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     [notesFor, openUrl, readNote],
   );
 
-  const note = stack.note;
+  const preview = usePreviewChoice(props.sourceThreadId ?? props.panelThreadId, stack.note?.preview);
+  const active = preview.active;
+  const note = useMemo(() => {
+    const source = stack.note;
+    if (!source || !active) return source;
+    return { ...source, ...active.viewer, editor: source.editor && { ...source.editor, ...active.editor } };
+  }, [stack.note, active]);
   const key = note === null ? null : noteKey(note);
-  const editorNote = note !== null && note.editor !== null && !viewerOnly.has(key!) ? (note as EditorNote) : null;
+  const fallbackKey = key && active ? key + "\0" + active.id : key;
+  const editorNote = note !== null && note.editor !== null && !viewerOnly.has(fallbackKey!) ? (note as EditorNote) : null;
   const editorKey = editorNote === null ? null : key;
 
   // What bb kept for the note: its last save receipt, and a draft an earlier close could not save.
@@ -838,6 +847,12 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     );
   }
 
+  if (preview.enabled && !preview.loaded) {
+    return preview.error
+      ? <div role="alert" className="p-4 text-sm">{preview.error} <button className="underline" onClick={preview.retry}>Retry</button></div>
+      : <div role="status" className="p-4 text-sm">Loading preview…</div>;
+  }
+
   const back = () =>
     setStack((current) =>
       current.back.length === 0
@@ -852,7 +867,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
 
   const editorFor = (target: EditorNote, targetKey: string) => (
     <MossEditorFrame
-      key={`${targetKey}\0${mount.count}`}
+      key={`${targetKey}\0${mount.count}\0${active?.id ?? ""}`}
+      previewHandle={preview.handle}
       note={target}
       title={noteTitle(target.path)}
       theme={theme}
@@ -865,6 +881,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       onStatus={(status) => setEditorState((current) => ({ ...current, status }))}
       onVersion={(version) => setEditorState((current) => ({ ...current, version }))}
       onRestoreSettled={() => {
+        // Never replay an already-settled receipt or draft on a Preview remount.
+        if (mount.restore) setMount((current) => current === mount ? { ...current, restore: null } : current);
         // Only now can the kept draft go: until it saves or the user settles its conflict, a reload would lose it.
         if (kept?.key !== targetKey || kept.draft === null || mount.restore !== kept.draft) return;
         setKept({ ...kept, draft: null });
@@ -877,7 +895,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
         keep(target, "receipt", receipt, version).catch((error: unknown) => console.warn("[moss-editor] could not keep this save's receipt", error));
       }}
       onUnsaved={(draft) => keep(target, "draft", draft, null)}
-      onUnavailable={() => setViewerOnly((current) => new Set(current).add(targetKey))}
+      onUnavailable={() => setViewerOnly((current) => new Set(current).add(fallbackKey!))}
     />
   );
 
@@ -948,8 +966,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     />
   );
 
-  return (
-    <div ref={panelRef} className="flex h-full min-h-0 flex-1 flex-col">
+  const content = (
+    <>
       {collapsed ? null : header}
       <div className={cn("relative min-h-0 flex-1", collapsed && "overflow-hidden")}>
         {collapsed ? (
@@ -975,6 +993,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
         ) : null}
         {editorNote === null ? (
           <MossViewerFrame
+            key={active?.id}
             note={note}
             theme={theme}
             notesFor={notesFor}
@@ -991,6 +1010,18 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
           </span>
         )}
       </div>
+    </>
+  );
+
+  return (
+    <div ref={panelRef} className="flex h-full min-h-0 flex-1 flex-col">
+      {preview.enabled && note.preview ? (
+        <PreviewTools key={fallbackKey!} hostId={note.hostId} path={note.path} builds={note.preview}
+          active={active} error={preview.error} busy={preview.busy}
+          select={(id) => void preview.select(id, editorNote !== null)}>
+          {active ? content : <div role="alert" className="p-4 text-sm">The selected build is no longer available. Choose another build.</div>}
+        </PreviewTools>
+      ) : content}
     </div>
   );
 }
@@ -1004,7 +1035,7 @@ function MossNoteOpener({ path, source, Original }: PluginFileOpenerProps) {
     hostId: source.experimental_hostId ?? null,
     environmentId: source.environmentId,
   };
-  return <MossNoteTab key={JSON.stringify(initial)} initial={initial} Original={Original} />;
+  return <MossNoteTab key={JSON.stringify([source.threadId, initial])} panelThreadId={source.threadId ?? undefined} initial={initial} Original={Original} />;
 }
 
 const desktopApp = { pluginId: "moss-viewer", id: "notes", title: "Moss Viewer", width: 610, height: 570 };

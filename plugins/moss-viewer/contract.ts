@@ -151,7 +151,27 @@ const noteFile = z.discriminatedUnion("moss", [
 
 export type HostNote = z.infer<typeof noteFile>;
 
+export const previewSlug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,47}$/);
+const previewFrame = z.object({ frameUrl: z.string(), htmlFrameUrl: z.string() });
+const previewBuild = z.object({
+  id, stream: previewSlug, version: previewSlug, viewer: previewFrame, editor: previewFrame,
+});
+export type PreviewBuild = z.infer<typeof previewBuild>;
+export const previewReport = z.object({
+  key: z.string().uuid(),
+  note: z.string().min(1).max(4096),
+  target: z.string().min(1).max(1024),
+  location: z.string().max(300),
+  comment: z.string().trim().min(1).max(4000),
+}).strict();
+export type PreviewReport = z.infer<typeof previewReport>;
+export const previewLogInput = z.object({
+  stream: previewSlug, build: id, report: previewReport.optional(),
+}).strict();
+const previewLogOutput = z.object({ path: filePath });
+
 export const hostContract = defineRpcContract({
+  previewLog: { input: previewLogInput, output: previewLogOutput },
   readNote: {
     input: z.object({ path: filePath }).strict(),
     output: noteFile,
@@ -205,6 +225,7 @@ const readResult = z.discriminatedUnion("moss", [
     modifiedMs: z.number(),
     /** The note's version on disk as read, in `watchNote`'s terms. */
     version: z.string().optional(),
+    preview: z.array(previewBuild).optional(),
     /** The viewer's frame document. */
     frameUrl: z.string(),
     /** The sandboxed page each of the note's HTML blocks runs in. */
@@ -221,6 +242,14 @@ const readResult = z.discriminatedUnion("moss", [
 export type ReadResult = z.infer<typeof readResult>;
 
 export const rpcContract = defineRpcContract({
+  previewChoice: {
+    input: z.object({ threadId: id, build: id.optional() }).strict(),
+    output: z.object({ build: id.nullable() }),
+  },
+  previewLog: {
+    input: z.object({ hostId: id, build: id, report: previewReport.optional() }).strict(),
+    output: previewLogOutput,
+  },
   /**
    * Reads a file a bb panel opened. Host files carry an absolute path and a host,
    * either named or implied by the thread's environment; workspace files are

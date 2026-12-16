@@ -1,0 +1,201 @@
+import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from "react";
+import { experimental_Icon as Icon, useRpc } from "@get-bb/plugin-sdk/app";
+import type { PreviewBuild, rpcContract } from "./contract";
+import { pick, type Mark } from "./preview-pick";
+
+type Props = {
+  children: ReactNode;
+  builds: PreviewBuild[];
+  active: PreviewBuild | undefined;
+  hostId: string;
+  path: string;
+  busy: boolean;
+  error: string;
+  select(id: string): void;
+};
+
+const action = "inline-flex min-h-8 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-sm hover:bg-state-hover focus-visible:outline disabled:opacity-50";
+const describe = (error: unknown) => error instanceof Error ? error.message : "Try again.";
+
+export function PreviewTools({ children, builds, active, hostId, path, busy, error, select }: Props) {
+  const rpc = useRpc<typeof rpcContract>();
+  const [debug, setDebug] = useState(false);
+  const [message, setMessage] = useState("");
+  const [fallback, setFallback] = useState("");
+  const [copying, setCopying] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [preview, setPreview] = useState<Mark | null>(null);
+  const [selected, setSelected] = useState<Mark | null>(null);
+  const [comment, setComment] = useState("");
+  const [problem, setProblem] = useState("");
+  const overlay = useRef<HTMLDivElement>(null);
+  const debugButton = useRef<HTMLButtonElement>(null);
+  const start = useRef<{ x: number; y: number; id: number } | null>(null);
+  const key = useRef("");
+  const saving = useRef(false);
+  const mark = selected ?? preview;
+
+  useEffect(() => {
+    if (debug && !selected) overlay.current?.focus();
+  }, [debug, selected]);
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
+  function close() {
+    if (saving.current) return;
+    start.current = null;
+    setDebug(false);
+    setComment("");
+    setPreview(null);
+    setSelected(null);
+    setProblem("");
+    debugButton.current?.focus();
+  }
+
+  function capture(event: PointerEvent<HTMLDivElement>) {
+    const area = event.currentTarget.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(area.width - 1, event.clientX - area.left)),
+      y: Math.max(0, Math.min(area.height - 1, event.clientY - area.top)),
+    };
+  }
+
+  function choose(mark: Mark) {
+    key.current = crypto.randomUUID();
+    setSelected(mark);
+  }
+
+  async function save() {
+    if (!active || !selected || !comment.trim() || saving.current) return;
+    saving.current = true;
+    setWriting(true);
+    setProblem("");
+    try {
+      await rpc.call("previewLog", {
+        hostId, build: active.id,
+        report: { key: key.current, note: path, target: selected.target, location: selected.location, comment: comment.trim() },
+      });
+      saving.current = false;
+      close();
+      setMessage("Report saved");
+    } catch (e) {
+      setProblem("Could not confirm save. " + describe(e));
+    } finally {
+      saving.current = false;
+      setWriting(false);
+    }
+  }
+
+  async function copy() {
+    if (!active) return;
+    setCopying(true);
+    setProblem("");
+    setMessage("");
+    setFallback("");
+    try {
+      const result = await rpc.call("previewLog", { hostId, build: active.id });
+      const pointer = "Moss Preview feedback on machine " + hostId + ": " + result.path;
+      try {
+        await navigator.clipboard.writeText(pointer);
+        setMessage("Log link copied");
+      } catch {
+        setFallback(pointer);
+      }
+    } catch (e) {
+      setProblem(describe(e));
+    } finally {
+      setCopying(false);
+    }
+  }
+
+  return <>
+    <div className="flex shrink-0 flex-col border-b border-border bg-surface-raised-solid px-2 py-1 text-foreground">
+      <div className="flex flex-wrap items-center gap-1">
+        <select aria-label="Preview build for this thread" value={active?.id ?? ""}
+          className="min-h-8 min-w-0 max-w-full flex-1 truncate rounded-md border border-border bg-background px-1.5 text-sm"
+          disabled={debug || busy || copying}
+          onChange={(event) => { setProblem(""); setFallback(""); select(event.currentTarget.value); }}>
+          {!active && <option value="" disabled>Choose a build</option>}
+          {builds.map((build) => <option key={build.id} value={build.id}>
+            {build.stream === "bundled" ? "Bundled" : build.stream + " · " + build.version}
+          </option>)}
+        </select>
+        <button type="button" ref={debugButton} className={action} aria-pressed={debug} disabled={!active || busy || writing || !!selected}
+          onClick={() => {
+            if (debug) close();
+            else { setDebug(true); setMessage(""); setProblem(""); setFallback(""); }
+          }}>
+          <Icon name="Bug" fallback="MessageSquare" className="size-4" aria-hidden />
+          {debug && !selected ? "Cancel" : "Debug"}
+        </button>
+        <button type="button" className={action} disabled={!active || copying || debug || busy} onClick={() => void copy()}>
+          <Icon name="Link" fallback="Copy" className="size-4" aria-hidden />
+          Copy log link
+        </button>
+      </div>
+      {fallback && <input readOnly autoFocus onFocus={(e) => e.currentTarget.select()} aria-label="Copy this log link manually" value={fallback} className="w-full bg-background p-1 text-sm" />}
+      {(error || (!selected && problem)) && <div role="alert" className="break-words py-1 text-sm">{error || problem}</div>}
+      {message && <span role="status" className="py-1 text-sm">{message}</span>}
+    </div>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col" inert={busy}>{children}</div>
+      {debug && <div className="absolute inset-0 z-50"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
+        }}>
+        <div ref={overlay} tabIndex={0} role="button" aria-label="Pick an element or drag over a region. Press Enter to report the panel."
+          className="absolute inset-0 cursor-crosshair touch-none select-none outline-none"
+          onKeyDown={(e) => {
+            if (selected || !["Enter", " "].includes(e.key)) return;
+            e.preventDefault();
+            const { width, height } = e.currentTarget.getBoundingClientRect();
+            choose(preview ?? { target: "Panel", location: "Entire panel", box: { x: 0, y: 0, width, height } });
+          }}
+          onPointerDown={(e) => {
+            if (selected || !e.isPrimary || e.button !== 0) return;
+            e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            start.current = { ...capture(e), id: e.pointerId };
+          }}
+          onPointerMove={(e) => {
+            if (selected || !e.isPrimary) return;
+            const at = capture(e);
+            setPreview(pick(e.currentTarget, start.current ?? at, at));
+          }}
+          onPointerCancel={() => { start.current = null; setPreview(null); }}
+          onPointerUp={(e) => {
+            if (start.current?.id !== e.pointerId || selected) return;
+            const mark = pick(e.currentTarget, start.current, capture(e));
+            start.current = null;
+            choose(mark);
+          }}
+        />
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          {mark && <div className="absolute rounded-sm border-2 border-foreground bg-foreground/10" style={{
+            left: mark.box.x, top: mark.box.y, width: mark.box.width, height: mark.box.height,
+          }} />}
+          {!selected && <span className="absolute inset-x-2 bottom-3 mx-auto w-fit rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground shadow-sm">
+            Select an element or drag over an area
+          </span>}
+        </div>
+        {selected && <form aria-label="Report a Preview bug" className="absolute inset-x-2 mx-auto max-h-full max-w-sm overflow-auto rounded-lg border border-border bg-background p-3 text-foreground shadow-lg"
+          style={selected.box.y < (overlay.current?.clientHeight ?? 0) / 2 ? { bottom: 4 } : { top: 4 }}
+          onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <textarea aria-label="What went wrong?" placeholder="What went wrong?" autoFocus rows={3} maxLength={4000}
+            className="block w-full resize-y rounded-md border border-border bg-background p-2 text-sm"
+            value={comment} disabled={writing}
+            onChange={(e) => setComment(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); } }} />
+          {problem && <p role="alert" className="my-1 break-words text-sm">{problem}</p>}
+          <div className="mt-2 flex justify-end gap-2">
+            <button className={action} type="button" disabled={writing} onClick={close}>Cancel</button>
+            <button className="min-h-8 rounded-md bg-foreground px-3 text-sm text-background hover:opacity-90 disabled:opacity-50" disabled={writing || !comment.trim()} type="submit">{writing ? "Saving…" : "Save report"}</button>
+          </div>
+        </form>}
+      </div>}
+    </div>
+  </>;
+}

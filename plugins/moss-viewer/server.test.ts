@@ -65,6 +65,7 @@ async function setup(machines: Machines = {}) {
         const start = Math.min(request.offset as number, video.length);
         return { ok: true, contentType: "video/mp4", size: video.length, modifiedMs: 1, offset: start, data: video.subarray(start, start + (request.length as number)).toString("base64") };
       }
+      if (method === "previewLog") return { path: "/Moss/Preview Feedback/art.md" };
       if (method === "listNotes") {
         return { notes: [{ id: "clip", title: "Clip", path: notePath, folderPath: "Notes" }], truncated: false };
       }
@@ -565,5 +566,39 @@ describe("note media", () => {
     for (const header of [undefined, "bytes=20-10", "bytes=0-1,4-5", "items=0-1", "bytes=-"]) {
       expect(parseRange(header)).toBeNull();
     }
+  });
+});
+
+describe("development preview routing", () => {
+  it("does not offer debug writes on a standard install", async () => {
+    const h = await setup();
+    await expect(h.behavior.callRpc("previewLog", { hostId: "mac", build: "other" })).rejects.toThrow("unavailable");
+    expect(h.inspection.experimental_hostRpcCalls).toHaveLength(0);
+  });
+
+  it("stores choices by thread and only routes registered build IDs to their own log", async () => {
+    const catalog = await import("./preview-catalog.js");
+    const mock = vi.spyOn(catalog, "previewCatalog").mockImplementationOnce(async (_, root, base) =>
+      ["default", "art", "writing"].map((stream) => ({
+        ...base, build: {
+          id: stream + "/r1", stream, version: "r1",
+          viewer: { frameUrl: root + "/viewer", htmlFrameUrl: root + "/html" },
+          editor: { frameUrl: root + "/editor", htmlFrameUrl: root + "/html" },
+        },
+      })));
+    try {
+      const h = await setup();
+      const choose = (threadId: string, build?: string) => h.behavior.callRpc("previewChoice", { threadId, build });
+      await choose("a", "art/r1");
+      await choose("b", "writing/r1");
+      expect(await choose("a")).toEqual({ build: "art/r1" });
+      expect(await choose("b")).toEqual({ build: "writing/r1" });
+      await expect(choose("a", "unknown")).rejects.toThrow("unavailable");
+      expect(await choose("a")).toEqual({ build: "art/r1" });
+      await h.behavior.callRpc("previewLog", { hostId: "mac", build: "art/r1" });
+      expect(h.inspection.experimental_hostRpcCalls.at(-1)).toMatchObject({
+        method: "previewLog", hostId: "mac", input: { stream: "art", build: "art/r1" },
+      });
+    } finally { mock.mockRestore(); }
   });
 });

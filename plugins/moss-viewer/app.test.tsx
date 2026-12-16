@@ -130,3 +130,82 @@ it.each(["Notes", "Trash"])("opens a %s note beside its AIM chat and returns unr
   expect(original).toHaveBeenCalledTimes(5);
   expect(read).toHaveBeenCalledTimes(2);
 });
+
+const previews = ["bundled", "art", "map"].map((stream) => ({
+  stream, version: "r1", id: stream + "/r1",
+  viewer: { frameUrl: "/" + stream + "/frame.html", htmlFrameUrl: "/html" },
+  editor: { frameUrl: "/" + stream + "/editor.html", htmlFrameUrl: "/html" },
+}));
+
+async function previewPanel(threadId: string, selected = "bundled/r1") {
+  const app = await loadPluginApp(() => import("./app"));
+  const previewChoice = vi.fn(({ build }: { build?: string }) => ({ build: build ?? selected }));
+  const previewLog = vi.fn().mockResolvedValue({ path: "/Moss/Preview Feedback/art.md" });
+  const path = "/Moss/Notes/Test/Test.md";
+  const slot = renderSlot(app.fileOpeners[0]!, {
+    path, source: { kind: "host", threadId, projectId: null, environmentId: null }, Original: () => null,
+  }, { rpc: {
+    read: () => ({
+      moss: true, hostId: "files", path, markdown: "# Test", layout: null, noteId: null, modifiedMs: 1,
+      version: "v1", frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets", editor: null, preview: previews,
+    }),
+    previewChoice, previewLog, watchNote: () => ({ version: "v1" }),
+  } });
+  const select = await waitFor(() => {
+    const el = slot.container.querySelector("select");
+    expect(el).toBeTruthy();
+    return el!;
+  });
+  return { slot, select, previewChoice, previewLog };
+}
+
+it("loads different actual frame URLs by thread, switching one without disturbing the other", async () => {
+  const a = await previewPanel("a", "art/r1");
+  const b = await previewPanel("b", "map/r1");
+  const url = (p: typeof a) => p.slot.container.querySelector("iframe")?.src;
+  expect(url(a)).toContain("/art/frame.html");
+  expect(url(b)).toContain("/map/frame.html");
+  fireEvent.change(a.select, { target: { value: "bundled/r1" } });
+  await waitFor(() => expect(url(a)).toContain("/bundled/frame.html"));
+  expect(a.previewChoice).toHaveBeenLastCalledWith({ threadId: "a", build: "bundled/r1" });
+  expect(url(b)).toContain("/map/frame.html");
+});
+
+it("requires an explicit replacement for a missing build", async () => {
+  const { slot, select } = await previewPanel("a", "missing");
+  expect(slot.container.querySelector("iframe")).toBeNull();
+  fireEvent.change(select, { target: { value: "art/r1" } });
+  await waitFor(() => expect(slot.container.querySelector("iframe")?.src).toContain("/art/frame.html"));
+});
+
+it("keeps failed reports editable, retries with the same key and copies only the Markdown pointer", async () => {
+  const { slot, previewLog } = await previewPanel("a", "art/r1");
+  const write = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
+  const debug = slot.getByText("Debug");
+  fireEvent.click(debug);
+  const target = slot.getByRole("button", { name: /Pick an element/ });
+  fireEvent.keyDown(target, { key: "Enter" });
+  const input = slot.getByRole("textbox") as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: "Clipping after resize" } });
+  previewLog.mockRejectedValueOnce(new Error("unavailable"));
+  fireEvent.click(slot.getByText("Save report"));
+  await waitFor(() => expect(slot.getByRole("alert").textContent).toContain("unavailable"));
+  expect(input.value).toBe("Clipping after resize");
+  fireEvent.click(slot.getByText("Save report"));
+  await waitFor(() => expect(slot.getByText("Report saved")).toBeTruthy());
+  expect(previewLog.mock.calls[0]![0]).toEqual(previewLog.mock.calls[1]![0]);
+  expect(previewLog.mock.calls[0]![0]).toMatchObject({
+    hostId: "files", build: "art/r1", report: { comment: "Clipping after resize", target: "Panel" },
+  });
+  expect(write).not.toHaveBeenCalled();
+  fireEvent.click(slot.getByText("Copy log link"));
+  await waitFor(() => expect(write).toHaveBeenCalledWith("Moss Preview feedback on machine files: /Moss/Preview Feedback/art.md"));
+});
+
+it("does not switch after a failed flush or edits that arrived during a successful save", async () => {
+  const { readyToSwitch } = await import("./preview-choice");
+  for (const [kind, status, ok] of [["conflict", "conflict", false], ["saved", "dirty", false], ["saved", "clean", true]]) {
+    expect(await readyToSwitch({ status, flush: async () => ({ kind }) } as never)).toBe(ok);
+  }
+});
