@@ -1103,7 +1103,7 @@ function MossDesktop() {
   );
   return <DesktopApp app={desktopApp}>{() => target ? (
     <div data-bb-plugin="moss-viewer" className="flex h-full min-h-0 flex-col">
-      <MossNoteTab key={JSON.stringify([target.initial.hostId, target.initial.path])}
+      <MossNoteTab key={JSON.stringify([target.threadId, target.initial.hostId, target.initial.path])}
         initial={target.initial} loadInitial={target.load} sourceThreadId={target.threadId} Original={original} />
     </div>
   ) : <p className="p-4 text-sm">Open a note link in an AIM chat to read it here.</p>}</DesktopApp>;

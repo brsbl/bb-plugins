@@ -132,7 +132,7 @@ export function PreviewTools({ children, builds, active, hostId, path, busy, err
           {debug && !selected ? "Cancel" : "Debug"}
         </button>
         <button type="button" className={action} disabled={!active || copying || debug || busy} onClick={() => void copy()}>
-          <Icon name="Link" fallback="Copy" className="size-4" aria-hidden />
+          <Icon name="Copy" className="size-4" aria-hidden />
           Copy log link
         </button>
       </div>
