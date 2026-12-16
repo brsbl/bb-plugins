@@ -29,8 +29,6 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
   const [reports, setReports] = useState<PreviewReport[]>([]);
   const [debug, setDebug] = useState(false);
   const [message, setMessage] = useState("");
-  const [fallback, setFallback] = useState("");
-  const [copying, setCopying] = useState(false);
   const [writing, setWriting] = useState(false);
   const [preview, setPreview] = useState<Mark | null>(null);
   const [selected, setSelected] = useState<Mark | null>(null);
@@ -75,7 +73,6 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
     setSelected(null);
     setProblem("");
     setMessage("");
-    setFallback("");
   }
 
   function exitDebug() {
@@ -95,7 +92,6 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
 
   function choose(mark: Mark) {
     setMessage("");
-    setFallback("");
     setProblem("");
     key.current = crypto.randomUUID();
     setSelected(mark);
@@ -121,40 +117,24 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
     }
   }
 
-  async function copy() {
-    if (!active) return;
-    setCopying(true);
-    setProblem("");
-    setMessage("");
-    setFallback("");
-    try {
-      const result = await rpc.call("previewLog", { hostId, build: active.id });
-      const pointer = "Moss Preview feedback on machine " + hostId + ": " + result.path;
-      try {
-        await navigator.clipboard.writeText(pointer);
-        setMessage("Log link copied");
-      } catch {
-        setFallback(pointer);
-      }
-    } catch (e) {
-      setProblem(describe(e));
-    } finally {
-      setCopying(false);
-    }
-  }
-
   const notice = error || (!selected && problem);
   const buildName = (build: PreviewBuild) => build.stream === "bundled" ? "Bundled" : build.stream + " · " + build.version;
   return <>
     {renderHeader(<>
+      <HeaderButton icon="Bug" label="Debug"
+        buttonRef={debugButton} pressed={debug} disabled={!active || busy || writing || !!selected}
+        onClick={() => {
+          if (debug) exitDebug();
+          else { clearSelection(); setDebug(true); }
+        }} />
       <Tooltip>
         <span className={HEADER_ICON_BUTTON_CLASS + " relative focus-within:ring-1 focus-within:ring-ring has-[:disabled]:opacity-50"}>
           <Icon name="GitBranch" fallback="Code" aria-hidden />
           <TooltipTrigger asChild>
             <select aria-label="Preview build for this thread" value={active?.id ?? ""}
               className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
-              disabled={debug || busy || copying}
-              onChange={(event) => { setProblem(""); setFallback(""); select(event.currentTarget.value); }}>
+              disabled={debug || busy}
+              onChange={(event) => { setProblem(""); select(event.currentTarget.value); }}>
               {!active && <option value="" disabled>Choose a build</option>}
               {builds.map((build) => <option key={build.id} value={build.id}>{buildName(build)}</option>)}
             </select>
@@ -162,18 +142,9 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
         </span>
         <TooltipContent side="bottom">{active ? "Preview build: " + buildName(active) : "Choose a build"}</TooltipContent>
       </Tooltip>
-      <HeaderButton icon="Bug" label="Debug"
-        buttonRef={debugButton} pressed={debug} disabled={!active || busy || writing || !!selected}
-        onClick={() => {
-          if (debug) exitDebug();
-          else { clearSelection(); setDebug(true); }
-        }} />
-      <HeaderButton icon="Copy" label="Copy log link" disabled={!active || copying || !!selected || busy}
-        onClick={() => void copy()} />
     </>)}
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {(fallback || notice || message) && <div className="absolute inset-x-2 bottom-2 z-[60] mx-auto w-fit max-w-full rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
-        {fallback && <input readOnly autoFocus onFocus={(e) => e.currentTarget.select()} aria-label="Copy this log link manually" value={fallback} className="w-full bg-[var(--canvas)] p-1" />}
+      {(notice || message) && <div className="absolute inset-x-2 bottom-2 z-[60] mx-auto w-fit max-w-full rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
         {notice && <div role="alert" className="break-words">{notice}</div>}
         {message && <span role="status">{message}</span>}
       </div>}
@@ -213,7 +184,7 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
           {mark && <div className="absolute rounded-sm border-2 border-foreground bg-foreground/10" style={{
             left: mark.box.x, top: mark.box.y, width: mark.box.width, height: mark.box.height,
           }} />}
-          {!selected && !message && !notice && !fallback && <span className="absolute inset-x-2 bottom-3 mx-auto w-fit rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
+          {!selected && !message && !notice && <span className="absolute inset-x-2 bottom-3 mx-auto w-fit rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
             Select an element or drag over an area
           </span>}
         </div>

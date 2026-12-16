@@ -74,7 +74,7 @@ function isExternalMetadata(meta: object): boolean {
   return Reflect.get(meta, "systemNoteType") === "external" || Boolean(Reflect.get(meta, "externalFilePath"));
 }
 
-async function workspaceNote(file: string): Promise<{ noteId: string | null } | null> {
+async function workspaceNote(file: string): Promise<{ noteId: string | null; title?: string } | null> {
   const notes = await canonicalNotesRoot();
   const inNotes = isInside(notes, file);
   if (!inNotes && !isInside(join(await canonicalWorkspaceRoot(), "Trash"), file)) return null;
@@ -84,7 +84,11 @@ async function workspaceNote(file: string): Promise<{ noteId: string | null } | 
   if (metadata && typeof metadata === "object") {
     if (isExternalMetadata(metadata)) return null;
     const id = Reflect.get(metadata, "id");
-    if (inNotes && typeof id === "string" && id.length > 0 && id.length <= 200) return { noteId: id };
+    const title = Reflect.get(metadata, "title");
+    return {
+      noteId: inNotes && typeof id === "string" && id.length > 0 && id.length <= 200 ? id : null,
+      ...(typeof title === "string" && title.trim() ? { title: title.trim() } : {}),
+    };
   }
   return { noteId: null };
 }
@@ -126,7 +130,7 @@ export async function readNote({ path }: { path: string }) {
     path: file.path,
     markdown: await readFile(file.path, "utf8"),
     layout: await readLayout(dirname(file.path)),
-    noteId: workspace.noteId,
+    ...workspace,
     canOpenInMoss: true,
     modifiedMs: file.modifiedMs,
     version: await noteVersion(file.path),

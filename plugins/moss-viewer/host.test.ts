@@ -44,6 +44,7 @@ it("reads a Moss note with its layout and id, and leaves external Markdown to bb
     markdown: "# Tweets\n\n| a | b |\n| - | - |\n",
     layout,
     noteId: "note-1",
+    title: "Tweets",
     canOpenInMoss: true,
     modifiedMs: expect.any(Number),
     // The version the viewer's watch reports, so the panel can tell what changed since this read.

@@ -135,6 +135,7 @@ const noteFile = z.discriminatedUnion("moss", [
     /** The note's layout.json sidecar as parsed JSON; the viewer validates its shape. */
     layout: z.unknown(),
     noteId: id.nullable(),
+    title: z.string().optional(),
     /** Absent on older hosts; only offer the native action when availability is known. */
     canOpenInMoss: z.boolean().optional(),
     modifiedMs: z.number(),
@@ -220,6 +221,7 @@ const readResult = z.discriminatedUnion("moss", [
     markdown: z.string(),
     layout: z.unknown(),
     noteId: id.nullable(),
+    title: z.string().optional(),
     /** Absent on older hosts; only offer the native action when availability is known. */
     canOpenInMoss: z.boolean().optional(),
     modifiedMs: z.number(),

@@ -6,7 +6,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("./editor-panel", () => ({
   EditorStatus: () => null,
-  MossEditorFrame: () => <div>Editable note</div>,
+  MossEditorFrame: ({ note, onNavigate, previewHandle }: import("./editor-panel").EditorFrameProps) => {
+    if (previewHandle) previewHandle.current = { status: "clean", flush: async () => ({ kind: "clean" }) } as never;
+    return <><div>Editable note</div>{["B", "C"].map((noteId) =>
+      <button key={noteId} onClick={() => onNavigate(note, { kind: "note", noteId, heading: null })}>Visit {noteId}</button>)}</>;
+  },
 }));
 
 beforeEach(() => {
@@ -146,7 +150,7 @@ async function previewPanel(threadId: string | null, selected = "bundled/r1", co
     path, source: { kind: "host", threadId, experimental_hostId: "files", projectId: null, environmentId: null }, Original: () => null,
   }, { context: { threadId: composerThread }, rpc: {
     read: () => ({
-      moss: true, hostId: "files", path, markdown: "# Test", layout: null, noteId: null, modifiedMs: 1,
+      moss: true, hostId: "files", path, canOpenInMoss: true, markdown: "# Test", layout: null, noteId: null, modifiedMs: 1,
       version: "v1", frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets", editor: null, preview: previews,
     }),
     previewChoice, previewLog: (input: unknown) => (input as { historyFor?: string }).historyFor
@@ -178,22 +182,21 @@ it("keeps note and Preview controls in one persistent group even after an old hi
   const { slot, select } = await previewPanel("a");
   const header = slot.getByRole("group", { name: "Note controls" });
   expect(header.contains(select)).toBe(true);
-  const tools = slot.getByRole("group", { name: "Preview controls" });
-  expect(Array.from(tools.querySelectorAll("select,button"), (el) => el.getAttribute("aria-label")))
-    .toEqual(["Preview build for this thread", "Debug", "Copy log link"]);
+  expect(Array.from(header.querySelectorAll("select,button,nav"), (el) => el.getAttribute("aria-label"))).toEqual([
+    "Go back", "Go forward", "Note location", "Search in note", "Copy note link", "Share with Agent",
+    "Debug", "Preview build for this thread", "Open in Moss", "More actions",
+  ]);
+  expect(slot.getByRole("navigation").textContent).toBe("Test");
   for (const button of header.querySelectorAll("button")) expect(button.textContent).toBe("");
-  for (const name of ["Copy file path", "Show in Finder", "Debug", "Copy log link"]) {
-    expect(header.contains(slot.getByRole("button", { name }))).toBe(true);
-  }
   expect(slot.queryByRole("button", { name: /Hide header|Keep header shown/ })).toBeNull();
   fireEvent.pointerLeave(header);
   expect(header.contains(slot.getByRole("button", { name: "Debug" }))).toBe(true);
 });
 
-it("keeps the same persistent header without Preview and copies the full path from the file icon", async () => {
+it("keeps the same persistent header without Preview and copies a plain path for a note without an id", async () => {
   const { slot } = await openNote(true);
   const header = slot.getByRole("group", { name: "Note controls" });
-  const path = slot.getByRole("button", { name: "Copy file path" });
+  const path = slot.getByRole("button", { name: "Copy note link" });
   expect(header.contains(path)).toBe(true);
   expect(path.textContent).toBe("");
   expect(slot.queryByRole("button", { name: "Hide header" })).toBeNull();
@@ -206,7 +209,7 @@ it("keeps the same persistent header without Preview and copies the full path fr
 it("shows Debug on a pinned host note and keeps its opening thread even when the composer moves", async () => {
   const { slot, select, previewChoice } = await previewPanel(null, "art/r1", "opening");
   expect(slot.getByRole("button", { name: "Debug" })).toBeTruthy();
-  expect(slot.getByRole("button", { name: "Copy log link" })).toBeTruthy();
+  expect(slot.getByRole("button", { name: "Copy note link" })).toBeTruthy();
   expect(select.value).toBe("art/r1");
   expect(previewChoice).toHaveBeenCalledWith({ threadId: "opening" });
   await slot.setComposerScope({ kind: "thread", threadId: "another" });
@@ -287,8 +290,8 @@ it("keeps failed reports editable, retries with the same key and copies only the
     hostId: "files", build: "art/r1", report: { comment: "Clipping after resize", target: "Panel" },
   });
   expect(write).not.toHaveBeenCalled();
-  fireEvent.click(slot.getByRole("button", { name: "Copy log link" }));
-  await waitFor(() => expect(write).toHaveBeenCalledWith("Moss Preview feedback on machine files: /Moss/Preview Feedback/art.md"));
+  fireEvent.click(slot.getByRole("button", { name: "Copy note link" }));
+  await waitFor(() => expect(write).toHaveBeenCalledWith("/Moss/Notes/Test/Test.md\nMoss Preview feedback on machine files: /Moss/Preview Feedback/art.md"));
 });
 
 it("does not switch after a failed flush or edits that arrived during a successful save", async () => {
@@ -296,4 +299,73 @@ it("does not switch after a failed flush or edits that arrived during a successf
   for (const [kind, status, ok] of [["conflict", "conflict", false], ["saved", "dirty", false], ["saved", "clean", true]]) {
     expect(await readyToSwitch({ status, flush: async () => ({ kind }) } as never)).toBe(ok);
   }
+});
+
+it("retraces fresh reads, uses the note title, and drops forward history after a different link", async () => {
+  const app = await loadPluginApp(() => import("./app"));
+  const notes = ["A", "B", "C"].map((id) => ({ id, path: "/Moss/Notes/Ideas/" + id + "/" + id + ".md" }));
+  let suffix = "";
+  const slot = renderSlot(app.fileOpeners[0]!, {
+    path: notes[0].path, source: { kind: "host", threadId: null, projectId: null, environmentId: null }, Original: () => null,
+  }, { rpc: {
+    notes: () => ({ notes }),
+    read: (input: unknown) => {
+      const { id, path } = notes.find((n) => n.path === (input as { path: string }).path)!;
+      return { moss: true, hostId: "files", path, title: id + suffix, noteId: id,
+        editor: { noteId: id, frameUrl: "/editor", htmlFrameUrl: "/html" } };
+    },
+    editorKept: () => ({ receipt: null, receiptVersion: null, draft: null }),
+  } });
+  const click = async (name: string) => act(async () => { fireEvent.click(slot.getByRole("button", { name })); });
+  await waitFor(() => expect(slot.getByText("Visit B")).toBeTruthy());
+  expect(slot.getByText("Ideas")).toBeTruthy();
+  expect(slot.getByRole("button", { name: "Go back" }).hasAttribute("disabled")).toBe(true);
+  await click("Visit B");
+  expect(slot.getByText("B")).toBeTruthy();
+  suffix = " updated";
+  await click("Go back");
+  expect(slot.getByText("A updated")).toBeTruthy();
+  await click("Go forward");
+  expect(slot.getByText("B updated")).toBeTruthy();
+  await click("Go back");
+  await click("Visit C");
+  expect(slot.getByText("C updated")).toBeTruthy();
+  expect(slot.getByRole("button", { name: "Go forward" }).hasAttribute("disabled")).toBe(true);
+});
+
+it("finds literal phrases across formatting, leaving the note intact", async () => {
+  const { findMatches } = await import("./note-find");
+  const root = document.createElement("div");
+  root.innerHTML = "<p>Find <strong>this.</strong> Find this!</p><p>find this.</p><button>Find this.</button>";
+  const before = root.innerHTML;
+  expect(findMatches(root, "find this.").map(String)).toEqual(["Find this.", "find this."]);
+  expect(findMatches(root, "this!find")).toHaveLength(0);
+  expect(root.innerHTML).toBe(before);
+  const { slot } = await openNote();
+  fireEvent.click(slot.getByRole("button", { name: "Search in note" }));
+  fireEvent.keyDown(slot.getByRole("searchbox"), { key: "Escape" });
+  expect(slot.queryByRole("searchbox")).toBeNull();
+});
+
+it("copies one link with a log pointer even outside Debug, and handles an empty log", async () => {
+  const { slot, previewLog } = await previewPanel("a", "art/r1");
+  const write = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
+  const copy = () => fireEvent.click(slot.getByRole("button", { name: "Copy note link" }));
+  await act(async () => { copy(); });
+  expect(write).toHaveBeenCalledWith("/Moss/Notes/Test/Test.md\nMoss Preview feedback on machine files: /Moss/Preview Feedback/art.md");
+  previewLog.mockRejectedValueOnce(new Error("No reports for this workstream yet."));
+  await act(async () => { copy(); });
+  expect(write).toHaveBeenLastCalledWith("/Moss/Notes/Test/Test.md");
+});
+
+it("encodes a native note marker and escapes the title and pointer", async () => {
+  const { noteClipboard } = await import("./note-link");
+  const data = noteClipboard({ noteId: "abc", title: "A <B>", path: "/Users/example/Moss/Notes/A/A.md" }, "Log <path>");
+  expect(data.text).toBe("~/Moss/Notes/A/A.md\nLog <path>");
+  const doc = new DOMParser().parseFromString(data.html!, "text/html");
+  expect(doc.body.textContent).toBe("[[A <B>|abc]]Log <path>");
+  expect(JSON.parse(decodeURIComponent(doc.querySelector("span")!.dataset.mossNoteLink!))).toEqual({
+    noteId: "abc", noteTitle: "A <B>", wikiLink: "[[A <B>|abc]]",
+  });
 });

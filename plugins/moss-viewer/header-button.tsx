@@ -1,13 +1,12 @@
 import type { Ref } from "react";
 import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
-import { COARSE_POINTER_HEADER_ICON_BUTTON_CLASS } from "./components/ui/coarse-pointer-sizing";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
 
 export const HEADER_ICON_BUTTON_CLASS = [
   "inline-flex shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:bg-state-hover hover:text-foreground",
   "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50",
   "aria-pressed:bg-state-active aria-pressed:text-foreground",
-  COARSE_POINTER_HEADER_ICON_BUTTON_CLASS,
+  "size-7 rounded p-0 [&_[data-icon-root]]:size-4",
 ].join(" ");
 
 export function HeaderButton({ icon, label, disabled, pressed, buttonRef, onClick }: {
@@ -32,7 +31,11 @@ export function HeaderButton({ icon, label, disabled, pressed, buttonRef, onClic
           onClick={onClick}
           className={HEADER_ICON_BUTTON_CLASS}
         >
-          <Icon name={icon} fallback="MoreHorizontal" aria-hidden />
+          {icon === "Share" ? (
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M12 15V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4" />
+            </svg>
+          ) : <Icon name={icon} fallback="MoreHorizontal" className="size-4" aria-hidden />}
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom">{label}</TooltipContent>

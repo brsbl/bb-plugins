@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type RefObject } from "react";
 import {
   definePluginApp,
   experimental_Icon as Icon,
@@ -24,13 +24,13 @@ import {
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
 import { EDITOR_NOTE_CHANGED, asNoteChanged, createEditorBridge, fromFrame, type EditorBridge, type EditorBridgeOptions } from "./editor-bridge";
-import { usePreviewChoice } from "./preview-choice";
+import { readyToSwitch, usePreviewChoice } from "./preview-choice";
 import { PreviewTools } from "./preview-tools";
 import { EditorStatus, MossEditorFrame, type EditorNote } from "./editor-panel";
 import type * as Moss from "./vendor/moss-editor.contract.js";
 import { HeaderButton, HEADER_ICON_BUTTON_CLASS } from "./header-button";
-import { usePointerCoarse } from "./components/ui/hooks/use-pointer-coarse";
-import { ResponsiveDrawerShell } from "./components/ui/responsive-overlay";
+import { NoteFind, useNoteFind } from "./note-find";
+import { CopyNoteLink } from "./note-link";
 import { formatHomePathForDisplay } from "./lib/utils";
 import {
   assetHref,
@@ -67,8 +67,8 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function noteTitle(path: string): string {
-  return (path.split("/").at(-1) ?? path).replace(/\.(?:md|markdown)$/i, "");
+function noteTitle(note: MossNote): string {
+  return note.title || (note.path.split("/").at(-1) ?? note.path).replace(/\.(?:md|markdown)$/i, "") || "Untitled";
 }
 
 /** One note on one host, so state for a note never follows the tab to another. */
@@ -84,9 +84,6 @@ interface Kept {
   draft: Moss.MossDraft | null;
 }
 
-/** How long the path's tooltip says Copied. */
-const COPIED_MS = 1_500;
-
 function useElementWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(0);
@@ -100,191 +97,79 @@ function useElementWidth<T extends HTMLElement>() {
   return { ref, width };
 }
 
-function NotePath({ path }: { path: string }) {
-  const [hovered, setHovered] = useState(false);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), COPIED_MS);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-  const copyPath = () => {
-    void navigator.clipboard.writeText(path).then(
-      () => setCopied(true),
-      () => toast.error("Failed to copy file path"),
-    );
-  };
-  return (
-    <>
-      <Tooltip open={hovered || copied} onOpenChange={setHovered}>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label="Copy file path"
-            onClick={copyPath}
-            className={HEADER_ICON_BUTTON_CLASS}
-          >
-            <Icon name={copied ? "Check" : "FileText"} fallback="File" aria-hidden />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">{copied ? "Copied" : "Copy file path: " + formatHomePathForDisplay(path)}</TooltipContent>
-      </Tooltip>
-      <span role="status" className="sr-only">
-        {copied ? "File path copied" : ""}
-      </span>
-    </>
-  );
-}
-
-interface HeaderAction {
-  icon: string;
-  label: string;
-  disabled?: boolean;
-  onSelect: () => void;
-}
-
-function TouchNoteActions({
-  path,
-  actions,
-  readSelection,
-  onSendToAgent,
-}: {
-  path: string;
-  actions: HeaderAction[];
-  readSelection: () => Moss.MossSelection | null;
-  onSendToAgent?: (selection: Moss.MossSelection | null) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const selection = useRef<Moss.MossSelection | null>(null);
-  const changeOpen = (next: boolean) => {
-    if (next) selection.current = readSelection();
-    setOpen(next);
-  };
-  const copyPath = () => {
-    void navigator.clipboard.writeText(path).then(
-      () => toast.success("File path copied", { position: "bottom-center", duration: COPIED_MS }),
-      () => toast.error("Failed to copy file path"),
-    );
-  };
-  const sheetActions: HeaderAction[] = [
-    ...(onSendToAgent ? [{ icon: "MessageSquarePlus", label: "Send to agent", onSelect: () => onSendToAgent(selection.current) }] : []),
-    { icon: "Copy", label: "Copy file path", onSelect: copyPath },
-    ...actions,
-  ];
-  return (
-    <>
-      <button
-        type="button"
-        aria-label="Note actions"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => changeOpen(true)}
-        className={HEADER_ICON_BUTTON_CLASS}
-      >
-        <Icon name="MoreHorizontal" aria-hidden className="size-5" />
-      </button>
-      <ResponsiveDrawerShell open={open} onOpenChange={changeOpen} srLabel="Note actions">
-        <div className="flex min-h-11 shrink-0 items-center gap-2 px-4">
-          <span className="min-w-0 flex-1 truncate text-sm font-medium">{noteTitle(path)}</span>
-          <button
-            type="button"
-            aria-label="Close note actions"
-            onClick={() => changeOpen(false)}
-            className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground active:bg-state-active focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <Icon name="X" aria-hidden className="size-5" />
-          </button>
-        </div>
-        <div className="min-h-0 overflow-y-auto p-2">
-          {sheetActions.map((action) => (
-            <button
-              key={action.label}
-              type="button"
-              disabled={action.disabled}
-              onClick={() => {
-                changeOpen(false);
-                action.onSelect();
-              }}
-              className="flex min-h-12 w-full items-center gap-3 rounded-md px-4 py-2 text-left text-sm active:bg-state-active focus-visible:bg-state-hover focus-visible:outline-none disabled:opacity-50"
-            >
-              <Icon name={action.icon} fallback="MoreHorizontal" aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-              {action.label}
-            </button>
-          ))}
-        </div>
-      </ResponsiveDrawerShell>
-    </>
-  );
-}
-
-function NoteHeader({
-  path,
-  canGoBack,
-  status,
-  actions,
-  onBack,
-  onSendToAgent,
-  touchActions,
-  preview,
-}: {
-  path: string;
-  canGoBack: boolean;
-  /** The editor's save state. */
+function NoteHeader({ panel, note, onBack, onForward, status, onShare, preview, build, openInMoss, revealNote, restore }: {
+  panel: RefObject<HTMLDivElement | null>;
+  note: MossNote;
+  onBack?: () => void;
+  onForward?: () => void;
   status: Moss.MossEditorStatus | null;
-  /** The note's other actions: buttons beside Send to agent, or a menu when the panel is narrow. */
-  actions: HeaderAction[];
-  onBack: () => void;
-  onSendToAgent?: () => void;
-  touchActions?: ReactNode;
+  onShare?: () => void;
   preview?: ReactNode;
+  build?: string;
+  openInMoss: () => void;
+  revealNote: () => void;
+  restore?: () => void;
 }) {
   const { ref, width } = useElementWidth<HTMLDivElement>();
-  // Keep space for the save indicator and the gap between note and Preview actions.
-  const count = 1 + Number(canGoBack) + actions.length + Number(!!onSendToAgent) + (preview ? 3 : 0);
-  const narrow = width > 0 && width < count * (touchActions ? 40 : 32) + 24;
+  const find = useNoteFind(panel);
+  const title = noteTitle(note);
+  const parts = note.path.split("/");
+  const root = parts.indexOf("Notes", parts.indexOf("Moss") + 1);
+  const folders = root < 0 ? [] : parts.slice(root + 1, -2);
+  const compact = width > 0 && width < 520;
+  const searchOnly = find.open && width < 610;
+  const search = find.open && (
+    <NoteFind panel={panel} input={find.input} close={() => find.setOpen(false)} />
+  );
+
   return (
     <TooltipProvider delayDuration={300}>
-      <div
-        ref={ref}
-        role="group"
-        aria-label="Note controls"
-        className="flex h-11 shrink-0 items-center gap-1 whitespace-nowrap border-b border-border bg-surface-raised-solid px-2 text-foreground max-md:pointer-coarse:h-12"
-      >
-        {canGoBack && <HeaderButton icon="ChevronLeft" label="Back" onClick={onBack} />}
-        <NotePath path={path} />
-        {narrow && touchActions ? touchActions : <>
-          {!narrow && actions.map((action) => (
-            <HeaderButton key={action.label} icon={action.icon} label={action.label} disabled={action.disabled} onClick={action.onSelect} />
-          ))}
-          {onSendToAgent && <HeaderButton icon="MessageSquarePlus" label="Send to agent" onClick={onSendToAgent} />}
-          {narrow && (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <button type="button" aria-label="Note actions" className={HEADER_ICON_BUTTON_CLASS}>
-                  <Icon name="MoreHorizontal" aria-hidden />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                mobileTitle="Note actions"
-                className="min-w-44 p-1.5 [&_[role=menuitem]]:min-h-9 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:px-2.5 max-md:pointer-coarse:[&_[role=menuitem]]:min-h-11 max-md:pointer-coarse:[&_[role=menuitem]]:text-sm"
-              >
-                {actions.map((action) => (
-                  <DropdownMenuItem key={action.label} disabled={action.disabled} onSelect={action.onSelect}>
-                    <Icon name={action.icon} fallback="MoreHorizontal" aria-hidden /> {action.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </>}
-        <EditorStatus status={status} />
-        {preview && (
-          <div role="group" aria-label="Preview controls" className="ml-auto flex shrink-0 items-center gap-1">
-            {preview}
+      <div ref={ref} role="group" aria-label="Note controls"
+        className={"relative flex h-11 shrink-0 items-center whitespace-nowrap border-b border-border bg-[var(--canvas)] text-foreground " +
+          (compact ? "gap-0 px-1" : "gap-1.5 px-3")}>
+        {searchOnly ? search : <>
+          <div className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg bg-surface-raised-solid px-0.5">
+            <HeaderButton icon="ArrowLeft" label="Go back" disabled={!onBack} onClick={() => onBack?.()} />
+            <HeaderButton icon="ArrowRight" label="Go forward" disabled={!onForward} onClick={() => onForward?.()} />
           </div>
-        )}
+          <nav aria-label="Note location" title={formatHomePathForDisplay(note.path)}
+            className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden px-1 text-xs text-muted-foreground">
+            {folders.length > 0 && (!compact || width >= 360) && (
+              <span className="flex min-w-0 max-w-[50%] items-center gap-0.5">
+                <span className="truncate">{folders.join(" › ")}</span>
+                <Icon name="ChevronRight" className="size-3 shrink-0" aria-hidden />
+              </span>
+            )}
+            <span className="min-w-0 truncate">{title}</span>
+          </nav>
+          <EditorStatus status={status} />
+          {search || <HeaderButton icon="Search" label="Search in note" onClick={() => find.setOpen(true)} />}
+          <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border" />
+          <CopyNoteLink note={{ title, path: note.path, noteId: note.noteId }} build={build} hostId={note.hostId} />
+          <HeaderButton icon="Share" label="Share with Agent" disabled={!onShare} onClick={() => onShare?.()} />
+          {preview}
+          {note.canOpenInMoss && <HeaderButton icon="ExternalLink" label="Open in Moss" onClick={openInMoss} />}
+          <DropdownMenu modal={false}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" aria-label="More actions" className={HEADER_ICON_BUTTON_CLASS}>
+                    <Icon name="MoreHorizontal" className="size-4 rotate-90" aria-hidden />
+                  </button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">More actions</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end" mobileTitle="More actions" className="min-w-44 p-1.5 [&_[role=menuitem]]:min-h-9 [&_[role=menuitem]]:gap-2.5">
+              <DropdownMenuItem onSelect={revealNote}>
+                <Icon name="FolderOpen" aria-hidden /> Show in Finder
+              </DropdownMenuItem>
+              {restore && <DropdownMenuItem onSelect={restore}>
+                <Icon name="ArrowTurnBackward" aria-hidden /> Restore your last save from bb
+              </DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>}
       </div>
     </TooltipProvider>
   );
@@ -397,7 +282,7 @@ function MossViewerFrame(props: FrameProps) {
       )}
       <iframe
         ref={frameRef}
-        title={noteTitle(note.path)}
+        title={noteTitle(note)}
         src={frameSource(note.frameUrl, initialTheme)}
         sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         className={shown ? "block size-full border-0" : "invisible block size-full border-0"}
@@ -422,11 +307,10 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   navigateRef.current = bbNavigate;
   const theme = useCodeTheme().mode;
   const notesCache = useRef(new Map<string, { at: number; notes: Promise<MossNoteEntry[]> }>());
-  const [stack, setStack] = useState<{ note: MossNote | null; back: MossNote[] }>({ note: null, back: [] });
+  const [stack, setStack] = useState<{ note: MossNote | null; back: string[]; forward: string[] }>({ note: null, back: [], forward: [] });
   const canShare = props.sourceThreadId === undefined || (composer.scope.kind === "thread" && composer.scope.threadId === props.sourceThreadId);
   const [original, setOriginal] = useState(false);
   const [missing, setMissing] = useState<string | null>(null);
-  const touch = usePointerCoarse();
   // The open viewer's or editor's selection, read when the user sends the note to the agent.
   const selectionSource = useRef<(() => Moss.MossSelection | null) | null>(null);
   const setSelectionSource = useCallback((source: (() => Moss.MossSelection | null) | null) => {
@@ -496,7 +380,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
         if (read !== reads.current) return;
         if (result.moss) {
           setStack((current) => current.note && noteKey(current.note) === noteKey(result)
-            ? current : { note: result, back: [] });
+            ? current : { note: result, back: [], forward: [] });
         } else if (result.message !== null) setMissing(result.message);
         else setOriginal(true);
       },
@@ -521,33 +405,6 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     const safe = safeExternalUrl(url);
     if (safe !== null && !navigateRef.current.openUrl(safe)) window.open(safe, "_blank", "noopener,noreferrer");
   }, []);
-
-  const readNote = useCallback(async (hostId: string, path: string): Promise<MossNote | null> => {
-    const read = (reads.current += 1);
-    const raw = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null });
-    if (read !== reads.current) return null;
-    const result = await prepareOpenedNote(raw);
-    if (read !== reads.current) return null;
-    if (!result.moss) throw new Error(result.message ?? `${formatHomePathForDisplay(path)} is not a Moss note.`);
-    return result;
-  }, [prepareOpenedNote]);
-
-  const onNavigate = useCallback(
-    (from: MossNote, target: MossViewerTarget) => {
-      if (target.kind === "url") {
-        openUrl(target.url);
-        return;
-      }
-      void (async () => {
-        const entry = (await notesFor(from.hostId)).find((note) => note.id === target.noteId);
-        if (!entry) throw new Error("That note is not in ~/Moss/Notes.");
-        if (entry.path === from.path) return;
-        const next = await readNote(from.hostId, entry.path);
-        if (next) setStack((current) => ({ note: next, back: current.note ? [...current.back, current.note] : current.back }));
-      })().catch((error: unknown) => toast.error(`Couldn't open that note: ${messageOf(error)}`));
-    },
-    [notesFor, openUrl, readNote],
-  );
 
   // Explicit-host links (including pinned notes) carry no source thread.
   // Capture the opening composer once: bb can keep this editor mounted in the background.
@@ -714,12 +571,37 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       : <div role="status" className="p-4 text-sm">Loading preview…</div>;
   }
 
-  const back = () =>
-    setStack((current) =>
-      current.back.length === 0
-        ? current
-        : { note: current.back[current.back.length - 1]!, back: current.back.slice(0, -1) },
-    );
+  // History holds paths, not stale note contents. Resolve and re-read the
+  // destination before leaving, and let a newer request supersede this one.
+  const travel = async (direction: "back" | "forward" | "link", id?: string) => {
+    const read = ++reads.current;
+    const editor = preview.handle.current;
+    try {
+      const path = direction === "link"
+        ? (await notesFor(note.hostId)).find((entry) => entry.id === id)?.path
+        : stack[direction].at(-1);
+      if (read !== reads.current || path === note.path) return;
+      if (!path) throw new Error("That note is not in ~/Moss/Notes.");
+      const raw = await rpcRef.current.call("read", { kind: "host", path, hostId: note.hostId, environmentId: null });
+      if (read !== reads.current) return;
+      const next = await prepareOpenedNote(raw);
+      if (read !== reads.current || editor !== preview.handle.current) return;
+      if (!next.moss) throw new Error(next.message ?? "That note is no longer available.");
+      if (editorNote && (!editor || !(await readyToSwitch(editor)))) throw new Error("Finish saving this note first.");
+      if (read !== reads.current || editor !== preview.handle.current) return;
+      setStack({
+        note: next,
+        back: direction === "back" ? stack.back.slice(0, -1) : [...stack.back, note.path],
+        forward: direction === "link" ? [] : direction === "forward" ? stack.forward.slice(0, -1) : [...stack.forward, note.path],
+      });
+    } catch (error) {
+      if (read === reads.current) toast.error("Couldn't open that note: " + messageOf(error));
+    }
+  };
+  const onNavigate = (from: MossNote, target: MossViewerTarget) => {
+    if (target.kind === "url") openUrl(target.url);
+    else if (noteKey(from) === noteKey(note)) void travel("link", target.noteId);
+  };
 
   const keep = (target: EditorNote, kind: "receipt" | "draft", draft: Moss.MossDraft, version: string | null) =>
     rpcRef.current
@@ -731,7 +613,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       key={`${targetKey}\0${mount.count}\0${active?.id ?? ""}`}
       previewHandle={preview.handle}
       note={target}
-      title={noteTitle(target.path)}
+      title={noteTitle(target)}
       theme={theme}
       bridge={bridgeFor(target)}
       restoreDraft={mount.restore}
@@ -797,7 +679,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
 
   const sendToAgent = (selection: Moss.MossSelection | null) => {
     const target = note;
-    const title = noteTitle(target.path);
+    const title = noteTitle(target);
     const shared = sharedSelection(selection);
     rpcRef.current
       .call("shareNote", { hostId: target.hostId, path: target.path, title, noteId: target.noteId, selection: shared })
@@ -808,25 +690,15 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       .catch((error: unknown) => toast.error(`Couldn't send this note to the agent: ${messageOf(error)}`));
   };
 
-  const actions: HeaderAction[] = [
-    ...(restorable ? [{ icon: "ArrowTurnBackward", label: "Restore your last save from bb", onSelect: restoreLastSave }] : []),
-    { icon: "FolderOpen", label: touch ? "Show in Finder on Mac" : "Show in Finder", onSelect: revealNote },
-    ...(note.canOpenInMoss
-      ? [{ icon: "ExternalLink", label: touch ? "Open in Moss on Mac" : "Open in Moss", onSelect: openInMoss }] : []),
-  ];
   const renderHeader = (tools?: ReactNode) => (
     <NoteHeader
-      path={note.path}
-      canGoBack={stack.back.length > 0}
+      key={fallbackKey!} panel={panelRef} note={note}
       status={editorNote ? editorState.status : null}
-      actions={actions}
-      onBack={back}
-      onSendToAgent={canShare ? () => sendToAgent(readSelection()) : undefined}
-      preview={tools}
-      touchActions={touch && (
-        <TouchNoteActions key={key} path={note.path} actions={actions} readSelection={readSelection}
-          onSendToAgent={canShare ? sendToAgent : undefined} />
-      )}
+      onBack={stack.back.length ? () => travel("back") : undefined}
+      onForward={stack.forward.length ? () => travel("forward") : undefined}
+      onShare={canShare ? () => sendToAgent(readSelection()) : undefined}
+      preview={tools} build={active?.id} openInMoss={openInMoss} revealNote={revealNote}
+      restore={restorable ? restoreLastSave : undefined}
     />
   );
 
