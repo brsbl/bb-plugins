@@ -166,10 +166,10 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       await bb.storage.kv.set(key, build);
       return { build };
     },
-    previewLog: ({ hostId, build, report }) => {
+    previewLog: ({ hostId, build, ...request }) => {
       const match = previews.find((p) => p.build.id === build);
       if (!match) throw new Error("Preview build unavailable. Reopen the note to refresh builds.");
-      return host.call("previewLog", { stream: match.build.stream, build, ...(report ? { report } : {}) }, { hostId });
+      return host.call("previewLog", { stream: match.build.stream, build, ...request }, { hostId });
     },
     read: async (input) => {
       const target = await locate(input);

@@ -81,8 +81,67 @@ export function pick(overlay: HTMLElement, point: Point, end = point): Mark {
   const box = { x: left, y: top, width: Math.max(2, right - left), height: Math.max(2, bottom - top) };
   const scroll = target?.ownerDocument.scrollingElement;
   const pair = (a: number, b: number) => Math.round(a) + "," + Math.round(b);
+  const offset = region && rect ? "; offset " + pair(left - (x + rect.left * sx - area.left), top - (y + rect.top * sy - area.top)) : "";
   const location = (region ? "Region" : "Element") + " at " + pair(left, top) + " size " + pair(box.width, box.height) +
-    " in " + pair(area.width, area.height) + " px; scroll " + pair(scroll?.scrollLeft ?? 0, scroll?.scrollTop ?? 0);
+    " in " + pair(area.width, area.height) + " px; scroll " + pair(scroll?.scrollLeft ?? 0, scroll?.scrollTop ?? 0) + offset;
   parts.push(target ? pathTo(target) : "Panel");
   return { target: parts.join(" :: ").slice(-1024), box, location };
+}
+
+// Markdown can be hand-edited. Only resolve paths the picker can generate,
+// never arbitrary selectors, and never search outside the current note.
+const segment = /^[a-zA-Z][\w-]*(?::nth-of-type\(\d+\)|\[data-(?:testid|qa)="[\w.-]{1,80}"\])?$/;
+
+function resolve(root: ParentNode, path: string) {
+  const parts = path.split(" > ");
+  if (parts.length > 6 || !parts.every((p) => segment.test(p))) return null;
+  // A panel can reopen under different bb ancestors. Drop the outermost
+  // segments only while the remaining path identifies exactly one element.
+  while (parts.length) {
+    const matches = root.querySelectorAll(parts.join(" > "));
+    if (matches.length) return matches.length === 1 ? matches[0] : null;
+    parts.shift();
+  }
+  return null;
+}
+
+export function reportBox(content: HTMLElement, report: Pick<Mark, "target" | "location">): Box | null {
+  const area = content.getBoundingClientRect();
+  if (report.location === "Entire panel") return { x: 0, y: 0, width: area.width, height: area.height };
+  const paths = report.target.split(" :: ");
+  let root: ParentNode = content;
+  let x = -area.left, y = -area.top, sx = 1, sy = 1;
+  let target: Element | null = null;
+  for (const [i, path] of paths.entries()) {
+    target = resolve(root, path);
+    if (!target || i === paths.length - 1) break;
+    if (target.tagName === "IFRAME") {
+      const frame = target as HTMLIFrameElement;
+      if (!frame.contentDocument) return null;
+      const rect = frame.getBoundingClientRect();
+      x += rect.left * sx;
+      y += rect.top * sy;
+      sx *= rect.width / (frame.offsetWidth || rect.width || 1);
+      sy *= rect.height / (frame.offsetHeight || rect.height || 1);
+      const style = frame.ownerDocument.defaultView?.getComputedStyle(frame);
+      x += (frame.clientLeft + (parseFloat(style?.paddingLeft || "") || 0)) * sx;
+      y += (frame.clientTop + (parseFloat(style?.paddingTop || "") || 0)) * sy;
+      root = frame.contentDocument;
+    } else if (target.shadowRoot) root = target.shadowRoot;
+    else return null;
+  }
+  const rect = target?.getBoundingClientRect();
+  const region = report.location.match(/^Region at (\d+),(\d+) size (\d+),(\d+) in (\d+),(\d+)/);
+  const offset = report.location.match(/; offset (-?\d+),(-?\d+)$/);
+  if (region && !offset && +region[5] > 0 && +region[6] > 0) {
+    // Earlier region reports recorded panel dimensions, but no target offset.
+    return { x: +region[1] * area.width / +region[5], y: +region[2] * area.height / +region[6],
+      width: +region[3], height: +region[4] };
+  }
+  if (!rect || !rect.width || !rect.height) return null;
+  x += rect.left * sx;
+  y += rect.top * sy;
+  return region && offset
+    ? { x: x + +offset[1], y: y + +offset[2], width: +region[3], height: +region[4] }
+    : { x, y, width: rect.width * sx, height: rect.height * sy };
 }

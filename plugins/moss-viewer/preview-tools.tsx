@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from "react";
 import { experimental_Icon as Icon, useRpc } from "@get-bb/plugin-sdk/app";
-import type { PreviewBuild, rpcContract } from "./contract";
+import { PreviewPins } from "./preview-pins";
+import type { PreviewBuild, PreviewReport, rpcContract } from "./contract";
 import { pick, type Mark } from "./preview-pick";
 
 type Props = {
@@ -19,6 +20,11 @@ const describe = (error: unknown) => error instanceof Error ? error.message : "T
 
 export function PreviewTools({ children, builds, active, hostId, path, busy, error, select }: Props) {
   const rpc = useRpc<typeof rpcContract>();
+  const latest = useRef(rpc);
+  latest.current = rpc;
+  const content = useRef<HTMLDivElement>(null);
+  const [reports, setReports] = useState<PreviewReport[]>([]);
+  const [visible, setVisible] = useState(true);
   const [debug, setDebug] = useState(false);
   const [message, setMessage] = useState("");
   const [fallback, setFallback] = useState("");
@@ -34,6 +40,21 @@ export function PreviewTools({ children, builds, active, hostId, path, busy, err
   const key = useRef("");
   const saving = useRef(false);
   const mark = selected ?? preview;
+
+  // PreviewTools is keyed by note and build. Preserve saves that beat the initial read.
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    latest.current.call("previewLog", { hostId, build: active.id, historyFor: path }).then(
+      ({ reports = [] }) => {
+        if (!live) return;
+        const saved = new Set(reports.map((report) => report.key));
+        setReports((current) => [...reports, ...current.filter((report) => !saved.has(report.key))]);
+      },
+      () => { if (live) setMessage("Could not load saved pins"); },
+    );
+    return () => { live = false; };
+  }, [hostId, path, active?.id]);
 
   useEffect(() => {
     if (debug && !selected) overlay.current?.focus();
@@ -74,10 +95,10 @@ export function PreviewTools({ children, builds, active, hostId, path, busy, err
     setWriting(true);
     setProblem("");
     try {
-      await rpc.call("previewLog", {
-        hostId, build: active.id,
-        report: { key: key.current, note: path, target: selected.target, location: selected.location, comment: comment.trim() },
-      });
+      const report = { key: key.current, note: path, target: selected.target, location: selected.location, comment: comment.trim() };
+      await rpc.call("previewLog", { hostId, build: active.id, report });
+      setReports((current) => current.some((r) => r.key === report.key) ? current : [...current, report]);
+      setVisible(true);
       saving.current = false;
       close();
       setMessage("Report saved");
@@ -123,10 +144,15 @@ export function PreviewTools({ children, builds, active, hostId, path, busy, err
             {build.stream === "bundled" ? "Bundled" : build.stream + " · " + build.version}
           </option>)}
         </select>
+        {reports.length > 0 && <button type="button" className={action} aria-pressed={visible}
+          aria-label={visible ? "Hide report pins" : "Show report pins"} disabled={!!selected}
+          onClick={() => setVisible(!visible)}>
+          {visible ? "Hide pins" : "Show pins"}
+        </button>}
         <button type="button" ref={debugButton} className={action} aria-pressed={debug} disabled={!active || busy || writing || !!selected}
           onClick={() => {
             if (debug) close();
-            else { setDebug(true); setMessage(""); setProblem(""); setFallback(""); }
+            else { setVisible(true); setDebug(true); setMessage(""); setProblem(""); setFallback(""); }
           }}>
           <Icon name="Bug" fallback="MessageSquare" className="size-4" aria-hidden />
           {debug && !selected ? "Cancel" : "Debug"}
@@ -141,7 +167,7 @@ export function PreviewTools({ children, builds, active, hostId, path, busy, err
       {message && <span role="status" className="py-1 text-sm">{message}</span>}
     </div>
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col" inert={busy}>{children}</div>
+      <div ref={content} className="flex min-h-0 flex-1 flex-col" inert={busy}>{children}</div>
       {debug && <div data-preview-layer="" className="pointer-events-none absolute inset-0 z-50"
         onKeyDown={(event) => {
           if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
@@ -177,25 +203,26 @@ export function PreviewTools({ children, builds, active, hostId, path, busy, err
           {mark && <div className="absolute rounded-sm border-2 border-foreground bg-foreground/10" style={{
             left: mark.box.x, top: mark.box.y, width: mark.box.width, height: mark.box.height,
           }} />}
-          {!selected && <span className="absolute inset-x-2 bottom-3 mx-auto w-fit rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground shadow-sm">
+          {!selected && <span className="absolute inset-x-2 bottom-3 mx-auto w-fit rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
             Select an element or drag over an area
           </span>}
         </div>
-        {selected && <form aria-label="Report a Preview bug" className="pointer-events-auto absolute inset-x-2 mx-auto max-h-full max-w-sm overflow-auto rounded-lg border border-border bg-background p-3 text-foreground shadow-lg"
+        {selected && <form aria-label="Report a Preview bug" className="pointer-events-auto absolute inset-x-2 mx-auto max-h-full max-w-sm overflow-auto rounded-lg border border-border bg-surface-raised-solid p-3 text-foreground shadow-lg"
           style={selected.box.y < (overlay.current?.clientHeight ?? 0) / 2 ? { bottom: 4 } : { top: 4 }}
           onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <textarea aria-label="What went wrong?" placeholder="What went wrong?" autoFocus rows={3} maxLength={4000}
-            className="block w-full resize-y rounded-md border border-border bg-background p-2 text-sm"
+            className="block w-full resize-y rounded-md border border-border bg-[var(--canvas)] p-2 text-sm"
             value={comment} disabled={writing}
             onChange={(e) => setComment(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); } }} />
           {problem && <p role="alert" className="my-1 break-words text-sm">{problem}</p>}
           <div className="mt-2 flex justify-end gap-2">
             <button className={action} type="button" disabled={writing} onClick={close}>Cancel</button>
-            <button className="min-h-8 rounded-md bg-foreground px-3 text-sm text-background hover:opacity-90 disabled:opacity-50" disabled={writing || !comment.trim()} type="submit">{writing ? "Saving…" : "Save report"}</button>
+            <button className="min-h-8 rounded-md bg-primary px-3 text-sm text-primary-foreground hover:opacity-90 disabled:opacity-50" disabled={writing || !comment.trim()} type="submit">{writing ? "Saving…" : "Save report"}</button>
           </div>
         </form>}
       </div>}
+      {visible && !selected && reports.length > 0 && <PreviewPins key={String(debug)} content={content} reports={reports} />}
     </div>
   </>;
 }

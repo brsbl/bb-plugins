@@ -166,9 +166,9 @@ export const previewReport = z.object({
 }).strict();
 export type PreviewReport = z.infer<typeof previewReport>;
 export const previewLogInput = z.object({
-  stream: previewSlug, build: id, report: previewReport.optional(),
+  stream: previewSlug, build: id, report: previewReport.optional(), historyFor: filePath.optional(),
 }).strict();
-const previewLogOutput = z.object({ path: filePath });
+const previewLogOutput = z.object({ path: filePath, reports: z.array(previewReport).optional() });
 
 export const hostContract = defineRpcContract({
   previewLog: { input: previewLogInput, output: previewLogOutput },
@@ -247,7 +247,7 @@ export const rpcContract = defineRpcContract({
     output: z.object({ build: id.nullable() }),
   },
   previewLog: {
-    input: z.object({ hostId: id, build: id, report: previewReport.optional() }).strict(),
+    input: z.object({ hostId: id, build: id, report: previewReport.optional(), historyFor: filePath.optional() }).strict(),
     output: previewLogOutput,
   },
   /**

@@ -35,6 +35,8 @@ it("accumulates reports across builds, deduplicates retries and returns just the
 it("restores saved markers only for this note and build without changing the log", async () => {
   const first = report();
   const query = { ...art, historyFor: first.note };
+  await expect(previewLog(root, query)).resolves.toMatchObject({ reports: [] });
+  await expect(previewLog(root, art)).rejects.toThrow("No reports");
   const { path } = await previewLog(root, { ...art, report: first });
   await previewLog(root, { ...art, report: { ...report(), note: "Other.md" } });
   await previewLog(root, { ...art, build: "art/r2", report: report() });
