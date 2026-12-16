@@ -202,6 +202,32 @@ it("requires an explicit replacement for a missing build", async () => {
   await waitFor(() => expect(slot.container.querySelector("iframe")?.src).toContain("/art/frame.html"));
 });
 
+it("keeps Debug surfaces opaque inside a transparent side panel", async () => {
+  const { slot } = await previewPanel("a");
+  slot.container.style.setProperty("--background", "transparent");
+  fireEvent.click(slot.getByText("Debug"));
+  const picker = slot.getByRole("button", { name: /Pick an element/ });
+  fireEvent.keyDown(picker, { key: "Enter" });
+  // The plugin's Tailwind sheet is not loaded in jsdom. Assert its solid color tokens.
+  expect(slot.getByRole("form").classList.contains("bg-surface-raised-solid")).toBe(true);
+  expect(slot.getByRole("textbox").classList.contains("bg-[var(--canvas)]")).toBe(true);
+  expect(slot.getByText("Save report").classList.contains("text-primary-foreground")).toBe(true);
+});
+
+it("leaves a readable marker on save, including while picking the next target", async () => {
+  const { slot } = await previewPanel("a");
+  fireEvent.click(slot.getByText("Debug"));
+  fireEvent.keyDown(slot.getByRole("button", { name: /Pick an element/ }), { key: "Enter" });
+  fireEvent.change(slot.getByRole("textbox"), { target: { value: "Check this edge" } });
+  fireEvent.click(slot.getByText("Save report"));
+  const marker = await waitFor(() => slot.getByRole("button", { name: "Report 1" }));
+  fireEvent.click(marker);
+  expect(slot.getByText("Check this edge")).toBeTruthy();
+  fireEvent.click(slot.getByText("Debug"));
+  expect(slot.getByRole("button", { name: "Report 1" })).toBeTruthy();
+  expect(slot.getByRole("button", { name: /Pick an element/ })).toBeTruthy();
+});
+
 it("keeps failed reports editable, retries with the same key and copies only the Markdown pointer", async () => {
   const { slot, previewLog } = await previewPanel("a", "art/r1");
   const write = vi.fn().mockResolvedValue(undefined);

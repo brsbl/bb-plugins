@@ -32,6 +32,17 @@ it("accumulates reports across builds, deduplicates retries and returns just the
   await expect(previewLog(root, { stream: "other", build: "other/r1" })).rejects.toThrow("No reports");
 });
 
+it("restores saved markers only for this note and build without changing the log", async () => {
+  const first = report();
+  const query = { ...art, historyFor: first.note };
+  const { path } = await previewLog(root, { ...art, report: first });
+  await previewLog(root, { ...art, report: { ...report(), note: "Other.md" } });
+  await previewLog(root, { ...art, build: "art/r2", report: report() });
+  const original = await readFile(path, "utf8");
+  expect(await previewLog(root, query)).toEqual({ path, reports: [first] });
+  expect(await readFile(path, "utf8")).toBe(original);
+});
+
 it("refuses traversal and linked feedback files without touching their targets", async () => {
   const file = join(root, "original.md");
   const directory = join(root, "Preview Feedback");
