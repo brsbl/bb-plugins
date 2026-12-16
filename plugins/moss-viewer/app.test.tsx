@@ -139,7 +139,7 @@ const previews = ["bundled", "art", "map"].map((stream) => ({
 
 async function previewPanel(threadId: string, selected = "bundled/r1") {
   const app = await loadPluginApp(() => import("./app"));
-  const previewChoice = vi.fn(({ build }: { build?: string }) => ({ build: build ?? selected }));
+  const previewChoice = vi.fn((input: unknown) => ({ build: (input as { build?: string }).build ?? selected }));
   const previewLog = vi.fn().mockResolvedValue({ path: "/Moss/Preview Feedback/art.md" });
   const path = "/Moss/Notes/Test/Test.md";
   const slot = renderSlot(app.fileOpeners[0]!, {

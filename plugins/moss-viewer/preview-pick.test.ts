@@ -1,0 +1,33 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import { pick } from "./preview-pick";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+  Reflect.deleteProperty(document, "elementFromPoint");
+});
+
+it("selects through the viewer without collecting note text, field values or unrelated content", () => {
+  const frame = document.createElement("iframe");
+  const overlay = document.createElement("div");
+  document.body.append(frame, overlay);
+  const editor = frame.contentDocument!;
+  const button = editor.createElement("button");
+  button.setAttribute("data-testid", "expand");
+  button.textContent = "Do not include note text";
+  editor.body.append(button);
+  document.elementFromPoint = () => frame;
+  editor.elementFromPoint = () => button;
+  vi.spyOn(frame, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 100, 500, 300));
+  vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 15, 40, 20));
+  vi.spyOn(overlay, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 50, 500, 350));
+  const picked = pick(overlay, { x: 30, y: 70 });
+  expect(picked.target).toContain('button[data-testid="expand"]');
+  expect(picked.target).not.toContain("Do not include");
+  expect(picked.box).toEqual({ x: 10, y: 65, width: 40, height: 20 });
+  expect(overlay.style.pointerEvents).toBe("");
+  expect(pick(overlay, { x: 100, y: 120 }, { x: 30, y: 70 }).box).toEqual({ x: 30, y: 70, width: 70, height: 50 });
+  Object.defineProperty(frame, "contentDocument", { value: null });
+  expect(pick(overlay, { x: 30, y: 70 }).target).toBe("iframe:nth-of-type(1)");
+});

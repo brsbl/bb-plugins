@@ -63,6 +63,7 @@ function createHost(openForEditing?: (path: string) => Promise<unknown>) {
         openInMoss: (input) => openInMoss(input),
         revealNote,
         watchNote: async () => ({ version: "v" }),
+        previewLog: async () => ({ path: "/Moss/Preview Feedback/test.md" }),
         ...editor.handlers,
       },
       dispose: editor.dispose,
