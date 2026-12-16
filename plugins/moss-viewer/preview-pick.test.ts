@@ -42,5 +42,5 @@ it("selects through the viewer without collecting note text, field values or unr
   expect(reportBox(content, region)?.y).toBe(30);
   expect(reportBox(content, { target: "iframe :: body *", location: picked.location })).toBeNull();
   Object.defineProperty(frame, "contentDocument", { value: null });
-  expect(pick(overlay, { x: 30, y: 70 }).target).toBe("iframe:nth-of-type(1)");
+  expect(pick(overlay, { x: 30, y: 70 }).target).toBe("div:nth-of-type(1) > iframe:nth-of-type(1)");
 });

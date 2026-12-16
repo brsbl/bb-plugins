@@ -42,16 +42,24 @@ export function PreviewPins({ content, reports }: {
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
     const changes = new MutationObserver(schedule);
     const events = new AbortController();
+    const observed = new WeakSet<HTMLElement>();
     function observe(node: HTMLElement) {
+      if (observed.has(node)) return;
+      observed.add(node);
       const scrollRoot = node === root ? node : node.ownerDocument;
-      scrollRoot.addEventListener("scroll", schedule, { capture: true, signal: events.signal });
+      const options = { capture: true, signal: events.signal };
+      scrollRoot.addEventListener("scroll", schedule, options);
+      scrollRoot.addEventListener("load", (event) => {
+        const el = event.target as Element | null;
+        if (el?.tagName === "IFRAME") {
+          const nested = (el as HTMLIFrameElement).contentDocument?.documentElement;
+          if (nested) observe(nested);
+        }
+        schedule();
+      }, options);
       resize?.observe(node);
       changes.observe(node, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["style", "class", "hidden"] });
       for (const child of node.querySelectorAll("iframe")) {
-        child.addEventListener("load", () => {
-          if (child.contentDocument?.documentElement) observe(child.contentDocument.documentElement);
-          schedule();
-        }, { signal: events.signal });
         if (child.contentDocument?.documentElement) observe(child.contentDocument.documentElement);
       }
     }
@@ -84,7 +92,8 @@ export function PreviewPins({ content, reports }: {
       </button>
     ))}
     {current && <div role="tooltip"
-      className="absolute z-10 max-h-full w-64 max-w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-surface-raised-solid p-3 text-sm text-foreground shadow-lg"
+      className={`absolute z-10 max-h-[40%] w-64 max-w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-surface-raised-solid p-3 text-sm text-foreground shadow-lg ${open === current.index ? "pointer-events-auto" : ""}`}
+      onMouseDown={(event) => event.preventDefault()}
       style={{ left: Math.max(0, Math.min(current.left, (layer.current?.clientWidth ?? 0) - 256)),
         ...(current.top < (layer.current?.clientHeight ?? 0) / 2 ? { top: current.top + 30 } : { bottom: "calc(100% - " + (current.top - 6) + "px)" }) }}>
       {reports[current.index].comment}
