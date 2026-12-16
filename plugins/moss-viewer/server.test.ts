@@ -588,7 +588,7 @@ describe("development preview routing", () => {
       })));
     try {
       const h = await setup();
-      const choose = (threadId: string, build?: string) => h.behavior.callRpc("previewChoice", { threadId, build });
+      const choose = (threadId: string, build?: string) => h.behavior.callRpc("previewChoice", { threadId, ...(build ? { build } : {}) });
       await choose("a", "art/r1");
       await choose("b", "writing/r1");
       expect(await choose("a")).toEqual({ build: "art/r1" });
