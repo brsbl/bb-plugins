@@ -28,7 +28,7 @@ import { readyToSwitch, usePreviewChoice } from "./preview-choice";
 import { PreviewTools } from "./preview-tools";
 import { EditorStatus, MossEditorFrame, type EditorNote } from "./editor-panel";
 import type * as Moss from "./vendor/moss-editor.contract.js";
-import { HeaderButton, HEADER_ICON_BUTTON_CLASS } from "./header-button";
+import { HeaderButton, HEADER_ICON_BUTTON_CLASS, ShareIcon } from "./header-button";
 import { NoteFind, useNoteFind } from "./note-find";
 import { CopyNoteLink } from "./note-link";
 import { formatHomePathForDisplay } from "./lib/utils";
@@ -147,7 +147,7 @@ function NoteHeader({ panel, note, onBack, onForward, status, onShare, preview, 
           {search || <HeaderButton icon="Search" label="Search in note" onClick={() => find.setOpen(true)} />}
           <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border" />
           <CopyNoteLink note={{ title, path: note.path, noteId: note.noteId }} build={build} hostId={note.hostId} />
-          <HeaderButton icon="Share" label="Share with Agent" disabled={!onShare} onClick={() => onShare?.()} />
+          <HeaderButton icon={<ShareIcon />} label="Share with Agent" disabled={!onShare} onClick={() => onShare?.()} />
           {preview}
           {note.canOpenInMoss && <HeaderButton icon="ExternalLink" label="Open in Moss" onClick={openInMoss} />}
           <DropdownMenu modal={false}>

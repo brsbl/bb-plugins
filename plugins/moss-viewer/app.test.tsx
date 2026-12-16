@@ -365,7 +365,7 @@ it("copies one link with a log pointer even outside Debug, and handles an empty 
 
 it("encodes a native note marker and escapes the title and pointer", async () => {
   const { noteClipboard } = await import("./note-link");
-  const data = noteClipboard({ noteId: "abc", title: "A <B>", path: "/Users/example/Moss/Notes/A/A.md" }, "Log <path>");
+  const data = noteClipboard({ noteId: "abc", title: "A <B>", path: "/Users/alex/Moss/Notes/A/A.md" }, "Log <path>");
   expect(data.text).toBe("~/Moss/Notes/A/A.md\nLog <path>");
   const doc = new DOMParser().parseFromString(data.html!, "text/html");
   expect(doc.body.textContent).toBe("[[A <B>|abc]]Log <path>");

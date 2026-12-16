@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactElement, Ref } from "react";
 import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
 
@@ -9,8 +9,16 @@ export const HEADER_ICON_BUTTON_CLASS = [
   "size-7 rounded p-0 [&_[data-icon-root]]:size-4",
 ].join(" ");
 
+export function ShareIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 15V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4" />
+    </svg>
+  );
+}
+
 export function HeaderButton({ icon, label, disabled, pressed, buttonRef, onClick }: {
-  icon: string;
+  icon: string | ReactElement;
   label: string;
   disabled?: boolean;
   pressed?: boolean;
@@ -26,16 +34,12 @@ export function HeaderButton({ icon, label, disabled, pressed, buttonRef, onClic
           aria-label={label}
           aria-pressed={pressed}
           disabled={disabled}
-          // Keep the note selection for Send to agent.
+          // Keep the note selection for Share with Agent.
           onMouseDown={(event) => event.preventDefault()}
           onClick={onClick}
           className={HEADER_ICON_BUTTON_CLASS}
         >
-          {icon === "Share" ? (
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M12 15V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4" />
-            </svg>
-          ) : <Icon name={icon} fallback="MoreHorizontal" className="size-4" aria-hidden />}
+          {typeof icon === "string" ? <Icon name={icon} fallback="MoreHorizontal" className="size-4" aria-hidden /> : icon}
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom">{label}</TooltipContent>
