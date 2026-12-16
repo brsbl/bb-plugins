@@ -149,7 +149,7 @@ async function previewPanel(threadId: string | null, selected = "bundled/r1", co
       moss: true, hostId: "files", path, markdown: "# Test", layout: null, noteId: null, modifiedMs: 1,
       version: "v1", frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets", editor: null, preview: previews,
     }),
-    previewChoice, previewLog: (input: { historyFor?: string }) => input.historyFor
+    previewChoice, previewLog: (input: unknown) => (input as { historyFor?: string }).historyFor
       ? { path: "/Moss/Preview Feedback/art.md", reports: [] }
       : previewLog(input), watchNote: () => ({ version: "v1" }),
   } });
