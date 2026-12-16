@@ -15,11 +15,11 @@ export function usePreviewChoice(thread: string | undefined, builds: PreviewBuil
   const latest = useRef(rpc);
   latest.current = rpc;
   const handle = useRef<MossEditorHandle | null>(null);
-  const [choice, setChoice] = useState<{ thread: string; id: string | null }>();
+  const [choice, setChoice] = useState<{ thread: string | undefined; id: string | null }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
-  const enabled = !!thread && !!builds?.length;
+  const enabled = !!builds?.length;
   useEffect(() => {
     if (!enabled || !thread) return;
     let live = true;
@@ -31,10 +31,12 @@ export function usePreviewChoice(thread: string | undefined, builds: PreviewBuil
     return () => { live = false; };
   }, [enabled, thread, retry]);
 
-  const loaded = choice && choice.thread === thread;
-  const active = loaded ? builds?.find((b) => b.id === choice.id) : undefined;
+  // A standalone panel has no preference to read or write. Keep its choice local.
+  const loaded = !thread || choice?.thread === thread;
+  const selected = choice?.thread === thread ? choice?.id : undefined;
+  const active = !thread && !selected ? builds?.[0] : builds?.find((b) => b.id === selected);
   async function select(id: string, editable: boolean) {
-    if (!thread || busy || !builds?.some((b) => b.id === id)) return;
+    if (busy || !builds?.some((b) => b.id === id)) return;
     setError("");
     setBusy(true);
     try {
@@ -44,7 +46,9 @@ export function usePreviewChoice(thread: string | undefined, builds: PreviewBuil
         return;
       }
       if (editor !== handle.current) return;
-      const { build } = await latest.current.call("previewChoice", { threadId: thread, build: id });
+      const { build } = thread
+        ? await latest.current.call("previewChoice", { threadId: thread, build: id })
+        : { build: id };
       if (editor && (editor !== handle.current || editor.status !== "clean")) {
         setError("New edits kept this build open. Save and switch again.");
         return;

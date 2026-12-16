@@ -137,14 +137,14 @@ const previews = ["bundled", "art", "map"].map((stream) => ({
   editor: { frameUrl: "/" + stream + "/editor.html", htmlFrameUrl: "/html" },
 }));
 
-async function previewPanel(threadId: string, selected = "bundled/r1") {
+async function previewPanel(threadId: string | null, selected = "bundled/r1", composerThread: string | null = null) {
   const app = await loadPluginApp(() => import("./app"));
   const previewChoice = vi.fn((input: unknown) => ({ build: (input as { build?: string }).build ?? selected }));
   const previewLog = vi.fn().mockResolvedValue({ path: "/Moss/Preview Feedback/art.md" });
   const path = "/Moss/Notes/Test/Test.md";
   const slot = renderSlot(app.fileOpeners[0]!, {
-    path, source: { kind: "host", threadId, projectId: null, environmentId: null }, Original: () => null,
-  }, { rpc: {
+    path, source: { kind: "host", threadId, experimental_hostId: "files", projectId: null, environmentId: null }, Original: () => null,
+  }, { context: { threadId: composerThread }, rpc: {
     read: () => ({
       moss: true, hostId: "files", path, markdown: "# Test", layout: null, noteId: null, modifiedMs: 1,
       version: "v1", frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets", editor: null, preview: previews,
@@ -169,6 +169,28 @@ it("loads different actual frame URLs by thread, switching one without disturbin
   await waitFor(() => expect(url(a)).toContain("/bundled/frame.html"));
   expect(a.previewChoice).toHaveBeenLastCalledWith({ threadId: "a", build: "bundled/r1" });
   expect(url(b)).toContain("/map/frame.html");
+});
+
+it("shows Debug on a pinned host note and keeps its opening thread even when the composer moves", async () => {
+  const { slot, select, previewChoice } = await previewPanel(null, "art/r1", "opening");
+  expect(slot.getByText("Debug")).toBeTruthy();
+  expect(slot.getByText("Copy log link")).toBeTruthy();
+  expect(select.value).toBe("art/r1");
+  expect(previewChoice).toHaveBeenCalledWith({ threadId: "opening" });
+  await slot.setComposerScope({ kind: "thread", threadId: "another" });
+  fireEvent.change(select, { target: { value: "map/r1" } });
+  await waitFor(() => expect(select.value).toBe("map/r1"));
+  expect(previewChoice).toHaveBeenLastCalledWith({ threadId: "opening", build: "map/r1" });
+});
+
+it("keeps standalone preview controls usable without writing a global build preference", async () => {
+  const { slot, select, previewChoice } = await previewPanel(null);
+  expect(select.value).toBe("bundled/r1");
+  fireEvent.change(select, { target: { value: "art/r1" } });
+  await waitFor(() => expect(select.value).toBe("art/r1"));
+  expect(previewChoice).not.toHaveBeenCalled();
+  fireEvent.click(slot.getByText("Debug"));
+  expect(slot.getByRole("button", { name: /Pick an element/ })).toBeTruthy();
 });
 
 it("requires an explicit replacement for a missing build", async () => {

@@ -691,7 +691,10 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     [notesFor, openUrl, readNote],
   );
 
-  const preview = usePreviewChoice(props.sourceThreadId ?? props.panelThreadId, stack.note?.preview);
+  // Explicit-host links (including pinned notes) carry no source thread.
+  // Capture the opening composer once: bb can keep this editor mounted in the background.
+  const [openingThread] = useState(() => composer.scope.kind === "thread" ? composer.scope.threadId : undefined);
+  const preview = usePreviewChoice(props.sourceThreadId ?? props.panelThreadId ?? openingThread, stack.note?.preview);
   const active = preview.active;
   const note = useMemo(() => {
     const source = stack.note;
