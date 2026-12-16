@@ -28,10 +28,10 @@ import { usePreviewChoice } from "./preview-choice";
 import { PreviewTools } from "./preview-tools";
 import { EditorStatus, MossEditorFrame, type EditorNote } from "./editor-panel";
 import type * as Moss from "./vendor/moss-editor.contract.js";
-import { COARSE_POINTER_COMPACT_ICON_BUTTON_CLASS, COARSE_POINTER_TEXT_SM_CLASS } from "./components/ui/coarse-pointer-sizing";
+import { HeaderButton, HEADER_ICON_BUTTON_CLASS } from "./header-button";
 import { usePointerCoarse } from "./components/ui/hooks/use-pointer-coarse";
 import { ResponsiveDrawerShell } from "./components/ui/responsive-overlay";
-import { cn, formatHomePathForDisplay } from "./lib/utils";
+import { formatHomePathForDisplay } from "./lib/utils";
 import {
   assetHref,
   frameSource,
@@ -84,12 +84,6 @@ interface Kept {
   draft: Moss.MossDraft | null;
 }
 
-const HEADER_ICON_BUTTON_CLASS = cn(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50",
-  COARSE_POINTER_COMPACT_ICON_BUTTON_CLASS,
-);
-/** Use an icon for the log link before folding note actions into the menu. */
-const NARROW_HEADER_PX = 560;
 /** How long the path's tooltip says Copied. */
 const COPIED_MS = 1_500;
 
@@ -106,38 +100,6 @@ function useElementWidth<T extends HTMLElement>() {
   return { ref, width };
 }
 
-function HeaderButton({
-  icon,
-  label,
-  disabled = false,
-  onClick,
-}: {
-  icon: string;
-  label: string;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          disabled={disabled}
-          // Keeps the note's selection, which Send to agent reads on click.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onClick}
-          className={HEADER_ICON_BUTTON_CLASS}
-        >
-          <Icon name={icon} fallback="MoreHorizontal" aria-hidden />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/** Keep the row short; copying still uses the full path. */
 function NotePath({ path }: { path: string }) {
   const [hovered, setHovered] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -160,12 +122,9 @@ function NotePath({ path }: { path: string }) {
             type="button"
             aria-label="Copy file path"
             onClick={copyPath}
-            className={cn(
-              "min-h-7 min-w-6 cursor-pointer rounded-sm text-left font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-              COARSE_POINTER_TEXT_SM_CLASS,
-            )}
+            className={HEADER_ICON_BUTTON_CLASS}
           >
-            <span className="block truncate">{path.split("/").at(-1)}</span>
+            <Icon name={copied ? "Check" : "FileText"} fallback="File" aria-hidden />
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom">{copied ? "Copied" : "Copy file path: " + formatHomePathForDisplay(path)}</TooltipContent>
@@ -278,11 +237,12 @@ function NoteHeader({
   onBack: () => void;
   onSendToAgent?: () => void;
   touchActions?: ReactNode;
-  preview?: (compact: boolean) => ReactNode;
+  preview?: ReactNode;
 }) {
   const { ref, width } = useElementWidth<HTMLDivElement>();
-  const compact = width > 0 && width < NARROW_HEADER_PX;
-  const narrow = compact && (!preview || width < 440 || !!touchActions);
+  // Keep space for the save indicator and the gap between note and Preview actions.
+  const count = 1 + Number(canGoBack) + actions.length + Number(!!onSendToAgent) + (preview ? 3 : 0);
+  const narrow = width > 0 && width < count * (touchActions ? 40 : 32) + 24;
   return (
     <TooltipProvider delayDuration={300}>
       <div
@@ -292,10 +252,7 @@ function NoteHeader({
         className="flex h-11 shrink-0 items-center gap-1 whitespace-nowrap border-b border-border bg-surface-raised-solid px-2 text-foreground max-md:pointer-coarse:h-12"
       >
         {canGoBack && <HeaderButton icon="ChevronLeft" label="Back" onClick={onBack} />}
-        <div className="flex min-w-0 flex-1 items-center gap-1 pl-1">
-          <NotePath path={path} />
-          <EditorStatus status={status} compact={compact && !!preview} />
-        </div>
+        <NotePath path={path} />
         {narrow && touchActions ? touchActions : <>
           {!narrow && actions.map((action) => (
             <HeaderButton key={action.label} icon={action.icon} label={action.label} disabled={action.disabled} onClick={action.onSelect} />
@@ -322,10 +279,12 @@ function NoteHeader({
             </DropdownMenu>
           )}
         </>}
-        {preview && <>
-          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
-          {preview(compact)}
-        </>}
+        <EditorStatus status={status} />
+        {preview && (
+          <div role="group" aria-label="Preview controls" className="ml-auto flex shrink-0 items-center gap-1">
+            {preview}
+          </div>
+        )}
       </div>
     </TooltipProvider>
   );
@@ -855,7 +814,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     ...(note.canOpenInMoss
       ? [{ icon: "ExternalLink", label: touch ? "Open in Moss on Mac" : "Open in Moss", onSelect: openInMoss }] : []),
   ];
-  const renderHeader = (tools?: (compact: boolean) => ReactNode) => (
+  const renderHeader = (tools?: ReactNode) => (
     <NoteHeader
       path={note.path}
       canGoBack={stack.back.length > 0}

@@ -178,20 +178,24 @@ it("keeps note and Preview controls in one persistent group even after an old hi
   const { slot, select } = await previewPanel("a");
   const header = slot.getByRole("group", { name: "Note controls" });
   expect(header.contains(select)).toBe(true);
+  const tools = slot.getByRole("group", { name: "Preview controls" });
+  expect(Array.from(tools.querySelectorAll("select,button"), (el) => el.getAttribute("aria-label")))
+    .toEqual(["Preview build for this thread", "Debug", "Copy log link"]);
+  for (const button of header.querySelectorAll("button")) expect(button.textContent).toBe("");
   for (const name of ["Copy file path", "Show in Finder", "Debug", "Copy log link"]) {
     expect(header.contains(slot.getByRole("button", { name }))).toBe(true);
   }
   expect(slot.queryByRole("button", { name: /Hide header|Keep header shown/ })).toBeNull();
   fireEvent.pointerLeave(header);
-  expect(header.contains(slot.getByText("Debug"))).toBe(true);
+  expect(header.contains(slot.getByRole("button", { name: "Debug" }))).toBe(true);
 });
 
-it("keeps the same persistent header without Preview and copies the full path from the filename", async () => {
+it("keeps the same persistent header without Preview and copies the full path from the file icon", async () => {
   const { slot } = await openNote(true);
   const header = slot.getByRole("group", { name: "Note controls" });
   const path = slot.getByRole("button", { name: "Copy file path" });
   expect(header.contains(path)).toBe(true);
-  expect(path.textContent).toBe("Plan.md");
+  expect(path.textContent).toBe("");
   expect(slot.queryByRole("button", { name: "Hide header" })).toBeNull();
   const write = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
@@ -201,8 +205,8 @@ it("keeps the same persistent header without Preview and copies the full path fr
 
 it("shows Debug on a pinned host note and keeps its opening thread even when the composer moves", async () => {
   const { slot, select, previewChoice } = await previewPanel(null, "art/r1", "opening");
-  expect(slot.getByText("Debug")).toBeTruthy();
-  expect(slot.getByText("Copy log link")).toBeTruthy();
+  expect(slot.getByRole("button", { name: "Debug" })).toBeTruthy();
+  expect(slot.getByRole("button", { name: "Copy log link" })).toBeTruthy();
   expect(select.value).toBe("art/r1");
   expect(previewChoice).toHaveBeenCalledWith({ threadId: "opening" });
   await slot.setComposerScope({ kind: "thread", threadId: "another" });
@@ -219,7 +223,7 @@ it("keeps standalone preview controls usable without writing a global build pref
   await waitFor(() => expect(slot.container.querySelector("iframe")?.src).toContain("/art/frame.html"));
   expect(slot.container.querySelector("select")?.value).toBe("art/r1");
   expect(previewChoice).not.toHaveBeenCalled();
-  fireEvent.click(slot.getByText("Debug"));
+  fireEvent.click(slot.getByRole("button", { name: "Debug" }));
   expect(slot.getByRole("button", { name: /Pick an element/ })).toBeTruthy();
 });
 
@@ -233,7 +237,7 @@ it("requires an explicit replacement for a missing build", async () => {
 it("keeps Debug surfaces opaque inside a transparent side panel", async () => {
   const { slot } = await previewPanel("a");
   slot.container.style.setProperty("--background", "transparent");
-  fireEvent.click(slot.getByText("Debug"));
+  fireEvent.click(slot.getByRole("button", { name: "Debug" }));
   const picker = slot.getByRole("button", { name: /Pick an element/ });
   fireEvent.keyDown(picker, { key: "Enter" });
   // The plugin's Tailwind sheet is not loaded in jsdom. Assert its solid color tokens.
@@ -244,23 +248,29 @@ it("keeps Debug surfaces opaque inside a transparent side panel", async () => {
 
 it("leaves a readable marker on save, including while picking the next target", async () => {
   const { slot } = await previewPanel("a");
-  fireEvent.click(slot.getByText("Debug"));
+  fireEvent.click(slot.getByRole("button", { name: "Debug" }));
   fireEvent.keyDown(slot.getByRole("button", { name: /Pick an element/ }), { key: "Enter" });
   fireEvent.change(slot.getByRole("textbox"), { target: { value: "Check this edge" } });
   fireEvent.click(slot.getByText("Save report"));
   const marker = await waitFor(() => slot.getByRole("button", { name: "Report 1" }));
   fireEvent.click(marker);
   expect(slot.getByText("Check this edge")).toBeTruthy();
-  fireEvent.click(slot.getByText("Debug"));
-  expect(slot.getByRole("button", { name: "Report 1" })).toBeTruthy();
+  const toggle = slot.getByRole("button", { name: "Debug" });
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
   expect(slot.getByRole("button", { name: /Pick an element/ })).toBeTruthy();
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  expect(slot.queryByRole("button", { name: "Report 1" })).toBeNull();
+  expect(slot.queryByRole("button", { name: /Pick an element/ })).toBeNull();
+  fireEvent.click(toggle);
+  await waitFor(() => expect(slot.getByRole("button", { name: "Report 1" })).toBeTruthy());
 });
 
 it("keeps failed reports editable, retries with the same key and copies only the Markdown pointer", async () => {
   const { slot, previewLog } = await previewPanel("a", "art/r1");
   const write = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
-  const debug = slot.getByText("Debug");
+  const debug = slot.getByRole("button", { name: "Debug" });
   fireEvent.click(debug);
   const target = slot.getByRole("button", { name: /Pick an element/ });
   fireEvent.keyDown(target, { key: "Enter" });
@@ -277,7 +287,7 @@ it("keeps failed reports editable, retries with the same key and copies only the
     hostId: "files", build: "art/r1", report: { comment: "Clipping after resize", target: "Panel" },
   });
   expect(write).not.toHaveBeenCalled();
-  fireEvent.click(slot.getByText("Copy log link"));
+  fireEvent.click(slot.getByRole("button", { name: "Copy log link" }));
   await waitFor(() => expect(write).toHaveBeenCalledWith("Moss Preview feedback on machine files: /Moss/Preview Feedback/art.md"));
 });
 

@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from "react";
 import { experimental_Icon as Icon, useRpc } from "@get-bb/plugin-sdk/app";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
-import { COARSE_POINTER_COMPACT_ICON_BUTTON_CLASS } from "./components/ui/coarse-pointer-sizing";
+import { HeaderButton, HEADER_ICON_BUTTON_CLASS } from "./header-button";
 import { PreviewPins } from "./preview-pins";
 import type { PreviewBuild, PreviewReport, rpcContract } from "./contract";
 import { pick, type Mark } from "./preview-pick";
 
 type Props = {
   children: ReactNode;
-  renderHeader: (controls: (compact: boolean) => ReactNode) => ReactNode;
+  renderHeader: (controls: ReactNode) => ReactNode;
   builds: PreviewBuild[];
   active: PreviewBuild | undefined;
   hostId: string;
@@ -19,7 +19,6 @@ type Props = {
 };
 
 const action = "inline-flex min-h-8 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-sm hover:bg-state-hover focus-visible:outline disabled:opacity-50";
-const compactAction = "inline-flex shrink-0 items-center justify-center text-muted-foreground hover:bg-state-hover hover:text-foreground disabled:opacity-50 " + COARSE_POINTER_COMPACT_ICON_BUTTON_CLASS;
 const describe = (error: unknown) => error instanceof Error ? error.message : "Try again.";
 
 export function PreviewTools({ children, renderHeader, builds, active, hostId, path, busy, error, select }: Props) {
@@ -28,7 +27,6 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
   latest.current = rpc;
   const content = useRef<HTMLDivElement>(null);
   const [reports, setReports] = useState<PreviewReport[]>([]);
-  const [visible, setVisible] = useState(true);
   const [debug, setDebug] = useState(false);
   const [message, setMessage] = useState("");
   const [fallback, setFallback] = useState("");
@@ -47,7 +45,7 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
 
   // PreviewTools is keyed by note and build. Preserve saves that beat the initial read.
   useEffect(() => {
-    if (!active) return;
+    if (!debug || !active) return;
     let live = true;
     latest.current.call("previewLog", { hostId, build: active.id, historyFor: path }).then(
       ({ reports = [] }) => {
@@ -55,10 +53,10 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
         const saved = new Set(reports.map((report) => report.key));
         setReports((current) => [...reports, ...current.filter((report) => !saved.has(report.key))]);
       },
-      () => { if (live) setMessage("Could not load saved pins"); },
+      () => { if (live) setMessage("Could not load feedback markers"); },
     );
     return () => { live = false; };
-  }, [hostId, path, active?.id]);
+  }, [debug, hostId, path, active?.id]);
 
   useEffect(() => {
     if (debug && !selected) overlay.current?.focus();
@@ -69,14 +67,21 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
     return () => window.clearTimeout(timer);
   }, [message]);
 
-  function close() {
+  function clearSelection() {
     if (saving.current) return;
     start.current = null;
-    setDebug(false);
     setComment("");
     setPreview(null);
     setSelected(null);
     setProblem("");
+    setMessage("");
+    setFallback("");
+  }
+
+  function exitDebug() {
+    if (saving.current) return;
+    clearSelection();
+    setDebug(false);
     debugButton.current?.focus();
   }
 
@@ -89,6 +94,9 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
   }
 
   function choose(mark: Mark) {
+    setMessage("");
+    setFallback("");
+    setProblem("");
     key.current = crypto.randomUUID();
     setSelected(mark);
   }
@@ -102,9 +110,8 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
       const report = { key: key.current, note: path, target: selected.target, location: selected.location, comment: comment.trim() };
       await rpc.call("previewLog", { hostId, build: active.id, report });
       setReports((current) => current.some((r) => r.key === report.key) ? current : [...current, report]);
-      setVisible(true);
       saving.current = false;
-      close();
+      clearSelection();
       setMessage("Report saved");
     } catch (e) {
       setProblem("Could not confirm save. " + describe(e));
@@ -136,48 +143,36 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
     }
   }
 
-  const pinLabel = visible ? "Hide report pins" : "Show report pins";
   const notice = error || (!selected && problem);
+  const buildName = (build: PreviewBuild) => build.stream === "bundled" ? "Bundled" : build.stream + " · " + build.version;
   return <>
-    {renderHeader((compact) => <>
-      <select aria-label="Preview build for this thread" value={active?.id ?? ""}
-        className="h-7 min-w-0 max-w-40 truncate rounded-md border border-border bg-[var(--canvas)] px-1.5 text-xs max-md:pointer-coarse:h-9"
-        disabled={debug || busy || copying}
-        onChange={(event) => { setProblem(""); setFallback(""); select(event.currentTarget.value); }}>
-        {!active && <option value="" disabled>Choose a build</option>}
-        {builds.map((build) => <option key={build.id} value={build.id}>
-          {build.stream === "bundled" ? "Bundled" : build.stream + " · " + build.version}
-        </option>)}
-      </select>
-      {reports.length > 0 && <Tooltip>
-        <TooltipTrigger asChild>
-          <button type="button" className={compactAction} aria-pressed={visible}
-            aria-label={pinLabel} disabled={!!selected} onClick={() => setVisible(!visible)}>
-            <Icon name={visible ? "PinOff" : "Pin"} fallback="Eye" aria-hidden />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">{pinLabel}</TooltipContent>
-      </Tooltip>}
-      <button type="button" ref={debugButton} className={action + " aria-pressed:bg-state-active"} aria-pressed={debug} disabled={!active || busy || writing || !!selected}
-        onClick={() => {
-          if (debug) close();
-          else { setVisible(true); setDebug(true); setMessage(""); setProblem(""); setFallback(""); }
-        }}>
-        {!compact && <Icon name="Bug" fallback="MessageSquare" className="size-4" aria-hidden />}
-        {debug && !selected ? "Cancel" : "Debug"}
-      </button>
+    {renderHeader(<>
       <Tooltip>
-        <TooltipTrigger asChild>
-          <button type="button" className={compact ? compactAction : action} disabled={!active || copying || debug || busy} onClick={() => void copy()}>
-            <Icon name="Copy" className="size-4" aria-hidden />
-            <span className={compact ? "sr-only" : undefined}>Copy log link</span>
-          </button>
-        </TooltipTrigger>
-        {compact && <TooltipContent side="bottom">Copy log link</TooltipContent>}
+        <span className={HEADER_ICON_BUTTON_CLASS + " relative focus-within:ring-1 focus-within:ring-ring has-[:disabled]:opacity-50"}>
+          <Icon name="GitBranch" fallback="Code" aria-hidden />
+          <TooltipTrigger asChild>
+            <select aria-label="Preview build for this thread" value={active?.id ?? ""}
+              className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+              disabled={debug || busy || copying}
+              onChange={(event) => { setProblem(""); setFallback(""); select(event.currentTarget.value); }}>
+              {!active && <option value="" disabled>Choose a build</option>}
+              {builds.map((build) => <option key={build.id} value={build.id}>{buildName(build)}</option>)}
+            </select>
+          </TooltipTrigger>
+        </span>
+        <TooltipContent side="bottom">{active ? "Preview build: " + buildName(active) : "Choose a build"}</TooltipContent>
       </Tooltip>
+      <HeaderButton icon="Bug" label="Debug"
+        buttonRef={debugButton} pressed={debug} disabled={!active || busy || writing || !!selected}
+        onClick={() => {
+          if (debug) exitDebug();
+          else { clearSelection(); setDebug(true); }
+        }} />
+      <HeaderButton icon="Copy" label="Copy log link" disabled={!active || copying || !!selected || busy}
+        onClick={() => void copy()} />
     </>)}
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {(fallback || notice || message) && <div className="absolute inset-x-2 bottom-2 z-50 mx-auto w-fit max-w-full rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
+      {(fallback || notice || message) && <div className="absolute inset-x-2 bottom-2 z-[60] mx-auto w-fit max-w-full rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
         {fallback && <input readOnly autoFocus onFocus={(e) => e.currentTarget.select()} aria-label="Copy this log link manually" value={fallback} className="w-full bg-[var(--canvas)] p-1" />}
         {notice && <div role="alert" className="break-words">{notice}</div>}
         {message && <span role="status">{message}</span>}
@@ -185,7 +180,7 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
       <div ref={content} className="flex min-h-0 flex-1 flex-col" inert={busy}>{children}</div>
       {debug && <div data-preview-layer="" className="pointer-events-none absolute inset-0 z-50"
         onKeyDown={(event) => {
-          if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
+          if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (selected) clearSelection(); else exitDebug(); }
         }}>
         <div ref={overlay} tabIndex={0} role="button" aria-label="Pick an element or drag over a region. Press Enter to report the panel."
           className="pointer-events-auto absolute inset-0 cursor-crosshair touch-none select-none outline-none"
@@ -218,7 +213,7 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
           {mark && <div className="absolute rounded-sm border-2 border-foreground bg-foreground/10" style={{
             left: mark.box.x, top: mark.box.y, width: mark.box.width, height: mark.box.height,
           }} />}
-          {!selected && <span className="absolute inset-x-2 bottom-3 mx-auto w-fit rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
+          {!selected && !message && !notice && !fallback && <span className="absolute inset-x-2 bottom-3 mx-auto w-fit rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
             Select an element or drag over an area
           </span>}
         </div>
@@ -232,12 +227,12 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); } }} />
           {problem && <p role="alert" className="my-1 break-words text-sm">{problem}</p>}
           <div className="mt-2 flex justify-end gap-2">
-            <button className={action} type="button" disabled={writing} onClick={close}>Cancel</button>
+            <button className={action} type="button" disabled={writing} onClick={clearSelection}>Cancel</button>
             <button className="min-h-8 rounded-md bg-primary px-3 text-sm text-primary-foreground hover:opacity-90 disabled:opacity-50" disabled={writing || !comment.trim()} type="submit">{writing ? "Saving…" : "Save report"}</button>
           </div>
         </form>}
       </div>}
-      {visible && !selected && reports.length > 0 && <PreviewPins key={String(debug)} content={content} reports={reports} />}
+      {debug && !selected && reports.length > 0 && <PreviewPins content={content} reports={reports} />}
     </div>
   </>;
 }

@@ -22,7 +22,7 @@ Supported notes in `~/Moss/Notes` on a Mac open in Moss's own editor: type with 
 
 Moss Viewer renders tables, callouts, tabs, wiki links, images, and HTML blocks in Moss workspace notes. On a Mac with Moss installed, **Open in Moss** opens the original file for editing in the desktop app.
 
-Wiki links open the linked note in the same tab; Back returns to the previous note. The header stays in one row above the note: click the filename to copy its full path, **Show in Finder** reveals the note on the Mac that holds it, and **Open in Moss** opens it in the Moss app there. In a narrow panel the buttons fold into the **Note actions** menu. A note in the viewer follows its file: when the note or its `layout.json` changes on disk, the panel shows the new version where you were reading.
+Wiki links open the linked note in the same tab; Back returns to the previous note. The header stays in one row above the note: click the file icon to copy the note's full path, **Show in Finder** reveals the note on the Mac that holds it, and **Open in Moss** opens it in the Moss app there. In a narrow panel the buttons fold into the **Note actions** menu. A note in the viewer follows its file: when the note or its `layout.json` changes on disk, the panel shows the new version where you were reading.
 
 **Send to agent**, in the header or its menu, puts a pill for the note in the composer of the thread the panel belongs to, so you can add a message and send it. Select text first to share that passage too. When you send, the agent gets the note's path, the machine that holds it, its Moss link, and the selection: its Markdown, its lines in the file, and the headings above it. A selection over 20,000 characters is cut, and the agent is told to read the rest from the file.
 
