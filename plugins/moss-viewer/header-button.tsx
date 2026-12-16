@@ -9,6 +9,15 @@ export const HEADER_ICON_BUTTON_CLASS = [
   "size-7 rounded p-0 [&_[data-icon-root]]:size-4",
 ].join(" ");
 
+// The SDK's minimum supported icon set has neither the link nor upload glyph.
+export function LinkIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+      <path d="M12 6l2-2a4.25 4.25 0 0 1 6 6l-3 3a4.25 4.25 0 0 1-6 0M12 18l-2 2a4.25 4.25 0 0 1-6-6l3-3a4.25 4.25 0 0 1 6 0" />
+    </svg>
+  );
+}
+
 export function ShareIcon() {
   return (
     <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

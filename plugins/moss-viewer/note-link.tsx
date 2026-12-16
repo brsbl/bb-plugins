@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "./contract";
-import { HeaderButton } from "./header-button";
+import { HeaderButton, LinkIcon } from "./header-button";
 
 type NoteLink = { path: string; title: string; noteId: string | null };
 
@@ -64,7 +64,7 @@ export function CopyNoteLink({ note, hostId, build }: {
   }
 
   return <>
-    <HeaderButton icon={message ? "Check" : "Link"} label="Copy note link" disabled={pending} onClick={() => void copy()} />
+    <HeaderButton icon={message ? "Check" : <LinkIcon />} label="Copy note link" disabled={pending} onClick={() => void copy()} />
     {message && <span role="status" className="pointer-events-none absolute right-2 top-full z-[70] mt-1 rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-xs text-foreground shadow-sm">{message}</span>}
     {manual && <textarea aria-label="Copy note link manually" autoFocus readOnly onFocus={(e) => e.currentTarget.select()}
       onBlur={() => setManual("")} onKeyDown={(e) => { if (e.key === "Escape") setManual(""); }}
