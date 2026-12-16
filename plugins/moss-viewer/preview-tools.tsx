@@ -8,7 +8,7 @@ import { pick, type Mark } from "./preview-pick";
 
 type Props = {
   children: ReactNode;
-  renderHeader: (controls: ReactNode) => ReactNode;
+  renderHeader: (controls: ReactNode, reporting: boolean) => ReactNode;
   builds: PreviewBuild[];
   active: PreviewBuild | undefined;
   hostId: string;
@@ -142,7 +142,7 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
         </span>
         <TooltipContent side="bottom">{active ? "Preview build: " + buildName(active) : "Choose a build"}</TooltipContent>
       </Tooltip>
-    </>)}
+    </>, !!selected || busy)}
     <div className="relative flex min-h-0 flex-1 flex-col">
       {(notice || message) && <div className="absolute inset-x-2 bottom-2 z-[60] mx-auto w-fit max-w-full rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
         {notice && <div role="alert" className="break-words">{notice}</div>}

@@ -117,9 +117,10 @@ function NoteHeader({ panel, note, onBack, onForward, status, onShare, preview, 
   const root = parts.indexOf("Notes", parts.indexOf("Moss") + 1);
   const folders = root < 0 ? [] : parts.slice(root + 1, -2);
   const compact = width > 0 && width < 520;
-  const searchOnly = find.open && width < 610;
+  const searchOnly = find.open && width < 600;
+  const showFolders = !width || width >= (find.open ? 700 : 360);
   const search = find.open && (
-    <NoteFind panel={panel} input={find.input} close={() => find.setOpen(false)} />
+    <NoteFind doc={find.doc} input={find.input} close={() => find.setOpen(false)} />
   );
 
   return (
@@ -134,7 +135,7 @@ function NoteHeader({ panel, note, onBack, onForward, status, onShare, preview, 
           </div>
           <nav aria-label="Note location" title={formatHomePathForDisplay(note.path)}
             className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden px-1 text-xs text-muted-foreground">
-            {folders.length > 0 && (!compact || width >= 360) && (
+            {folders.length > 0 && showFolders && (
               <span className="flex min-w-0 max-w-[50%] items-center gap-0.5">
                 <span className="truncate">{folders.join(" › ")}</span>
                 <Icon name="ChevronRight" className="size-3 shrink-0" aria-hidden />
@@ -690,12 +691,12 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       .catch((error: unknown) => toast.error(`Couldn't send this note to the agent: ${messageOf(error)}`));
   };
 
-  const renderHeader = (tools?: ReactNode) => (
+  const renderHeader = (tools?: ReactNode, reporting = false) => (
     <NoteHeader
       key={fallbackKey!} panel={panelRef} note={note}
       status={editorNote ? editorState.status : null}
-      onBack={stack.back.length ? () => travel("back") : undefined}
-      onForward={stack.forward.length ? () => travel("forward") : undefined}
+      onBack={!reporting && stack.back.length ? () => travel("back") : undefined}
+      onForward={!reporting && stack.forward.length ? () => travel("forward") : undefined}
       onShare={canShare ? () => sendToAgent(readSelection()) : undefined}
       preview={tools} build={active?.id} openInMoss={openInMoss} revealNote={revealNote}
       restore={restorable ? restoreLastSave : undefined}

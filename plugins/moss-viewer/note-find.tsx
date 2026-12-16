@@ -8,6 +8,7 @@ type Panel = RefObject<HTMLDivElement | null>;
 // global search or a document embedded in the note.
 export function useNoteFind(panel: Panel) {
   const [open, setOpen] = useState(false);
+  const [doc, setDoc] = useState<Document | null>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const root = panel.current;
@@ -19,22 +20,23 @@ export function useNoteFind(panel: Panel) {
       setOpen(true);
       input.current?.select();
     };
-    let doc: Document | null = null;
+    let bound: Document | null = null;
     const bind = () => {
-      doc?.removeEventListener("keydown", key, true);
-      doc = root.querySelector("iframe")?.contentDocument ?? null;
-      doc?.addEventListener("keydown", key, true);
+      bound?.removeEventListener("keydown", key, true);
+      bound = root.querySelector("iframe")?.contentDocument ?? null;
+      setDoc(bound);
+      bound?.addEventListener("keydown", key, true);
     };
     bind();
     root.addEventListener("load", bind, true);
     root.addEventListener("keydown", key, true);
     return () => {
-      doc?.removeEventListener("keydown", key, true);
+      bound?.removeEventListener("keydown", key, true);
       root.removeEventListener("load", bind, true);
       root.removeEventListener("keydown", key, true);
     };
   }, [panel]);
-  return { open, setOpen, input };
+  return { open, setOpen, input, doc };
 }
 
 // A word or phrase can span several inline formatting nodes, but not two paragraphs.
@@ -75,8 +77,8 @@ export function findMatches(root: HTMLElement, query: string) {
   return ranges;
 }
 
-export function NoteFind({ panel, input, close }: {
-  panel: Panel;
+export function NoteFind({ doc, input, close }: {
+  doc: Document | null;
   input: RefObject<HTMLInputElement | null>;
   close: () => void;
 }) {
@@ -88,8 +90,6 @@ export function NoteFind({ panel, input, close }: {
   };
 
   useEffect(() => {
-    const frame = panel.current?.querySelector("iframe");
-    const doc = frame?.contentDocument;
     const root = doc?.querySelector<HTMLElement>("#moss-editor, #moss-viewer");
     if (!doc || !root || !query.trim()) { setMatches([]); return; }
     const refresh = () => {
@@ -100,13 +100,11 @@ export function NoteFind({ panel, input, close }: {
     const observer = new MutationObserver(refresh);
     observer.observe(root, { subtree: true, childList: true, characterData: true });
     return () => observer.disconnect();
-  }, [panel, query]);
+  }, [doc, query]);
 
   useEffect(() => {
-    const current = matches[index];
-    const doc = current?.startContainer.ownerDocument;
     const view = doc?.defaultView;
-    if (!current || !doc || !view) return;
+    if (!matches.length || !doc || !view) return;
     const style = doc.createElement("style");
     style.textContent = "::highlight(moss-find){background:#ffe480;color:#201907}::highlight(moss-current){background:#ffa249;color:#201907}";
     doc.head.append(style);
@@ -115,18 +113,25 @@ export function NoteFind({ panel, input, close }: {
       const all = new view.Highlight();
       for (const match of matches) all.add(match);
       registry.set("moss-find", all);
-      registry.set("moss-current", new view.Highlight(current));
     }
-    current.startContainer.parentElement?.scrollIntoView?.({ block: "center", inline: "nearest" });
     return () => {
-      registry?.delete("moss-current");
       registry?.delete("moss-find");
       style.remove();
     };
-  }, [matches, index]);
+  }, [doc, matches]);
+
+  useEffect(() => {
+    const current = matches[index];
+    const view = doc?.defaultView;
+    if (!current || !view || current.startContainer.ownerDocument !== doc) return;
+    const registry = view.CSS?.highlights;
+    registry?.set("moss-current", new view.Highlight(current));
+    current.startContainer.parentElement?.scrollIntoView?.({ block: "center", inline: "nearest" });
+    return () => { registry?.delete("moss-current"); };
+  }, [doc, matches, index]);
 
   return (
-    <div className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md border border-border bg-[var(--canvas)] pl-2 shadow-sm">
+    <div className="flex h-7 min-w-56 flex-1 items-center gap-1 rounded-md border border-border bg-[var(--canvas)] pl-2 shadow-sm">
       <Icon name="Search" className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       <input ref={input} autoFocus type="text" role="searchbox" aria-label="Find in note" placeholder="Find in note…"
         className="min-w-0 flex-1 bg-transparent text-xs outline-none" value={query} onChange={(e) => setQuery(e.currentTarget.value)}
@@ -134,7 +139,7 @@ export function NoteFind({ panel, input, close }: {
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
           if (e.key === "Enter") { e.preventDefault(); move(e.shiftKey ? -1 : 1); }
         }} />
-      <span role="status" className="text-xs text-muted-foreground">
+      <span role="status" className="shrink-0 text-xs text-muted-foreground">
         {matches.length ? (index + 1) + " of " + matches.length : query ? "0 results" : ""}
       </span>
       <HeaderButton icon="ChevronUp" label="Previous match" disabled={!matches.length} onClick={() => move(-1)} />

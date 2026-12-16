@@ -345,6 +345,10 @@ it("finds literal phrases across formatting, leaving the note intact", async () 
   fireEvent.click(slot.getByRole("button", { name: "Search in note" }));
   fireEvent.keyDown(slot.getByRole("searchbox"), { key: "Escape" });
   expect(slot.queryByRole("searchbox")).toBeNull();
+  const frame = slot.container.querySelector("iframe")!;
+  const doc = frame.contentDocument!;
+  act(() => { doc.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true })); });
+  expect(slot.getByRole("searchbox").parentElement?.classList.contains("min-w-56")).toBe(true);
 });
 
 it("copies one link with a log pointer even outside Debug, and handles an empty log", async () => {
