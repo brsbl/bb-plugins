@@ -88,7 +88,7 @@ const HEADER_ICON_BUTTON_CLASS = cn(
   "inline-flex shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50",
   COARSE_POINTER_COMPACT_ICON_BUTTON_CLASS,
 );
-/** Below this header width bb's file header folds its actions into a menu. */
+/** Use an icon for the log link before folding note actions into the menu. */
 const NARROW_HEADER_PX = 560;
 /** How long the path's tooltip says Copied. */
 const COPIED_MS = 1_500;
@@ -104,93 +104,6 @@ function useElementWidth<T extends HTMLElement>() {
     return () => observer.disconnect();
   }, []);
   return { ref, width };
-}
-
-const HEADER_COLLAPSED_KEY = "moss-viewer:header-collapsed";
-
-/** Whether the note header is hidden, remembered across notes and reloads on this device. */
-function useHeaderCollapsed(): [boolean, (collapsed: boolean) => void] {
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return window.localStorage.getItem(HEADER_COLLAPSED_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const set = useCallback((next: boolean) => {
-    setCollapsed(next);
-    try {
-      if (next) window.localStorage.setItem(HEADER_COLLAPSED_KEY, "1");
-      else window.localStorage.removeItem(HEADER_COLLAPSED_KEY);
-    } catch {
-      // Without storage the choice lasts for this panel only.
-    }
-  }, []);
-  return [collapsed, set];
-}
-
-/** How long a slid-down header stays after the pointer leaves it. */
-const SLIDE_UP_DELAY_MS = 300;
-
-/**
- * A collapsed header: hovering (or tapping) the top edge of the note slides it
- * down over the note, and it slides back up once the pointer leaves. Keyboard
- * focus inside it keeps it down, so a focused control is never hidden.
- */
-function SlideDownHeader({ children }: { children: ReactNode }) {
-  const [shown, setShown] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const show = () => {
-    window.clearTimeout(timer.current);
-    setShown(true);
-  };
-  const hide = () => {
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(function later() {
-      // An open menu from the header lives outside it; wait for it to close.
-      const focused = panel.current?.contains(document.activeElement) && document.activeElement?.matches(":focus-visible");
-      if (panel.current?.querySelector('[data-state="open"]') || panel.current?.matches(":hover") || focused) {
-        timer.current = window.setTimeout(later, SLIDE_UP_DELAY_MS);
-        return;
-      }
-      setShown(false);
-    }, SLIDE_UP_DELAY_MS);
-  };
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  // A press elsewhere, or focus moving into the note's frame (a tap there), slides it back up.
-  useEffect(() => {
-    if (!shown) return;
-    const pressed = (event: PointerEvent) => {
-      if (!panel.current?.contains(event.target as Node)) hide();
-    };
-    document.addEventListener("pointerdown", pressed, true);
-    window.addEventListener("blur", hide);
-    return () => {
-      document.removeEventListener("pointerdown", pressed, true);
-      window.removeEventListener("blur", hide);
-    };
-  }, [shown]);
-  return (
-    <>
-      <div aria-hidden className="absolute inset-x-0 top-0 z-10 h-3" onPointerEnter={show} onPointerLeave={hide} onClick={show} />
-      <div
-        ref={panel}
-        className={cn(
-          "absolute inset-x-0 top-0 z-20 shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none",
-          shown ? "translate-y-0" : "-translate-y-full",
-        )}
-        onPointerEnter={show}
-        onPointerLeave={hide}
-        onFocus={show}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) hide();
-        }}
-      >
-        {children}
-      </div>
-    </>
-  );
 }
 
 function HeaderButton({
@@ -224,15 +137,7 @@ function HeaderButton({
   );
 }
 
-function NoteIcon() {
-  return (
-    <span className="flex size-4 shrink-0 items-center justify-center text-subtle-foreground max-md:pointer-coarse:size-5">
-      <Icon name="File" fallback="FileText" aria-hidden className="size-3.5 max-md:pointer-coarse:size-5" />
-    </span>
-  );
-}
-
-/** The note's path: clicking it copies the path, and its tooltip says Copied for a moment. */
+/** Keep the row short; copying still uses the full path. */
 function NotePath({ path }: { path: string }) {
   const [hovered, setHovered] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -256,16 +161,14 @@ function NotePath({ path }: { path: string }) {
             aria-label="Copy file path"
             onClick={copyPath}
             className={cn(
-              "min-w-0 cursor-pointer rounded-sm text-left font-normal text-file-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+              "min-h-7 min-w-6 cursor-pointer rounded-sm text-left font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
               COARSE_POINTER_TEXT_SM_CLASS,
             )}
           >
-            <span dir="rtl" className="block w-min max-w-full truncate">
-              {`\u200e${formatHomePathForDisplay(path)}`}
-            </span>
+            <span className="block truncate">{path.split("/").at(-1)}</span>
           </button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">{copied ? "Copied" : "Copy file path"}</TooltipContent>
+        <TooltipContent side="bottom">{copied ? "Copied" : "Copy file path: " + formatHomePathForDisplay(path)}</TooltipContent>
       </Tooltip>
       <span role="status" className="sr-only">
         {copied ? "File path copied" : ""}
@@ -318,7 +221,7 @@ function TouchNoteActions({
         aria-expanded={open}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => changeOpen(true)}
-        className="absolute right-2 top-1 z-20 flex size-11 items-center justify-center rounded-lg border bg-surface-raised-solid text-muted-foreground shadow-sm active:bg-state-active focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className={HEADER_ICON_BUTTON_CLASS}
       >
         <Icon name="MoreHorizontal" aria-hidden className="size-5" />
       </button>
@@ -363,44 +266,42 @@ function NoteHeader({
   actions,
   onBack,
   onSendToAgent,
-  collapsed,
-  onToggleCollapsed,
+  touchActions,
+  preview,
 }: {
   path: string;
   canGoBack: boolean;
   /** The editor's save state. */
-  status: ReactNode;
+  status: Moss.MossEditorStatus | null;
   /** The note's other actions: buttons beside Send to agent, or a menu when the panel is narrow. */
   actions: HeaderAction[];
   onBack: () => void;
   onSendToAgent?: () => void;
-  /** The header is hidden, and showing only while it slides down over the note. */
-  collapsed: boolean;
-  /** Hides the header, or keeps a slid-down one shown. */
-  onToggleCollapsed: () => void;
+  touchActions?: ReactNode;
+  preview?: (compact: boolean) => ReactNode;
 }) {
   const { ref, width } = useElementWidth<HTMLDivElement>();
-  const narrow = width > 0 && width < NARROW_HEADER_PX;
+  const compact = width > 0 && width < NARROW_HEADER_PX;
+  const narrow = compact && (!preview || width < 440 || !!touchActions);
   return (
     <TooltipProvider delayDuration={300}>
       <div
         ref={ref}
-        className="flex h-[var(--bb-app-chrome-row-height,3rem)] shrink-0 items-center gap-2 bg-surface-raised-solid px-[var(--bb-panel-chrome-padding,1rem)] max-md:pointer-coarse:px-2"
+        role="group"
+        aria-label="Note controls"
+        className="flex h-11 shrink-0 items-center gap-1 whitespace-nowrap border-b border-border bg-surface-raised-solid px-2 text-foreground max-md:pointer-coarse:h-12"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          {canGoBack ? <HeaderButton icon="ChevronLeft" label="Back" onClick={onBack} /> : null}
-          <NoteIcon />
+        {canGoBack && <HeaderButton icon="ChevronLeft" label="Back" onClick={onBack} />}
+        <div className="flex min-w-0 flex-1 items-center gap-1 pl-1">
           <NotePath path={path} />
-          {status}
+          <EditorStatus status={status} compact={compact && !!preview} />
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          {narrow
-            ? null
-            : actions.map((action) => (
-                <HeaderButton key={action.label} icon={action.icon} label={action.label} disabled={action.disabled} onClick={action.onSelect} />
-              ))}
+        {narrow && touchActions ? touchActions : <>
+          {!narrow && actions.map((action) => (
+            <HeaderButton key={action.label} icon={action.icon} label={action.label} disabled={action.disabled} onClick={action.onSelect} />
+          ))}
           {onSendToAgent && <HeaderButton icon="MessageSquarePlus" label="Send to agent" onClick={onSendToAgent} />}
-          {narrow ? (
+          {narrow && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <button type="button" aria-label="Note actions" className={HEADER_ICON_BUTTON_CLASS}>
@@ -419,13 +320,12 @@ function NoteHeader({
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-          ) : null}
-          <HeaderButton
-            icon={collapsed ? "ChevronDown" : "ChevronUp"}
-            label={collapsed ? "Keep header shown" : "Hide header"}
-            onClick={onToggleCollapsed}
-          />
-        </div>
+          )}
+        </>}
+        {preview && <>
+          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
+          {preview(compact)}
+        </>}
       </div>
     </TooltipProvider>
   );
@@ -567,7 +467,6 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   const canShare = props.sourceThreadId === undefined || (composer.scope.kind === "thread" && composer.scope.threadId === props.sourceThreadId);
   const [original, setOriginal] = useState(false);
   const [missing, setMissing] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useHeaderCollapsed();
   const touch = usePointerCoarse();
   // The open viewer's or editor's selection, read when the user sends the note to the agent.
   const selectionSource = useRef<(() => Moss.MossSelection | null) | null>(null);
@@ -956,75 +855,54 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     ...(note.canOpenInMoss
       ? [{ icon: "ExternalLink", label: touch ? "Open in Moss on Mac" : "Open in Moss", onSelect: openInMoss }] : []),
   ];
-  const header = (
+  const renderHeader = (tools?: (compact: boolean) => ReactNode) => (
     <NoteHeader
       path={note.path}
       canGoBack={stack.back.length > 0}
-      status={editorNote ? <EditorStatus status={editorState.status} /> : null}
+      status={editorNote ? editorState.status : null}
       actions={actions}
       onBack={back}
       onSendToAgent={canShare ? () => sendToAgent(readSelection()) : undefined}
-      collapsed={collapsed}
-      onToggleCollapsed={() => setCollapsed(!collapsed)}
+      preview={tools}
+      touchActions={touch && (
+        <TouchNoteActions key={key} path={note.path} actions={actions} readSelection={readSelection}
+          onSendToAgent={canShare ? sendToAgent : undefined} />
+      )}
     />
   );
 
   const content = (
-    <>
-      {collapsed ? null : header}
-      <div className={cn("relative min-h-0 flex-1", collapsed && "overflow-hidden")}>
-        {collapsed ? (
-          touch ? (
-            <TouchNoteActions
-              key={key}
-              path={note.path}
-              actions={[
-                ...(stack.back.length > 0 ? [{ icon: "ChevronLeft", label: "Back to previous note", onSelect: back }] : []),
-                ...actions,
-                { icon: "ChevronDown", label: "Keep header shown", onSelect: () => setCollapsed(false) },
-              ]}
-              readSelection={readSelection}
-              onSendToAgent={canShare ? sendToAgent : undefined}
-            />
-          ) : <SlideDownHeader>{header}</SlideDownHeader>
-        ) : null}
-        {collapsed && editorNote ? (
-          // A save that needs attention stays in view while the header is hidden; the badge is empty otherwise.
-          <div className={cn("pointer-events-none absolute top-4 z-10 rounded-md bg-surface-raised px-2 has-[[role=status]:empty]:hidden", touch ? "right-16" : "right-4")}>
-            <EditorStatus status={editorState.status} />
-          </div>
-        ) : null}
-        {editorNote === null ? (
-          <MossViewerFrame
-            key={active?.id}
-            note={note}
-            theme={theme}
-            notesFor={notesFor}
-            onNavigate={onNavigate}
-            openUrl={openUrl}
-            onSelectionSource={setSelectionSource}
-            onUnavailable={() => setOriginal(true)}
-          />
-        ) : kept?.key === editorKey ? (
-          editorFor(editorNote, editorKey!)
-        ) : (
-          <span role="status" className="sr-only">
-            Loading note…
-          </span>
-        )}
-      </div>
-    </>
+    <div className="relative min-h-0 flex-1 overflow-hidden">
+      {editorNote === null ? (
+        <MossViewerFrame
+          key={active?.id}
+          note={note}
+          theme={theme}
+          notesFor={notesFor}
+          onNavigate={onNavigate}
+          openUrl={openUrl}
+          onSelectionSource={setSelectionSource}
+          onUnavailable={() => setOriginal(true)}
+        />
+      ) : kept?.key === editorKey ? (
+        editorFor(editorNote, editorKey!)
+      ) : (
+        <span role="status" className="sr-only">
+          Loading note…
+        </span>
+      )}
+    </div>
   );
 
   return (
     <div ref={panelRef} className="flex h-full min-h-0 flex-1 flex-col">
       {preview.enabled && note.preview ? (
-        <PreviewTools key={fallbackKey!} hostId={note.hostId} path={note.path} builds={note.preview}
+        <PreviewTools key={fallbackKey!} renderHeader={renderHeader} hostId={note.hostId} path={note.path} builds={note.preview}
           active={active} error={preview.error} busy={preview.busy}
           select={(id) => void preview.select(id, editorNote !== null)}>
           {active ? content : <div role="alert" className="p-4 text-sm">The selected build is no longer available. Choose another build.</div>}
         </PreviewTools>
-      ) : content}
+      ) : <>{renderHeader()}{content}</>}
     </div>
   );
 }

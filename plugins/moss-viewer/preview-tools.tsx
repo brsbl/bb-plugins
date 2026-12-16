@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from "react";
 import { experimental_Icon as Icon, useRpc } from "@get-bb/plugin-sdk/app";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
+import { COARSE_POINTER_COMPACT_ICON_BUTTON_CLASS } from "./components/ui/coarse-pointer-sizing";
 import { PreviewPins } from "./preview-pins";
 import type { PreviewBuild, PreviewReport, rpcContract } from "./contract";
 import { pick, type Mark } from "./preview-pick";
 
 type Props = {
   children: ReactNode;
+  renderHeader: (controls: (compact: boolean) => ReactNode) => ReactNode;
   builds: PreviewBuild[];
   active: PreviewBuild | undefined;
   hostId: string;
@@ -16,9 +19,10 @@ type Props = {
 };
 
 const action = "inline-flex min-h-8 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-sm hover:bg-state-hover focus-visible:outline disabled:opacity-50";
+const compactAction = "inline-flex shrink-0 items-center justify-center text-muted-foreground hover:bg-state-hover hover:text-foreground disabled:opacity-50 " + COARSE_POINTER_COMPACT_ICON_BUTTON_CLASS;
 const describe = (error: unknown) => error instanceof Error ? error.message : "Try again.";
 
-export function PreviewTools({ children, builds, active, hostId, path, busy, error, select }: Props) {
+export function PreviewTools({ children, renderHeader, builds, active, hostId, path, busy, error, select }: Props) {
   const rpc = useRpc<typeof rpcContract>();
   const latest = useRef(rpc);
   latest.current = rpc;
@@ -132,41 +136,52 @@ export function PreviewTools({ children, builds, active, hostId, path, busy, err
     }
   }
 
+  const pinLabel = visible ? "Hide report pins" : "Show report pins";
+  const notice = error || (!selected && problem);
   return <>
-    <div className="flex shrink-0 flex-col border-b border-border bg-surface-raised-solid px-2 py-1 text-foreground">
-      <div className="flex flex-wrap items-center gap-1">
-        <select aria-label="Preview build for this thread" value={active?.id ?? ""}
-          className="min-h-8 min-w-0 max-w-full flex-1 truncate rounded-md border border-border bg-background px-1.5 text-sm"
-          disabled={debug || busy || copying}
-          onChange={(event) => { setProblem(""); setFallback(""); select(event.currentTarget.value); }}>
-          {!active && <option value="" disabled>Choose a build</option>}
-          {builds.map((build) => <option key={build.id} value={build.id}>
-            {build.stream === "bundled" ? "Bundled" : build.stream + " · " + build.version}
-          </option>)}
-        </select>
-        {reports.length > 0 && <button type="button" className={action} aria-pressed={visible}
-          aria-label={visible ? "Hide report pins" : "Show report pins"} disabled={!!selected}
-          onClick={() => setVisible(!visible)}>
-          {visible ? "Hide pins" : "Show pins"}
-        </button>}
-        <button type="button" ref={debugButton} className={action} aria-pressed={debug} disabled={!active || busy || writing || !!selected}
-          onClick={() => {
-            if (debug) close();
-            else { setVisible(true); setDebug(true); setMessage(""); setProblem(""); setFallback(""); }
-          }}>
-          <Icon name="Bug" fallback="MessageSquare" className="size-4" aria-hidden />
-          {debug && !selected ? "Cancel" : "Debug"}
-        </button>
-        <button type="button" className={action} disabled={!active || copying || debug || busy} onClick={() => void copy()}>
-          <Icon name="Copy" className="size-4" aria-hidden />
-          Copy log link
-        </button>
-      </div>
-      {fallback && <input readOnly autoFocus onFocus={(e) => e.currentTarget.select()} aria-label="Copy this log link manually" value={fallback} className="w-full bg-background p-1 text-sm" />}
-      {(error || (!selected && problem)) && <div role="alert" className="break-words py-1 text-sm">{error || problem}</div>}
-      {message && <span role="status" className="py-1 text-sm">{message}</span>}
-    </div>
+    {renderHeader((compact) => <>
+      <select aria-label="Preview build for this thread" value={active?.id ?? ""}
+        className="h-7 min-w-0 max-w-40 truncate rounded-md border border-border bg-[var(--canvas)] px-1.5 text-xs max-md:pointer-coarse:h-9"
+        disabled={debug || busy || copying}
+        onChange={(event) => { setProblem(""); setFallback(""); select(event.currentTarget.value); }}>
+        {!active && <option value="" disabled>Choose a build</option>}
+        {builds.map((build) => <option key={build.id} value={build.id}>
+          {build.stream === "bundled" ? "Bundled" : build.stream + " · " + build.version}
+        </option>)}
+      </select>
+      {reports.length > 0 && <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button" className={compactAction} aria-pressed={visible}
+            aria-label={pinLabel} disabled={!!selected} onClick={() => setVisible(!visible)}>
+            <Icon name={visible ? "PinOff" : "Pin"} fallback="Eye" aria-hidden />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{pinLabel}</TooltipContent>
+      </Tooltip>}
+      <button type="button" ref={debugButton} className={action + " aria-pressed:bg-state-active"} aria-pressed={debug} disabled={!active || busy || writing || !!selected}
+        onClick={() => {
+          if (debug) close();
+          else { setVisible(true); setDebug(true); setMessage(""); setProblem(""); setFallback(""); }
+        }}>
+        {!compact && <Icon name="Bug" fallback="MessageSquare" className="size-4" aria-hidden />}
+        {debug && !selected ? "Cancel" : "Debug"}
+      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button" className={compact ? compactAction : action} disabled={!active || copying || debug || busy} onClick={() => void copy()}>
+            <Icon name="Copy" className="size-4" aria-hidden />
+            <span className={compact ? "sr-only" : undefined}>Copy log link</span>
+          </button>
+        </TooltipTrigger>
+        {compact && <TooltipContent side="bottom">Copy log link</TooltipContent>}
+      </Tooltip>
+    </>)}
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {(fallback || notice || message) && <div className="absolute inset-x-2 bottom-2 z-50 mx-auto w-fit max-w-full rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
+        {fallback && <input readOnly autoFocus onFocus={(e) => e.currentTarget.select()} aria-label="Copy this log link manually" value={fallback} className="w-full bg-[var(--canvas)] p-1" />}
+        {notice && <div role="alert" className="break-words">{notice}</div>}
+        {message && <span role="status">{message}</span>}
+      </div>}
       <div ref={content} className="flex min-h-0 flex-1 flex-col" inert={busy}>{children}</div>
       {debug && <div data-preview-layer="" className="pointer-events-none absolute inset-0 z-50"
         onKeyDown={(event) => {

@@ -173,6 +173,32 @@ it("loads different actual frame URLs by thread, switching one without disturbin
   expect(url(b)).toContain("/map/frame.html");
 });
 
+it("keeps note and Preview controls in one persistent group even after an old hide preference", async () => {
+  window.localStorage.setItem("moss-viewer:header-collapsed", "1");
+  const { slot, select } = await previewPanel("a");
+  const header = slot.getByRole("group", { name: "Note controls" });
+  expect(header.contains(select)).toBe(true);
+  for (const name of ["Copy file path", "Show in Finder", "Debug", "Copy log link"]) {
+    expect(header.contains(slot.getByRole("button", { name }))).toBe(true);
+  }
+  expect(slot.queryByRole("button", { name: /Hide header|Keep header shown/ })).toBeNull();
+  fireEvent.pointerLeave(header);
+  expect(header.contains(slot.getByText("Debug"))).toBe(true);
+});
+
+it("keeps the same persistent header without Preview and copies the full path from the filename", async () => {
+  const { slot } = await openNote(true);
+  const header = slot.getByRole("group", { name: "Note controls" });
+  const path = slot.getByRole("button", { name: "Copy file path" });
+  expect(header.contains(path)).toBe(true);
+  expect(path.textContent).toBe("Plan.md");
+  expect(slot.queryByRole("button", { name: "Hide header" })).toBeNull();
+  const write = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
+  await act(async () => { fireEvent.click(path); });
+  expect(write).toHaveBeenCalledWith("/home/user/Moss/Notes/Plan/Plan.md");
+});
+
 it("shows Debug on a pinned host note and keeps its opening thread even when the composer moves", async () => {
   const { slot, select, previewChoice } = await previewPanel(null, "art/r1", "opening");
   expect(slot.getByText("Debug")).toBeTruthy();

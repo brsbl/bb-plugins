@@ -207,7 +207,7 @@ export function MossEditorFrame(props: EditorFrameProps) {
 }
 
 /** The editor's save state in the note's header, when there is something worth saying. */
-export function EditorStatus({ status }: { status: Moss.MossEditorStatus | null }) {
+export function EditorStatus({ status, compact }: { status: Moss.MossEditorStatus | null; compact: boolean }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     setSlow(false);
@@ -220,6 +220,7 @@ export function EditorStatus({ status }: { status: Moss.MossEditorStatus | null 
     <span
       role="status"
       aria-live="polite"
+      title={compact ? shown?.label : undefined}
       className={cn(
         "inline-flex shrink-0 items-center gap-1.5 text-sm leading-6",
         shown?.attention ? "font-medium text-foreground" : "text-muted-foreground",
@@ -228,7 +229,7 @@ export function EditorStatus({ status }: { status: Moss.MossEditorStatus | null 
       {shown ? (
         <>
           <Icon name={shown.icon} fallback="MoreHorizontal" aria-hidden className="size-3.5 max-md:pointer-coarse:size-4" />
-          {shown.label}
+          <span className={compact ? "sr-only" : undefined}>{shown.label}</span>
         </>
       ) : null}
     </span>
