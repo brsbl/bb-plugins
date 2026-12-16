@@ -38,7 +38,8 @@ export function pick(overlay: HTMLElement, point: Point, end = point): Mark {
   try {
     const doc = overlay.ownerDocument;
     target = doc.elementFromPoint(area.left + cx, area.top + cy);
-    if (!overlay.parentElement?.contains(target)) target = null;
+    const layer = overlay.closest("[data-preview-layer]") ?? overlay;
+    if (!layer.parentElement?.contains(target) || layer.contains(target)) target = null;
     const seen = new Set<Element>();
     while (target && !seen.has(target)) {
       seen.add(target);

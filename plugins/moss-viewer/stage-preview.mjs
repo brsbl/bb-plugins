@@ -36,7 +36,7 @@ async function stage(kind, source) {
     if (data.files[name].bytes !== body.length || data.files[name].sha256 !== createHash("sha256").update(body).digest("hex")) {
       throw new Error("Invalid file: " + name);
     }
-    hash.update(name + "\0").update(body);
+    hash.update(name + "\0" + body.length + "\0").update(body);
     await mkdir(dirname(join(dest, name)), { recursive: true });
     await writeFile(join(dest, name), body);
   }

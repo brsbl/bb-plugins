@@ -142,12 +142,12 @@ export function PreviewTools({ children, builds, active, hostId, path, busy, err
     </div>
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col" inert={busy}>{children}</div>
-      {debug && <div className="absolute inset-0 z-50"
+      {debug && <div data-preview-layer="" className="pointer-events-none absolute inset-0 z-50"
         onKeyDown={(event) => {
           if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
         }}>
         <div ref={overlay} tabIndex={0} role="button" aria-label="Pick an element or drag over a region. Press Enter to report the panel."
-          className="absolute inset-0 cursor-crosshair touch-none select-none outline-none"
+          className="pointer-events-auto absolute inset-0 cursor-crosshair touch-none select-none outline-none"
           onKeyDown={(e) => {
             if (selected || !["Enter", " "].includes(e.key)) return;
             e.preventDefault();
@@ -181,7 +181,7 @@ export function PreviewTools({ children, builds, active, hostId, path, busy, err
             Select an element or drag over an area
           </span>}
         </div>
-        {selected && <form aria-label="Report a Preview bug" className="absolute inset-x-2 mx-auto max-h-full max-w-sm overflow-auto rounded-lg border border-border bg-background p-3 text-foreground shadow-lg"
+        {selected && <form aria-label="Report a Preview bug" className="pointer-events-auto absolute inset-x-2 mx-auto max-h-full max-w-sm overflow-auto rounded-lg border border-border bg-background p-3 text-foreground shadow-lg"
           style={selected.box.y < (overlay.current?.clientHeight ?? 0) / 2 ? { bottom: 4 } : { top: 4 }}
           onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <textarea aria-label="What went wrong?" placeholder="What went wrong?" autoFocus rows={3} maxLength={4000}

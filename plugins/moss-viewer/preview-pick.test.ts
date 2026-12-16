@@ -11,7 +11,10 @@ afterEach(() => {
 it("selects through the viewer without collecting note text, field values or unrelated content", () => {
   const frame = document.createElement("iframe");
   const overlay = document.createElement("div");
-  document.body.append(frame, overlay);
+  const layer = document.createElement("div");
+  layer.dataset.previewLayer = "";
+  layer.append(overlay);
+  document.body.append(frame, layer);
   const editor = frame.contentDocument!;
   const button = editor.createElement("button");
   button.setAttribute("data-testid", "expand");
