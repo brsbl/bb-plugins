@@ -179,7 +179,8 @@ it("shows Debug on a pinned host note and keeps its opening thread even when the
   expect(previewChoice).toHaveBeenCalledWith({ threadId: "opening" });
   await slot.setComposerScope({ kind: "thread", threadId: "another" });
   fireEvent.change(select, { target: { value: "map/r1" } });
-  await waitFor(() => expect(select.value).toBe("map/r1"));
+  await waitFor(() => expect(slot.container.querySelector("iframe")?.src).toContain("/map/frame.html"));
+  expect(slot.container.querySelector("select")?.value).toBe("map/r1");
   expect(previewChoice).toHaveBeenLastCalledWith({ threadId: "opening", build: "map/r1" });
 });
 
@@ -187,7 +188,8 @@ it("keeps standalone preview controls usable without writing a global build pref
   const { slot, select, previewChoice } = await previewPanel(null);
   expect(select.value).toBe("bundled/r1");
   fireEvent.change(select, { target: { value: "art/r1" } });
-  await waitFor(() => expect(select.value).toBe("art/r1"));
+  await waitFor(() => expect(slot.container.querySelector("iframe")?.src).toContain("/art/frame.html"));
+  expect(slot.container.querySelector("select")?.value).toBe("art/r1");
   expect(previewChoice).not.toHaveBeenCalled();
   fireEvent.click(slot.getByText("Debug"));
   expect(slot.getByRole("button", { name: /Pick an element/ })).toBeTruthy();
