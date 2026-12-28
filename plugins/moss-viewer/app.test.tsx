@@ -82,6 +82,18 @@ it("keeps a note readable when the host cannot open Moss", async () => {
   expect(slot.queryByRole("button", { name: /Open in Moss/ })).toBeNull();
 });
 
+it("keeps an open note on its host when a refresh finds only another host's copy", async () => {
+  const { slot, read, openInMoss } = await openNote(true);
+  const shown = read();
+  read.mockClear();
+  read.mockReturnValue({ ...shown, hostId: "other-host" });
+  await act(async () => { fireEvent(window, new Event("focus")); });
+  await waitFor(() => expect(read).toHaveBeenCalled(), { timeout: 3000 });
+  await act(async () => { await Promise.resolve(); });
+  fireEvent.click(slot.getByRole("button", { name: "Open in Moss" }));
+  expect(openInMoss).toHaveBeenCalledWith({ hostId: "host-test", path: shown.path });
+});
+
 it.each(["focus", "visibilitychange"])("adopts a note on %s even when its Markdown version has not changed", async (event) => {
   const { slot, adopt } = await openNote();
   adopt();
