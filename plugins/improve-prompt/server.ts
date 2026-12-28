@@ -409,7 +409,6 @@ export default async function plugin(bb: BbPluginApi) {
         }),
         environment: { type: "project-default" },
         ...(configuredExecution ?? {}),
-        permissionMode: "auto",
         visibility: "hidden",
         title: "Improve Prompt",
       });
@@ -434,7 +433,6 @@ export default async function plugin(bb: BbPluginApi) {
         }),
         environment,
         ...configuredExecution,
-        permissionMode: "auto",
         visibility: "hidden",
         title: "Improve Prompt",
       });
@@ -457,7 +455,6 @@ export default async function plugin(bb: BbPluginApi) {
             reasoningLevel: execution.reasoningLevel,
             serviceTier: execution.serviceTier,
           }),
-      permissionMode: "auto",
       visibility: "hidden",
       title: "Improve Prompt",
     });

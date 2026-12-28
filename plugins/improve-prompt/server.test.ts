@@ -177,9 +177,6 @@ describe("Improve Prompt cancellation", () => {
   it("stops and archives the helper, clears persisted work, and rejects a late result", async () => {
     const harness = await createHarness();
     await harness.rpc.startEnhancement(START_INPUT);
-    expect(harness.threads.spawn).toHaveBeenCalledWith(
-      expect.objectContaining({ permissionMode: "auto" }),
-    );
 
     await expect(
       harness.rpc.cancelEnhancement({ requestId: REQUEST_ID }),
@@ -421,6 +418,21 @@ describe("Improve Prompt runtime context", () => {
     expect(harness.log.warn).not.toHaveBeenCalledWith(
       expect.stringContaining("could not reconcile Improve Prompt helper"),
     );
+  });
+
+  it.each([
+    ["project default", null, false],
+    ["inherited", "thr_source", false],
+    ["fixed", "thr_source", true],
+  ] as const)("leaves the %s helper permission mode to bb", async (_mode, sourceThreadId, fixed) => {
+    const harness = await createHarness({
+      get: async () => ({ projectId: "proj_1", environmentId: null, providerId: fixed ? "codex" : "pi" }),
+      initialKv: fixed ? [["helper-execution", { mode: "fixed", providerId: "pi", model: null }]] : [],
+    });
+    await harness.rpc.startEnhancement({ ...START_INPUT, sourceThreadId });
+    const [request] = harness.threads.spawn.mock.calls[0]!;
+    if (sourceThreadId !== null) expect(request).toHaveProperty("providerId", "pi");
+    expect(request).not.toHaveProperty("permissionMode");
   });
 
   it("reuses execution settings without reading or inheriting source history", async () => {
