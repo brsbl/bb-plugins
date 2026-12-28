@@ -93,7 +93,7 @@ it("reads a Moss note with its layout and id, and leaves external Markdown to bb
   expect(await readNote({ path: join(home, "Code", "notes.txt") })).toEqual({ moss: false, path: join(home, "Code", "notes.txt"), missing: false });
   // A missing note is an answer, not an error: the server asks the other hosts next.
   expect(await readNote({ path: join(home, "Code", "gone.md") })).toEqual({ moss: false, path: join(home, "Code", "gone.md"), missing: true, outsideHome: false });
-  expect(await readNote({ path: "/Users/someone-else/Moss/Notes/Plan/Plan.md" })).toMatchObject({ missing: true, outsideHome: true });
+  expect(await readNote({ path: "/Users/alex/Moss/Notes/Plan/Plan.md" })).toMatchObject({ missing: true, outsideHome: true });
 });
 
 it("lists notes for wiki links by id and title, skipping asset folders and folders without an id", async () => {
