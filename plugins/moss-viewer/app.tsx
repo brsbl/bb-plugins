@@ -666,7 +666,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     const read = (reads.current += 1);
     const raw = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null });
     if (read !== reads.current) return null;
-    const result = await prepareOpenedNote(raw);
+    // Checked before preparing, which can write to the note's host.
+    const result = raw.moss && raw.hostId !== hostId ? { moss: false as const, message: null } : await prepareOpenedNote(raw);
     if (read !== reads.current) return null;
     if (!result.moss) throw new Error(result.message ?? `${formatHomePathForDisplay(path)} is not a Moss note.`);
     return result;
@@ -743,7 +744,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       .call("read", { kind: "host", path, hostId, environmentId: null })
       .then(
         (result) => {
-          if (!result.moss || viewerRef.current === null || noteKey(viewerRef.current) !== key) return;
+          // An open note stays on its host: never swap in another host's copy.
+          if (!result.moss || result.hostId !== hostId || viewerRef.current === null || noteKey(viewerRef.current) !== key) return;
           if (shownVersion.current?.key === key) shownVersion.current = { key, version: result.version ?? null };
           setStack((current) =>
             current.note?.hostId === hostId && current.note.path === path ? { ...current, note: result } : current,
