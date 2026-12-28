@@ -45,9 +45,11 @@ async function setup(machines: Machines = {}) {
     sdk: {
       environments: { get: async () => ({ hostId: machines.envHost ?? "mac", path: "/Users/alex/project" }) },
       hosts: { list: async () => (machines.hosts ?? []).map((machine) => makeHostResponse(machine)) },
+      system: { config: async () => ({ primaryHostId: "linux" }) },
     } as never,
     experimental_callHostRpc: async ({ method, input, hostId }) => {
       if (hostId === "offline") throw new Error("Host offline");
+      if (hostId === "slow") return new Promise(() => {});
       const request = input as Record<string, unknown>;
       if (method === "readNote") {
         const path = request.path as string;
@@ -132,6 +134,20 @@ describe("reading notes", () => {
       expect([...probed.slice(1)].sort()).toEqual(["mac-a", "mac-b", "offline"]);
     });
 
+    it("looks elsewhere when a thread with no environment opens a link on the server's host, and only then", async () => {
+      const h = await setup({ hosts, files: { "mac-b": { [notePath]: "moss" } } });
+      const read = (input: object) => h.behavior.callRpc("read", { ...chatLink, environmentId: null, ...input });
+      expect(await read({ hostId: "linux", opening: true })).toMatchObject({ moss: true, hostId: "mac-b" });
+      expect(await read({ hostId: "linux" })).toEqual({ moss: false, message: `${notePath} is not on bb-worker-1.` });
+      expect(await read({ hostId: "mac-a", opening: true })).toEqual({ moss: false, message: `${notePath} is not on MacBook.` });
+    });
+
+    it("opens the note without waiting for a slower host", async () => {
+      const slow = { id: "slow", name: "Slow Mac", status: "connected" as const };
+      const h = await setup({ envHost: "linux", hosts: [...hosts, slow], files: { "mac-a": { [notePath]: "moss" } } });
+      expect(await h.behavior.callRpc("read", chatLink)).toMatchObject({ moss: true, hostId: "mac-a" });
+    });
+
     it("prefers a host where the path is a Moss note", async () => {
       const h = await setup({ envHost: "linux", hosts, files: { "mac-a": { [notePath]: "plain" }, "mac-b": { [notePath]: "moss" } } });
       expect(await h.behavior.callRpc("read", chatLink)).toMatchObject({ moss: true, hostId: "mac-b" });
@@ -153,18 +169,14 @@ describe("reading notes", () => {
       });
     });
 
-    it("looks elsewhere when a thread with no environment opens the link on the server's machine", async () => {
-      const h = await setup({ hosts, files: { "mac-a": { [notePath]: "moss" } } });
-      expect(await h.behavior.callRpc("read", { ...chatLink, hostId: "linux", environmentId: null })).toMatchObject({ moss: true, hostId: "mac-a" });
-    });
+    it("asks no other host when bb named the host, the file exists as plain Markdown, or it is a workspace file", async () => {
+      const named = await setup({ envHost: "linux", hosts, files: { "mac-a": { [notePath]: "moss" } } });
+      expect(await named.behavior.callRpc("read", { ...chatLink, hostId: "linux" })).toEqual({
+        moss: false,
+        message: `${notePath} is not on bb-worker-1.`,
+      });
+      expect(readNoteHosts(named)).toEqual(["linux"]);
 
-    it("asks no other host when the note is on the host bb named", async () => {
-      const h = await setup({ hosts, files: { "mac-a": { [notePath]: "moss" }, "mac-b": { [notePath]: "moss" } } });
-      expect(await h.behavior.callRpc("read", { ...chatLink, hostId: "mac-b" })).toMatchObject({ moss: true, hostId: "mac-b" });
-      expect(readNoteHosts(h)).toEqual(["mac-b"]);
-    });
-
-    it("asks no other host when the file exists as plain Markdown or it is a workspace file", async () => {
       const plain = await setup({ envHost: "linux", hosts, files: { linux: { [notePath]: "plain" }, "mac-a": { [notePath]: "moss" } } });
       expect(await plain.behavior.callRpc("read", chatLink)).toEqual({ moss: false, message: null });
       expect(readNoteHosts(plain)).toEqual(["linux"]);

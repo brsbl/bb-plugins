@@ -47,6 +47,7 @@ import {
 
 type MossNote = Extract<ReadResult, { moss: true }>;
 type ReadInput = {
+  opening?: true;
   kind: "host" | "workspace";
   path: string;
   hostId: string | null;
@@ -1003,6 +1004,7 @@ function MossNoteOpener({ path, source, Original }: PluginFileOpenerProps) {
     path,
     hostId: source.experimental_hostId ?? null,
     environmentId: source.environmentId,
+    opening: true,
   };
   return <MossNoteTab key={JSON.stringify(initial)} initial={initial} Original={Original} />;
 }

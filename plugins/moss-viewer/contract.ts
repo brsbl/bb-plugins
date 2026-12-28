@@ -233,6 +233,8 @@ export const rpcContract = defineRpcContract({
         path: filePath,
         hostId: id.nullable(),
         environmentId: id.nullable(),
+        /** The panel is opening this file, not reading again a note it already shows. */
+        opening: z.boolean().optional(),
       })
       .strict(),
     output: readResult,

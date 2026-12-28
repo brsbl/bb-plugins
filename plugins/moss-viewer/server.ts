@@ -129,8 +129,8 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   });
 
   /**
-   * bb opens a chat link on the thread's machine, or on the server's when the
-   * thread has none. Neither has to be the machine that holds the notes. Ask every
+   * bb implies a chat link's host from the thread's environment, or uses the
+   * server's when the thread has none. Neither has to hold the notes. Ask every
    * other connected host: a slow or offline one must not block one that has the
    * note, and the lowest host ID wins when several have it.
    */
@@ -139,19 +139,23 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       .filter((machine) => machine.status === "connected" && machine.id !== checked)
       .map((machine) => machine.id)
       .sort();
-    const probes = await Promise.allSettled(
-      candidates.map((hostId) => host.call("readNote", { path }, { hostId, timeoutMs: PROBE_TIMEOUT_MS })),
-    );
+    const probes = candidates.map((hostId) =>
+      host.call("readNote", { path }, { hostId, timeoutMs: PROBE_TIMEOUT_MS }).catch(() => null));
     for (const [index, probe] of probes.entries()) {
-      if (probe.status === "fulfilled" && probe.value.moss) return opened(probe.value, candidates[index]!);
+      const note = await probe;
+      if (note?.moss) return opened(note, candidates[index]!);
     }
     return null;
   }
 
+  const serverHostId = async () => (await bb.sdk.system.config().catch(() => null))?.primaryHostId;
+
   bb.rpc.register(rpcContract, {
     read: async (input) => {
       const target = await locate(input);
-      const impliedHost = input.kind === "host" && input.hostId === null;
+      // In a thread with no environment, bb opens every link on the server's host.
+      const impliedHost = input.kind === "host" && (input.hostId === null ||
+        (input.opening === true && input.environmentId === null && input.hostId === await serverHostId()));
       const note = await host.call("readNote", { path: target.path }, { hostId: target.hostId }).catch((error: unknown) => {
         if (impliedHost) return null;
         throw error;
@@ -167,9 +171,10 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       try {
         hosts = await bb.sdk.hosts.list();
       } catch {
-        // Without the host list, only the target host has been checked.
+        // Without the host list, only the host bb implied has been checked.
       }
       const hostName = hosts.find((machine) => machine.id === target.hostId)?.name ?? target.hostId;
+      if (!impliedHost) return { moss: false as const, message: `${target.path} is not on ${hostName}.` };
       const found = await findNoteElsewhere(target.path, target.hostId, hosts);
       if (found) return found;
       return {
