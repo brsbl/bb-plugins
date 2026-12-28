@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-moss-viewer",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Read Moss notes beside your bb conversation and send a selected passage to your agent.",
   "type": "module",
   "license": "UNLICENSED",

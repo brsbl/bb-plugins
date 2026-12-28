@@ -129,21 +129,21 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   });
 
   /**
-   * bb implies a chat link's host from the thread's environment, which may not be
-   * the machine that holds the notes. Ask every other connected host: a slow or
-   * offline one must not block one that has the note, and the lowest host ID wins
-   * when several have it.
+   * bb implies a chat link's host from the thread's environment, or names the
+   * server's when the thread has none. Neither has to hold the notes. Ask every
+   * other connected host: a slow or offline one must not block one that has the
+   * note, and the lowest host ID wins when several have it.
    */
   async function findNoteElsewhere(path: string, checked: string, hosts: ReadonlyArray<{ id: string; status: string }>) {
     const candidates = hosts
       .filter((machine) => machine.status === "connected" && machine.id !== checked)
       .map((machine) => machine.id)
       .sort();
-    const probes = await Promise.allSettled(
-      candidates.map((hostId) => host.call("readNote", { path }, { hostId, timeoutMs: PROBE_TIMEOUT_MS })),
-    );
+    const probes = candidates.map((hostId) =>
+      host.call("readNote", { path }, { hostId, timeoutMs: PROBE_TIMEOUT_MS }).catch(() => null));
     for (const [index, probe] of probes.entries()) {
-      if (probe.status === "fulfilled" && probe.value.moss) return opened(probe.value, candidates[index]!);
+      const note = await probe;
+      if (note?.moss) return opened(note, candidates[index]!);
     }
     return null;
   }
@@ -170,7 +170,8 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         // Without the host list, only the host bb implied has been checked.
       }
       const hostName = hosts.find((machine) => machine.id === target.hostId)?.name ?? target.hostId;
-      if (!impliedHost) return { moss: false as const, message: `${target.path} is not on ${hostName}.` };
+      // A host outside whose home the path lies was bb's guess, as in a thread with no environment.
+      if (!impliedHost && !note?.outsideHome) return { moss: false as const, message: `${target.path} is not on ${hostName}.` };
       const found = await findNoteElsewhere(target.path, target.hostId, hosts);
       if (found) return found;
       return {
