@@ -114,7 +114,9 @@ export async function readNote({ path }: { path: string }) {
     file = await canonicalFile(path);
   } catch (error) {
     // The server may ask the wrong machine for a path; it then asks the others.
-    if (error instanceof HostFileError && error.code === "not_found") return { moss: false as const, path, missing: true };
+    if (error instanceof HostFileError && error.code === "not_found") {
+      return { moss: false as const, path, missing: true, outsideHome: !isInside(homedir(), path) };
+    }
     throw error;
   }
   if (!MARKDOWN.test(file.path)) return { moss: false as const, path: file.path, missing: false };

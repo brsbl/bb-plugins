@@ -129,7 +129,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   });
 
   /**
-   * bb implies a chat link's host from the thread's environment, or uses the
+   * bb implies a chat link's host from the thread's environment, or names the
    * server's when the thread has none. Neither has to hold the notes. Ask every
    * other connected host: a slow or offline one must not block one that has the
    * note, and the lowest host ID wins when several have it.
@@ -148,14 +148,10 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     return null;
   }
 
-  const serverHostId = async () => (await bb.sdk.system.config().catch(() => null))?.primaryHostId;
-
   bb.rpc.register(rpcContract, {
     read: async (input) => {
       const target = await locate(input);
-      // In a thread with no environment, bb opens every link on the server's host.
-      const impliedHost = input.kind === "host" && (input.hostId === null ||
-        (input.opening === true && input.environmentId === null && input.hostId === await serverHostId()));
+      const impliedHost = input.kind === "host" && input.hostId === null;
       const note = await host.call("readNote", { path: target.path }, { hostId: target.hostId }).catch((error: unknown) => {
         if (impliedHost) return null;
         throw error;
@@ -174,7 +170,8 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         // Without the host list, only the host bb implied has been checked.
       }
       const hostName = hosts.find((machine) => machine.id === target.hostId)?.name ?? target.hostId;
-      if (!impliedHost) return { moss: false as const, message: `${target.path} is not on ${hostName}.` };
+      // A host outside whose home the path lies was bb's guess, as in a thread with no environment.
+      if (!impliedHost && !note?.outsideHome) return { moss: false as const, message: `${target.path} is not on ${hostName}.` };
       const found = await findNoteElsewhere(target.path, target.hostId, hosts);
       if (found) return found;
       return {

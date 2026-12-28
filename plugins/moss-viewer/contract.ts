@@ -145,8 +145,8 @@ const noteFile = z.discriminatedUnion("moss", [
     /** The connected Mac can initialize this note for editing in bb. */
     canPrepareEditor: z.boolean().optional(),
   }),
-  /** `missing` when no file exists at the path on this host. */
-  z.object({ moss: z.literal(false), path: filePath, missing: z.boolean() }),
+  /** `missing` when no file exists at the path on this host, `outsideHome` when the path is not even in this user's home. */
+  z.object({ moss: z.literal(false), path: filePath, missing: z.boolean(), outsideHome: z.boolean().optional() }),
 ]);
 
 export type HostNote = z.infer<typeof noteFile>;
@@ -233,8 +233,6 @@ export const rpcContract = defineRpcContract({
         path: filePath,
         hostId: id.nullable(),
         environmentId: id.nullable(),
-        /** The panel is opening this file, not reading again a note it already shows. */
-        opening: z.boolean().optional(),
       })
       .strict(),
     output: readResult,

@@ -43,8 +43,7 @@ async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEd
 }
 
 it.each([false, undefined])("opens a note directly when preparation is unavailable (%s)", async (support) => {
-  const { slot, read, prepareEditor, openInMoss } = await openNote(true, support);
-  expect(read).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ opening: true }));
+  const { slot, prepareEditor, openInMoss } = await openNote(true, support);
   expect(slot.queryByRole("button", { name: "Edit in bb" })).toBeNull();
   fireEvent.click(slot.getByRole("button", { name: "Open in Moss" }));
   expect(openInMoss).toHaveBeenCalledWith({ hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md" });
