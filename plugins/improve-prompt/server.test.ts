@@ -31,7 +31,8 @@ function deferred<T>(): Deferred<T> {
 }
 
 async function createHarness(options?: {
-  spawn?: () => Promise<{ id: string }>;
+  spawn?: (input: Parameters<BbPluginApi["sdk"]["threads"]["spawn"]>[0]) => Promise<{ id: string }>;
+  projectProvider?: string;
   get?: () => Promise<Record<string, unknown>>;
   output?: () => Promise<{ output: string | null }>;
   defaultExecutionOptions?: () => Promise<Record<string, unknown> | null>;
@@ -100,7 +101,17 @@ async function createHarness(options?: {
         },
       },
     },
-    sdk: { threads },
+    sdk: {
+      threads,
+      projects: { defaultExecutionOptions: async () => options?.projectProvider
+        ? { providerId: options.projectProvider, permissionMode: "full" } : null },
+      system: { config: async () => ({ generalSettings: { defaultProviderId: "codex" } }) },
+      providers: { list: async () => [
+        { id: "pi", available: true, capabilities: { permissionModes: ["full"] } },
+        { id: "codex", available: true, capabilities: { permissionModes: ["auto", "full"] } },
+        { id: "limited", available: true, capabilities: { permissionModes: ["full", "accept-edits"] } },
+      ] },
+    },
     rpc: {
       register(_contract: typeof rpcContract, handlers: RpcHandlers) {
         rpcHandlers = handlers;
@@ -129,7 +140,7 @@ async function createHarness(options?: {
 
   return {
     kv,
-    rpc: rpcHandlers,
+    rpc: rpcHandlers as RpcHandlers,
     threads,
     publish,
     log: bb.log,
@@ -177,9 +188,6 @@ describe("Improve Prompt cancellation", () => {
   it("stops and archives the helper, clears persisted work, and rejects a late result", async () => {
     const harness = await createHarness();
     await harness.rpc.startEnhancement(START_INPUT);
-    expect(harness.threads.spawn).toHaveBeenCalledWith(
-      expect.objectContaining({ permissionMode: "auto" }),
-    );
 
     await expect(
       harness.rpc.cancelEnhancement({ requestId: REQUEST_ID }),
@@ -421,6 +429,25 @@ describe("Improve Prompt runtime context", () => {
     expect(harness.log.warn).not.toHaveBeenCalledWith(
       expect.stringContaining("could not reconcile Improve Prompt helper"),
     );
+  });
+
+  it.each([
+    ["codex", null, false, "auto"],
+    ["codex", "thr_source", false, "auto"],
+    ["pi", null, false, "full"],
+    ["pi", "thr_source", false, "full"],
+    ["pi", "thr_source", true, "full"],
+    ["limited", "thr_source", true, "accept-edits"],
+  ] as const)("selects a supported helper mode for %s (source %s, fixed %s)", async (providerId, sourceThreadId, fixed, expected) => {
+    const harness = await createHarness({
+      projectProvider: providerId,
+      get: async () => ({ id: "thr_source", projectId: "proj_1", environmentId: null, providerId: fixed ? "codex" : providerId }),
+      initialKv: fixed ? [["helper-execution", { mode: "fixed", providerId, model: null }]] : [],
+    });
+    await harness.rpc.startEnhancement({ ...START_INPUT, sourceThreadId });
+    const [request] = harness.threads.spawn.mock.calls[0]!;
+    expect(request.permissionMode).toBe(expected);
+    if (sourceThreadId !== null || expected !== "auto") expect(request.providerId).toBe(providerId);
   });
 
   it("reuses execution settings without reading or inheriting source history", async () => {
