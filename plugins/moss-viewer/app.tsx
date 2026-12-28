@@ -666,9 +666,10 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     const read = (reads.current += 1);
     const raw = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null });
     if (read !== reads.current) return null;
-    const result = await prepareOpenedNote(raw);
+    // Checked before preparing, which can write to the note's host.
+    const result = raw.moss && raw.hostId !== hostId ? { moss: false as const, message: null } : await prepareOpenedNote(raw);
     if (read !== reads.current) return null;
-    if (!result.moss || result.hostId !== hostId) throw new Error((!result.moss && result.message) || `${formatHomePathForDisplay(path)} is not a Moss note.`);
+    if (!result.moss) throw new Error(result.message ?? `${formatHomePathForDisplay(path)} is not a Moss note.`);
     return result;
   }, [prepareOpenedNote]);
 

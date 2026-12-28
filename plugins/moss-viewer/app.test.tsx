@@ -6,7 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("./editor-panel", () => ({
   EditorStatus: () => null,
-  MossEditorFrame: () => <div>Editable note</div>,
+  MossEditorFrame: ({ note, onNavigate }: { note: unknown; onNavigate: (from: unknown, target: object) => void }) => (
+    <><div>Editable note</div><button onClick={() => onNavigate(note, { kind: "note", noteId: "linked", heading: null })}>Linked note</button></>
+  ),
 }));
 
 beforeEach(() => {
@@ -34,6 +36,7 @@ async function openNote(canOpenInMoss: boolean | undefined = false, canPrepareEd
     path: "/home/user/Moss/Notes/Plan/Plan.md",
     source: { kind: "host", threadId: null, projectId: null, environmentId: null }, Original: () => null,
   }, { rpc: {
+    notes: () => ({ notes: [{ id: "linked", title: "Linked", path: "/home/user/Moss/Notes/Linked/Linked.md", folderPath: "Notes" }] }),
     read, prepareEditor, openInMoss, watchNote: () => ({ version: "unchanged-markdown" }),
     editorKept: () => ({ receipt: null, receiptVersion: null, draft: null }),
   } });
@@ -92,6 +95,17 @@ it("keeps an open note on its host when a refresh finds only another host's copy
   await act(async () => { await Promise.resolve(); });
   fireEvent.click(slot.getByRole("button", { name: "Open in Moss" }));
   expect(openInMoss).toHaveBeenCalledWith({ hostId: "host-test", path: shown.path });
+});
+
+it("does not prepare another host's copy of a linked note", async () => {
+  const { slot, read, prepareEditor } = await openNote(true, true);
+  read.mockReturnValue({ ...read(), hostId: "other-host", editor: null });
+  read.mockClear();
+  prepareEditor.mockClear();
+  await act(async () => { fireEvent.click(slot.getByRole("button", { name: "Linked note" })); });
+  await waitFor(() => expect(read).toHaveBeenCalledOnce());
+  expect(prepareEditor).not.toHaveBeenCalled();
+  expect(slot.getByText("Editable note")).toBeTruthy();
 });
 
 it.each(["focus", "visibilitychange"])("adopts a note on %s even when its Markdown version has not changed", async (event) => {
