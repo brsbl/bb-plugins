@@ -34,6 +34,20 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
+it("counts a note deleted from a symlinked ~/Moss as this host's own", async () => {
+  const real = await realpath(await mkdtemp(join(tmpdir(), "moss-viewer-real-")));
+  try {
+    await symlink(real, join(home, "Moss"));
+    const { path } = await note("Plan", "# Plan");
+    const opened = await readNote({ path });
+    expect(opened).toMatchObject({ moss: true, path: join(real, "Notes", "Plan", "Plan.md") });
+    await rm(path);
+    expect(await readNote({ path: opened.path })).toMatchObject({ missing: true, outsideHome: false });
+  } finally {
+    await rm(real, { recursive: true, force: true });
+  }
+});
+
 it("reads a Moss note with its layout and id, and leaves external Markdown to bb", async () => {
   const layout = { version: 1, tableCount: 1, tables: [{ columnWidths: [120, 240] }] };
   const tweets = await note("Tweets", "# Tweets\n\n| a | b |\n| - | - |\n", { id: "note-1", title: "Tweets" });
