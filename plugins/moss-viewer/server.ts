@@ -129,10 +129,10 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   });
 
   /**
-   * bb implies a chat link's host from the thread's environment, which may not be
-   * the machine that holds the notes. Ask every other connected host: a slow or
-   * offline one must not block one that has the note, and the lowest host ID wins
-   * when several have it.
+   * bb opens a chat link on the thread's machine, or on the server's when the
+   * thread has none. Neither has to be the machine that holds the notes. Ask every
+   * other connected host: a slow or offline one must not block one that has the
+   * note, and the lowest host ID wins when several have it.
    */
   async function findNoteElsewhere(path: string, checked: string, hosts: ReadonlyArray<{ id: string; status: string }>) {
     const candidates = hosts
@@ -167,10 +167,9 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       try {
         hosts = await bb.sdk.hosts.list();
       } catch {
-        // Without the host list, only the host bb implied has been checked.
+        // Without the host list, only the target host has been checked.
       }
       const hostName = hosts.find((machine) => machine.id === target.hostId)?.name ?? target.hostId;
-      if (!impliedHost) return { moss: false as const, message: `${target.path} is not on ${hostName}.` };
       const found = await findNoteElsewhere(target.path, target.hostId, hosts);
       if (found) return found;
       return {
