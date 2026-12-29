@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Composer, Navigate, Shell } from "@get-bb/plugin";
+import { Composer, Hosts, Navigate, Shell, System } from "@get-bb/plugin";
 import { definePlugin, useRefresh, useService } from "@get-bb/plugin/app";
 import { Skills } from "@get-bb/plugin/experimental";
 import type { NavPanelProps } from "@get-bb/plugin/ui";
@@ -18,7 +18,8 @@ import { SkillPage } from "./ui/skill-page";
 import { getUi, setUi, useIsPhone, useUi } from "./ui/store";
 
 type Title = (skill: Skill) => string;
-const labels = (width: string) => ({ "--label": width }) as CSSProperties;
+/** How wide the name of a level is, and of a category. Each is its longest usual name and a little room. */
+const labels = (level: string, label = level) => ({ "--level": level, "--label": label }) as CSSProperties;
 const LINE = "border-t border-border py-1.5 first:border-t-0";
 const SIDES = "px-4 md:px-8 group-data-[beside=true]/list:px-6";
 const LEVEL = "border-t border-border pt-4 first:border-t-0";
@@ -304,7 +305,7 @@ function OrganizerPage({ subPath }: NavPanelProps) {
             const row = (event.target as Element).closest("a")?.closest("[data-skill]")?.firstElementChild;
             clicked.current = row == null ? null : { row, top: row.getBoundingClientRect().top };
           }}
-          style={labels(beside ? "8rem" : phone ? "min(9rem, 45vw)" : "9rem")}
+          style={beside ? labels("6.25rem", "8.125rem") : phone ? labels("min(8.875rem, 45vw)") : labels("6.25rem", "8.25rem")}
           className={cn("group/list flex min-h-0 flex-col", alone && library !== undefined && "hidden", beside ? "w-[23rem] shrink-0 border-r border-border" : "min-w-0 flex-1")}
         >
           {library !== undefined ? (
@@ -365,14 +366,14 @@ function OrganizerSidebar({ subPath }: NavPanelProps) {
   if (library === undefined) return null;
   const current = page.kind === "category" ? (projectOf(library.categories, page.id)?.id ?? page.id) : page.level;
   return (
-    <div ref={room} style={labels("5.75rem")} className="flex flex-col px-3">
+    <div ref={room} style={labels("5.5rem")} className="flex flex-col px-3">
       <LibraryList library={library} current={current} />
     </div>
   );
 }
 
 export default definePlugin({
-  inject: [Composer, Navigate, Shell, Skills, SkillsOrganizer],
+  inject: [Composer, Hosts, Navigate, Shell, Skills, SkillsOrganizer, System],
   apply({ shell }) {
     shell.navPanel.add({
       id: "skills-organizer",

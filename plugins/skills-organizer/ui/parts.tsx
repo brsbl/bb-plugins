@@ -96,7 +96,8 @@ export function Section({
       aria-label={label}
       data-skill-target={target}
       className={cn(
-        "grid grid-cols-[var(--label)_minmax(0,1fr)] items-start",
+        "grid items-start",
+        size === "level" ? "grid-cols-[var(--level)_minmax(0,1fr)]" : "grid-cols-[var(--label)_minmax(0,1fr)]",
         // Beside an open skill there is room for two columns, not three.
         size === "level" && "group-data-[beside=true]/list:grid-cols-1",
         scroll !== undefined && "min-h-0 grid-rows-[minmax(0,1fr)]",
@@ -161,7 +162,7 @@ export function SkillLink({ skill, title }: { skill: Skill; title: string }) {
 
 export function SkillGrid({ skills, title }: { skills: readonly Skill[]; title: (skill: Skill) => string }) {
   return (
-    <ul className="grid gap-x-4 md:grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))]">
+    <ul className="grid gap-x-2 md:grid-cols-[repeat(auto-fill,minmax(0,11.75rem))]">
       {skills.map((skill) => (
         <SkillLink key={skill.key} skill={skill} title={title(skill)} />
       ))}

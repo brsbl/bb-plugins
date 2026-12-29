@@ -9,6 +9,7 @@ import app from "./app";
 import { SkillsOrganizer, type Library, type Skill } from "./contract";
 import server from "./server";
 import { editPrompt } from "./ui/bar";
+import { documentOf } from "./ui/skill-page";
 import { getUi, setUi } from "./ui/store";
 
 const skill = (name: string, scope = "bb-user", more: { id?: string; description?: string; filePath?: string; pluginId?: string } = {}) => ({
@@ -157,6 +158,17 @@ it("deletes a skill only while it is what the person saw", async () => {
   expect(removed).toEqual([]);
   await organizer.deleteSkill({ skill: "drum-notes", id: "id-drum-notes", revision: "2" });
   expect(removed).toEqual(["id-drum-notes"]);
+  await bb.stop();
+});
+
+it("deletes the skills that bb's own Skills page deletes, also from a project's code", async () => {
+  listed.moss!.push(skill("codex-notes", "provider-project"), { ...skill("locked", "provider-project"), manageable: false }, skill("team", "shared-project"));
+  const { bb, organizer, library } = await start();
+  await expect.poll(async () => (await library()).skills.map(({ key }) => key), SOON).toContain("team@moss");
+  const deletes = Object.fromEntries((await library()).skills.map(({ key, canDelete }) => [key, canDelete]));
+  expect(deletes).toMatchObject({ build: true, "release@moss": true, "codex-notes@moss": true, "locked@moss": false, "team@moss": false });
+  await organizer.deleteSkill({ skill: "codex-notes@moss", id: "id-codex-notes", revision: "1" });
+  expect(removed).toEqual(["id-codex-notes"]);
   await bb.stop();
 });
 
@@ -502,6 +514,12 @@ it("edits a skill through a mention of its file, in its own project", () => {
   expect(parts.filter((part) => typeof part === "string").join("").match(/--project moss/gu)).toHaveLength(2);
 });
 
+/** What never changes, as bb's app services give it. */
+function still(data: unknown) {
+  const snapshot = { status: "ready", data } as const;
+  return { getSnapshot: () => snapshot, subscribe: () => () => {} };
+}
+
 /** What the page reads with bb's Skills, which a test can make fail. */
 let reading: { fails: boolean };
 
@@ -519,12 +537,17 @@ async function open(
   vi.stubGlobal("matchMedia", () => ({ matches: phone, addEventListener() {}, removeEventListener() {} }));
   reading = { fails: false };
   const started = await start(more);
-  const loaded = await loadPluginApp(app);
+  const loaded = await loadPluginApp(app, {
+    hosts: { observe: () => still([{ id: "host-1", type: "persistent", status: "connected" }]) } as never,
+    system: { observe: () => still({ primaryHostId: null }) } as never,
+  });
   if (ready !== null) await expect.poll(started.now, SOON).toHaveProperty(ready);
   await prepare(started);
   const library = await Promise.resolve(started.organizer.library()).catch(() => ({ categories: [], skills: [], bbProjects: [], unfiled: [] }) as Library);
   const page = renderSlot(loaded.navPanels[0]!, { subPath: subPath(library) }, {
     services: started.bb.services,
+    canOpenFileExternally: () => true,
+    openFileExternally: () => true,
     sdk: {
       skills: {
         getContent: async ({ path }: { path: string }) => {
@@ -595,6 +618,38 @@ it("opens a skill under its name on a phone, and keeps the tabs and the other sk
   const crumbs = within(page.getByRole("navigation", { name: "Breadcrumb" })).getAllByRole("link");
   expect(crumbs.map((link) => link.textContent)).toEqual(["Skills", "Project", "Moss", "Build"]);
   await bb.stop();
+});
+
+/** Open the skill's menu on a phone and choose an item in it. */
+async function choose(page: Awaited<ReturnType<typeof open>>["page"], title: string, item: string) {
+  fireEvent.click(await page.findByRole("button", { name: "Options for " + title }));
+  fireEvent.click(await page.findByRole("menuitem", { name: item }));
+}
+
+it("opens a skill's file in the person's editor", async () => {
+  const { bb, page } = await open(() => "skill/build", { phone: true });
+  await choose(page, "Build", "Open file");
+  expect(page.navigateCalls).toContainEqual({
+    method: "experimental_openFileExternally",
+    options: { target: { kind: "host", hostId: "host-1", path: "/nowhere/build/SKILL.md" }, location: null },
+  });
+  await bb.stop();
+});
+
+it("copies a skill's folder", async () => {
+  const { bb, page } = await open(() => "skill/build", { phone: true });
+  await choose(page, "Build", "Copy path");
+  expect(page.experimental_clipboardWrites).toEqual([{ text: "/nowhere/build" }]);
+  await bb.stop();
+});
+
+it("opens links and shows pictures from the skill's own folder", () => {
+  expect(documentOf("/skills/build/SKILL.md", "references/more.md", "host-1")).toEqual({
+    threadId: null,
+    rootPath: "/skills/build",
+    target: { kind: "host", hostId: "host-1", path: "/skills/build/references/more.md" },
+  });
+  expect(documentOf("/skills/build/SKILL.md", "SKILL.md", null)).toBeUndefined();
 });
 
 it("closes the open skill when another tab is chosen on a phone", async () => {

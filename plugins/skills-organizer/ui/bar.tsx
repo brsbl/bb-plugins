@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Composer, Navigate } from "@get-bb/plugin";
 import { useMutation, useService } from "@get-bb/plugin/app";
 import { Skills } from "@get-bb/plugin/experimental";
-import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
+import { copyToClipboard, useCanOpenFileExternally } from "@get-bb/plugin/experimental-ui";
 import { UrlLink, type NavPanelProps } from "@get-bb/plugin/ui";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { SkillsOrganizer, type Category, type Level, type Skill } from "../contr
 import { message, useLibrary, useRoute, useTitle } from "./actions";
 import { FOCUS } from "./parts";
 import { PANEL, crumbsFor, pagePath, type Crumb } from "./routes";
-import { readAgain, seenRevision } from "./skill-page";
+import { folderOf, readAgain, seenRevision, useSkillHost } from "./skill-page";
 import { setUi, useIsPhone } from "./store";
 
 const ICON_BUTTON = "size-8 text-muted-foreground hover:text-foreground max-md:size-10";
@@ -120,12 +120,27 @@ export function editPrompt({ name, id, filePath, projectId }: Skill) {
   ];
 }
 
+/** Open a skill's file in the person's editor, when bb can. */
+function OpenFile({ hostId, path }: { hostId: string; path: string }) {
+  const navigate = useService(Navigate);
+  const target = { kind: "host", hostId, path } as const;
+  return useCanOpenFileExternally(target) ? (
+    <DropdownMenuItem onSelect={() => navigate.openFileExternally({ target, location: null })}>Open file</DropdownMenuItem>
+  ) : null;
+}
+
+const copy = (what: string, text: string) =>
+  void copyToClipboard({ text }).then((copied) =>
+    copied ? toast("Copied " + text) : toast.error("Your browser didn't allow copying. The " + what + " is " + text),
+  );
+
 /** `page` is where to go when the skill is deleted. */
 function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string; level: Level | undefined; page: string }) {
   const organizer = useService(SkillsOrganizer);
   const composer = useService(Composer);
   const navigate = useService(Navigate);
   const skills = useService(Skills);
+  const hostId = useSkillHost();
   const remove = useMutation(organizer.deleteSkill);
   const [asking, setAsking] = useState(false);
   /** What the person saw of it: the revision of its SKILL.md. */
@@ -162,15 +177,9 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
               Edit
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem
-            onSelect={() =>
-              void copyToClipboard({ text: skill.name }).then((copied) =>
-                copied ? toast("Copied " + skill.name) : toast.error("Your browser didn't allow copying. The name is " + skill.name),
-              )
-            }
-          >
-            Copy name
-          </DropdownMenuItem>
+          {skill.canEdit && hostId !== null ? <OpenFile hostId={hostId} path={skill.filePath} /> : null}
+          <DropdownMenuItem onSelect={() => copy("name", skill.name)}>Copy name</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => copy("path", folderOf(skill.filePath))}>Copy path</DropdownMenuItem>
           {skill.canDelete ? (
             <DropdownMenuItem onSelect={ask} className="text-destructive">
               Delete

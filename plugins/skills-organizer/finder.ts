@@ -110,18 +110,11 @@ export async function createFinder({
 
   const entry =
     (projectId: string, inCode: boolean) =>
-    ({ id, name, description, filePath, manageable, scope }: Listed): Found => ({
-      key: name,
-      id,
-      name,
-      description: description ?? "",
-      filePath,
-      projectId,
-      inCode,
-      // The same skills that bb lets you edit.
-      canEdit: manageable && !scope.startsWith("shared-"),
-      canDelete: manageable,
-    });
+    ({ id, name, description, filePath, manageable, scope }: Listed): Found => {
+      // bb's own rule for what its Skills page edits and deletes.
+      const editable = scope === "bb-user" || scope === "bb-project" || (scope.startsWith("provider-") && manageable);
+      return { key: name, id, name, description: description ?? "", filePath, projectId, inCode, canEdit: editable, canDelete: editable && manageable };
+    };
 
   /**
    * A project's code can have two skills of one name. Each keeps the key it had,

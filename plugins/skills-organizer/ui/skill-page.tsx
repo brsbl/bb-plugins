@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useService } from "@get-bb/plugin/app";
+import { Hosts, System } from "@get-bb/plugin";
+import { useObserve, useService } from "@get-bb/plugin/app";
 import { Skills } from "@get-bb/plugin/experimental";
 import { SourceCode } from "@get-bb/plugin/experimental-ui";
 import { Markdown, UrlLink } from "@get-bb/plugin/ui";
@@ -26,6 +27,25 @@ const readers = new Set<() => void>();
 export const readAgain = () => readers.forEach((read) => read());
 
 type Loaded<T> = { data?: T; error?: string };
+
+/** The machine that bb's own Skills page opens skill files on: the main one, or else the first that is connected. */
+export function useSkillHost(): string | null {
+  const hosts = useObserve(useService(Hosts).observe()).data;
+  const config = useObserve(useService(System).observe()).data;
+  if (!config) return null;
+  const kept = hosts?.filter(({ type }) => type !== "ephemeral");
+  const host = config.primaryHostId ? kept?.find(({ id }) => id === config.primaryHostId) : kept?.find(({ status }) => status === "connected");
+  return host?.status === "connected" ? host.id : null;
+}
+
+export const folderOf = (filePath: string) => filePath.replace(/[\\/]SKILL\.md$/iu, "");
+
+/** Where links and pictures in a skill's file lead, as on bb's own Skills page. */
+export function documentOf(filePath: string, path: string, hostId: string | null) {
+  if (hostId === null) return undefined;
+  const rootPath = folderOf(filePath);
+  return { threadId: null, rootPath, target: { kind: "host", hostId, path: rootPath + "/" + path } } as const;
+}
 
 /** Read again when key changes, and when someone comes back to the page, because files change without telling bb. */
 function useLoad<T>(read: (signal: AbortSignal) => Promise<T>, key: string | null): Loaded<T> & { retry: () => void } {
@@ -80,6 +100,7 @@ export function SkillPage({ skill, title, file, page }: Reading) {
   const skills = useService(Skills);
   const organizer = useService(SkillsOrganizer);
   const path = file ?? MAIN;
+  const hostId = useSkillHost();
   const where = { projectId: skill.projectId, environmentId: null, skillId: skill.id };
   const content = useLoad((signal) => skills.getContent({ ...where, path, signal }), [skill.projectId, skill.id, path].join(" "));
   // Only the skill's own page lists its files and dates.
@@ -142,7 +163,10 @@ export function SkillPage({ skill, title, file, page }: Reading) {
             </p>
           ) : null
         ) : path.toLowerCase().endsWith(".md") ? (
-          <Markdown content={path === MAIN ? bodyOf(content.data.content) : content.data.content} />
+          <Markdown
+            content={path === MAIN ? bodyOf(content.data.content) : content.data.content}
+            experimental_document={documentOf(skill.filePath, path, hostId)}
+          />
         ) : (
           <SourceCode content={content.data.content} path={path} />
         )}
