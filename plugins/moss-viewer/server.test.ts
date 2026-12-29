@@ -195,7 +195,7 @@ describe("reading notes", () => {
   it("lists notes and opens a note in Moss on the note's host", async () => {
     const h = await setup();
     expect(await h.behavior.callRpc("notes", { hostId: "mac" })).toEqual({
-      notes: [{ id: "clip", title: "Clip", path: notePath, folderPath: "Notes" }],
+      notes: [{ id: "clip", title: "Clip", path: notePath, folderPath: "Notes" }], truncated: false,
     });
     expect(await h.behavior.callRpc("openInMoss", { hostId: "mac", path: notePath })).toEqual({ opened: true });
     expect(h.inspection.experimental_hostRpcCalls.at(-1)).toMatchObject({ method: "openInMoss", hostId: "mac", input: { path: notePath } });

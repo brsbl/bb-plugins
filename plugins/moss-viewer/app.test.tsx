@@ -452,7 +452,7 @@ async function shelfPanel(width: number, options: { notes?: ShelfNote[]; truncat
   const slot = renderSlot(app.fileOpeners[0]!, {
     path: notes[0]!.path, source: { kind: "host", threadId: null, projectId: null, environmentId: null }, Original: () => null,
   }, { rpc: {
-    notes: () => ({ notes, truncated: options.truncated }),
+    notes: () => ({ notes, truncated: options.truncated ?? false }),
     read: async (input: unknown) => {
       const found = notes.find((n) => n.path === (input as { path: string }).path);
       if (!found) return { moss: false, message: "That file is gone." };
