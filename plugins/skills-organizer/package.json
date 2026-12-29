@@ -19,7 +19,7 @@
     "typecheck": "tsc --noEmit"
   },
   "engines": {
-    "bb": ">=0.52",
+    "bb": ">=0.52.1",
     "bbPluginSdk": ">=0.6.335"
   },
   "bb": {

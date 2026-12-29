@@ -1,7 +1,9 @@
 # Skills Organizer
 
-One library of your skills that you and agents share. Every skill has one
+One library of your skills that you and your agents share. Every skill has one
 category, and the category says which projects use it.
+
+![A project in Skills Organizer, with the core, discipline and project skills it uses](docs/screenshot.png)
 
 | Level | Who uses the skills in it |
 | --- | --- |
@@ -9,53 +11,64 @@ category, and the category says which projects use it.
 | **Discipline** | The projects that share a kind of work, such as code or games |
 | **Project** | One project, which can have groups inside it |
 
-Open a project to see everything it uses: all of Core, its disciplines and its
-own skills.
+## Install
 
-## Use
+From this repository:
 
-- **Move a skill:** drag it to a category, or hold it on a phone. **•••**, then
-  **Move**, does the same.
-- **Share a discipline skill:** drop it on a project.
-- **Read a skill:** open it to see its text, its files and when it was created
-  and updated.
-- **New** and **Edit** start a thread, so an agent writes the skill with you.
+```bash
+npm ci
+bb plugin install "path:$PWD/plugins/skills-organizer" --yes
+```
 
-The library lists the skills in bb's own skills folder, and the ones kept in the
-code of your bb projects. Moving a skill only changes its category. Its files stay
-where they are.
+Both this plugin and bb's own Skills plugin can stay on. To use only this one, let
+it give agents their skills first, or they get none. You then lose bb's **Browse
+skills** page and links to its Skills page:
 
-## Agents
-
-- Each thread is told which skills its project uses. The project comes from the
-  thread's title, then its bb project, then the thread that started it. Agents can
-  still use every other skill.
-- The `skills_organizer` tool lists the library and changes categories. The
-  `write-skills` skill says how to choose one, and how to write a good skill at each level.
-- A skill that nobody placed goes to the closest category, never to a pile to sort
-  later.
-
-## Replace bb's Skills plugin
-
-This plugin can take the place of bb's own Skills plugin, which also gives agents
-their skills. Choose this one for that job first, or agents get none:
-
-```sh
+```bash
 bb plugin use agent-skills skills-organizer
 bb plugin disable bb--skills
 ```
 
 To go back:
 
-```sh
+```bash
 bb plugin enable bb--skills
 bb plugin use agent-skills default
 ```
 
+## Use
+
+- **Open a project** to see everything it uses: all of Core, its disciplines and
+  its own skills. On a phone, each level is a tab.
+- **Move a skill:** drag it to a category, or hold it on a phone. **•••**, then
+  **Move**, does the same.
+- **Share a discipline skill:** drop it on a project, or choose **Share with
+  projects**. It stays in its discipline.
+- **Connect bb projects:** a project can have none, one or several. New ones
+  connect by name.
+- **New** and **Edit** start a thread, so an agent writes the skill with you.
+
+![A project on a phone, with a tab for each level](docs/phone.png)
+
+The library lists the skills in bb's own skills folder, and the ones kept in the
+code of your bb projects on the machine that bb's server runs on. When a project's
+code has a skill with the same name as one of your own, only yours is listed.
+Moving a skill only changes its category. Its files stay where they are.
+
+## Agents
+
+- Each thread is told which skills its project uses. The project comes from the
+  thread's title, then its bb project, then the thread that started it. Agents can
+  still use every other skill.
+- The `skills_organizer` tool lists the library and changes categories.
+- The `write-skills` skill says how to choose a category, and how to write a good
+  skill for each level.
+- A skill that nobody placed goes to the closest category, and you can move it.
+
 ## Develop
 
-```sh
-npm install
-npm run check   # typecheck, build, test
-bb plugin install "path:$PWD" --yes
+Run the focused package check from the repository root:
+
+```bash
+npm run check --workspace=bb-plugin-skills-organizer
 ```
