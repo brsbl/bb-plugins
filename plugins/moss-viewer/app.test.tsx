@@ -4,11 +4,13 @@ import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+const editor = vi.hoisted(() => ({ status: "clean" }));
 vi.mock("./editor-panel", () => ({
   EditorStatus: () => null,
-  MossEditorFrame: ({ note, onNavigate, previewHandle }: import("./editor-panel").EditorFrameProps) => {
-    if (previewHandle) previewHandle.current = { status: "clean", flush: async () => ({ kind: "clean" }) } as never;
-    return <><div>Editable note</div>{["B", "C"].map((noteId) =>
+  MossEditorFrame: ({ note, onNavigate, onMoved, previewHandle }: import("./editor-panel").EditorFrameProps) => {
+    if (previewHandle) previewHandle.current = { status: editor.status, flush: async () => ({ kind: editor.status }) } as never;
+    return <><div>Editable note</div>
+      <button onClick={() => onMoved({ folderPath: "Notes", folderName: "Renamed", markdownName: "Renamed.md" }, "Renamed")}>Retitle</button>{["B", "C"].map((noteId) =>
       <button key={noteId} onClick={() => onNavigate(note, { kind: "note", noteId, heading: null })}>Visit {noteId}</button>)}
       <button onClick={() => onNavigate(note, { kind: "note", noteId: "linked", heading: null })}>Linked note</button></>;
   },
@@ -19,6 +21,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   window.matchMedia = vi.fn().mockImplementation(() => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   window.localStorage.clear();
+  editor.status = "clean";
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -166,6 +169,14 @@ const previews = ["bundled", "art", "map"].map((stream) => ({
   editor: { frameUrl: "/" + stream + "/editor.html", htmlFrameUrl: "/html" },
 }));
 
+// A second note whose read waits until the test lets it through.
+let slow: { done: Promise<void>; open: () => void };
+beforeEach(() => {
+  let open!: () => void;
+  const done = new Promise<void>((accept) => { open = accept; });
+  slow = { done, open };
+});
+
 async function previewPanel(threadId: string | null, selected = "bundled/r1", composerThread: string | null = null) {
   const app = await loadPluginApp(() => import("./app"));
   const previewChoice = vi.fn((input: unknown) => ({ build: (input as { build?: string }).build ?? selected }));
@@ -174,10 +185,15 @@ async function previewPanel(threadId: string | null, selected = "bundled/r1", co
   const slot = renderSlot(app.fileOpeners[0]!, {
     path, source: { kind: "host", threadId, experimental_hostId: "files", projectId: null, environmentId: null }, Original: () => null,
   }, { context: { threadId: composerThread }, rpc: {
-    read: () => ({
-      moss: true, hostId: "files", path, canOpenInMoss: true, markdown: "# Test", layout: null, noteId: null, modifiedMs: 1,
+    notes: () => ({ notes: [{ id: "later", title: "Later", folderPath: "Notes", path: "/Moss/Notes/Later/Later.md" }] }),
+    read: async (input: unknown) => {
+      const asked = (input as { path: string }).path;
+      if (asked !== path) await slow.done;
+      return {
+      moss: true, hostId: "files", path: asked, canOpenInMoss: true, markdown: "# Test", layout: null, noteId: null, modifiedMs: 1,
       version: "v1", frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets", editor: null, preview: previews,
-    }),
+      };
+    },
     previewChoice, previewLog: (input: unknown) => (input as { historyFor?: string }).historyFor
       ? { path: "/Moss/Preview Feedback/art.md", reports: [] }
       : previewLog(input), watchNote: () => ({ version: "v1" }),
@@ -310,13 +326,28 @@ it("keeps failed reports editable, retries with the same key and copies only the
   expect(input.value).toBe("Clipping after resize");
   fireEvent.click(slot.getByText("Save report"));
   await waitFor(() => expect(slot.getByText("Report saved")).toBeTruthy());
-  expect(previewLog.mock.calls[0]![0]).toEqual(previewLog.mock.calls[1]![0]);
+  const [lost, retried] = previewLog.mock.calls.map(([input]) => (input as { report: { key: string } }).report);
+  expect(retried).toEqual(lost);
   expect(previewLog.mock.calls[0]![0]).toMatchObject({
     hostId: "files", build: "art/r1", report: { comment: "Clipping after resize", target: "Panel" },
   });
   expect(write).not.toHaveBeenCalled();
   fireEvent.click(slot.getByRole("button", { name: "Copy note link" }));
   await waitFor(() => expect(write).toHaveBeenCalledWith("/Moss/Notes/Test/Test.md\nMoss Preview feedback on machine files: /Moss/Preview Feedback/art.md"));
+});
+
+it("gives a report reworded after a lost answer its own entry", async () => {
+  const { slot, previewLog } = await previewPanel("a", "art/r1");
+  fireEvent.click(slot.getByRole("button", { name: "Debug" }));
+  fireEvent.keyDown(slot.getByRole("button", { name: /Pick an element/ }), { key: "Enter" });
+  previewLog.mockRejectedValueOnce(new Error("lost"));
+  for (const value of ["First words", "Better words"]) {
+    fireEvent.change(slot.getByRole("textbox"), { target: { value } });
+    await act(async () => { fireEvent.click(slot.getByText("Save report")); });
+  }
+  const [first, second] = previewLog.mock.calls.map(([input]) => (input as { report: { key: string; comment: string } }).report);
+  expect(second!.comment).toBe("Better words");
+  expect(second!.key).not.toBe(first!.key);
 });
 
 it("does not switch after a failed flush or edits that arrived during a successful save", async () => {
@@ -359,12 +390,16 @@ it("retraces fresh reads, uses the note title, and drops forward history after a
 });
 
 it("finds literal phrases across formatting, leaving the note intact", async () => {
-  const { findMatches } = await import("./note-find");
+  const { findMatches, MAX_MATCHES } = await import("./note-find");
   const root = document.createElement("div");
   root.innerHTML = "<p>Find <strong>this.</strong> Find this!</p><p>find this.</p><button>Find this.</button>";
   const before = root.innerHTML;
   expect(findMatches(root, "find this.").map(String)).toEqual(["Find this.", "find this."]);
   expect(findMatches(root, "this!find")).toHaveLength(0);
+  const lines = document.createElement("div");
+  lines.innerHTML = "<p>hi<br>there</p><p>" + "e".repeat(MAX_MATCHES + 1) + "</p>";
+  expect(findMatches(lines, "hithere")).toHaveLength(0);
+  expect(findMatches(lines, "e")).toHaveLength(MAX_MATCHES);
   expect(root.innerHTML).toBe(before);
   const { slot } = await openNote();
   fireEvent.click(slot.getByRole("button", { name: "Search in note" }));
@@ -399,7 +434,9 @@ it("encodes a native note marker and escapes the title and pointer", async () =>
   });
 });
 
-async function shelfPanel(width: number) {
+interface ShelfNote { id: string; title: string; folderPath: string; path: string; updatedAt?: number }
+
+async function shelfPanel(width: number, options: { notes?: ShelfNote[]; truncated?: boolean } = {}) {
   const observers: ((entries: unknown[]) => void)[] = [];
   vi.stubGlobal("ResizeObserver", class {
     constructor(run: (entries: unknown[]) => void) { observers.push(run); }
@@ -407,7 +444,7 @@ async function shelfPanel(width: number) {
   });
   const resize = (next: number) => act(async () => { for (const run of observers) run([{ contentRect: { width: next } }]); });
   const app = await loadPluginApp(() => import("./app"));
-  const notes = [
+  const notes: ShelfNote[] = options.notes ?? [
     { id: "A", title: "Alpha", folderPath: "Notes/Ideas", path: "/Moss/Notes/Ideas/Alpha/Alpha.md", updatedAt: 3 },
     { id: "B", title: "Beta", folderPath: "Notes/Work/Plans", path: "/Moss/Notes/Work/Plans/Beta/Beta.md", updatedAt: 9 },
     { id: "C", title: "Gamma", folderPath: "Notes", path: "/Moss/Notes/Gamma/Gamma.md", updatedAt: 1 },
@@ -415,9 +452,11 @@ async function shelfPanel(width: number) {
   const slot = renderSlot(app.fileOpeners[0]!, {
     path: notes[0]!.path, source: { kind: "host", threadId: null, projectId: null, environmentId: null }, Original: () => null,
   }, { rpc: {
-    notes: () => ({ notes }),
-    read: (input: unknown) => {
-      const { id, title, path } = notes.find((n) => n.path === (input as { path: string }).path)!;
+    notes: () => ({ notes, truncated: options.truncated }),
+    read: async (input: unknown) => {
+      const found = notes.find((n) => n.path === (input as { path: string }).path);
+      if (!found) return { moss: false, message: "That file is gone." };
+      const { id, title, path } = found;
       return { moss: true, hostId: "files", path, title, noteId: id, editor: { noteId: id, frameUrl: "/editor", htmlFrameUrl: "/html" } };
     },
     editorKept: () => ({ receipt: null, receiptVersion: null, draft: null }),
@@ -425,7 +464,7 @@ async function shelfPanel(width: number) {
   await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy());
   await resize(width);
   const click = (name: string | RegExp) => act(async () => { fireEvent.click(slot.getByRole("button", { name })); });
-  return { slot, resize, click, shelf: () => slot.queryByRole("complementary", { name: "Notes" }) };
+  return { slot, notes, resize, click, shelf: () => slot.queryByRole("complementary", { name: "Notes" }) };
 }
 
 it("slides the note list over a narrow panel and tucks it away once a note is picked", async () => {
@@ -453,9 +492,10 @@ it("slides the note list over a narrow panel and tucks it away once a note is pi
 
 it("keeps the shelf beside the note at full width and restores the side panel without remounting the note", async () => {
   const { slot, resize, click, shelf } = await shelfPanel(480);
-  await resize(1100);
-  expect(shelf()).toBeNull();
   await click("Show notes");
+  await resize(1100);
+  // Open before the panel grew, so still open, now beside the note.
+  expect(shelf()!.className).not.toContain("absolute");
   await click("Gamma");
   expect(shelf()).toBeTruthy();
   await click("Go back");
@@ -470,8 +510,78 @@ it("keeps the shelf beside the note at full width and restores the side panel wi
 });
 
 it("leaves phones without the shelf", async () => {
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({ matches: /max-width|coarse/.test(query), addEventListener() {}, removeEventListener() {} }));
   const { slot } = await shelfPanel(390);
   expect(slot.queryByRole("button", { name: "Show notes" })).toBeNull();
   expect(slot.queryByRole("complementary", { name: "Notes" })).toBeNull();
+});
+
+it("keeps the shelf in a small desktop window, which is not a phone", async () => {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
+  const { click, shelf } = await shelfPanel(480);
+  await click("Show notes");
+  expect(shelf()).toBeTruthy();
+});
+
+it("covers the note completely while the shelf is over it", async () => {
+  const { slot, resize, click } = await shelfPanel(480);
+  const covered = () => slot.getByRole("group", { name: "Note controls" }).closest("[inert]");
+  expect(covered()).toBeNull();
+  await click("Show notes");
+  expect(covered()).not.toBeNull();
+  await resize(1100);
+  expect(covered()).toBeNull();
+});
+
+it("opens the picked file when two notes share an id, and says when the list is cut short", async () => {
+  const { slot, click } = await shelfPanel(1100, { truncated: true, notes: [
+    { id: "A", title: "Original", folderPath: "Notes", path: "/Moss/Notes/Original/Original.md" },
+    { id: "A", title: "Copy", folderPath: "Notes", path: "/Moss/Notes/Copy/Copy.md" },
+  ] });
+  await click("Show notes");
+  expect(slot.getByText(/Only some of your notes/)).toBeTruthy();
+  await click("Copy");
+  expect(slot.getByRole("navigation").textContent).toBe("Copy");
+});
+
+it("finds a retitled note again with Back, without remounting its editor", async () => {
+  const { slot, notes, click } = await shelfPanel(480);
+  const mounted = slot.getByText("Editable note");
+  await click("Retitle");
+  expect(slot.getByRole("navigation").textContent).toContain("Renamed");
+  expect(slot.getByText("Editable note")).toBe(mounted);
+  Object.assign(notes[0]!, { title: "Renamed", path: "/Moss/Notes/Ideas/Renamed/Renamed.md" });
+  await click("Visit B");
+  await click("Go back");
+  expect(slot.getByRole("navigation").textContent).toContain("Renamed");
+  // Renamed again elsewhere: its id still leads to it.
+  await click("Visit B");
+  notes[0]!.path = "/Moss/Notes/Moved/Moved.md";
+  await click("Go back");
+  expect(slot.getByRole("navigation").textContent).toContain("Renamed");
+});
+
+it("lets the reader leave a removed note, but not one that still has to save", async () => {
+  const { slot, click } = await shelfPanel(480);
+  const at = () => slot.getByRole("navigation").textContent;
+  editor.status = "conflict";
+  await click("Retitle");
+  await click("Visit B");
+  expect(at()).toContain("Renamed");
+  editor.status = "removed";
+  await click("Retitle");
+  await click("Visit B");
+  expect(at()).toContain("Beta");
+});
+
+it("drops a note still being read when a report is started", async () => {
+  const { slot } = await previewPanel("a", "art/r1");
+  fireEvent.click(slot.getByRole("button", { name: "Show notes" }));
+  await waitFor(() => expect(slot.getByRole("button", { name: "Later" })).toBeTruthy());
+  fireEvent.click(slot.getByRole("button", { name: "Later" }));
+  fireEvent.click(slot.getByRole("button", { name: "Debug" }));
+  fireEvent.keyDown(slot.getByRole("button", { name: /Pick an element/ }), { key: "Enter" });
+  fireEvent.change(slot.getByRole("textbox"), { target: { value: "Keep me" } });
+  await act(async () => { slow.open(); await slow.done; });
+  expect((slot.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Keep me");
 });

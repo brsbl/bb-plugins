@@ -39,10 +39,15 @@ export function useNoteFind(panel: Panel) {
   return { open, setOpen, input, doc };
 }
 
-// A word or phrase can span several inline formatting nodes, but not two paragraphs.
+/** Every match is a live range the browser tracks through each edit, so a long note gets this many at most. */
+export const MAX_MATCHES = 1_000;
+/** Typing in the field, or in the note, settles before the note is searched again. */
+const SEARCH_QUIET_MS = 120;
+
+// A word or phrase can span several inline formatting nodes, but not two paragraphs or lines.
 export function findMatches(root: HTMLElement, query: string) {
   const doc = root.ownerDocument;
-  const walk = doc.createTreeWalker(root, 4 /* SHOW_TEXT */);
+  const walk = doc.createTreeWalker(root, 5 /* SHOW_ELEMENT | SHOW_TEXT */);
   const ranges: Range[] = [];
   if (!query.trim()) return ranges;
   const pattern = new RegExp(query.replace(/[.*+?^$()|[\]\\]/g, "\\$&"), "giu");
@@ -52,6 +57,7 @@ export function findMatches(root: HTMLElement, query: string) {
   function flush() {
     let i = 0;
     for (const match of text.matchAll(pattern)) {
+      if (ranges.length === MAX_MATCHES) break;
       const start = match.index!;
       const end = start + match[0].length;
       while (parts[i + 1] && parts[i + 1].at <= start) i++;
@@ -64,7 +70,9 @@ export function findMatches(root: HTMLElement, query: string) {
     parts = [];
     text = "";
   }
-  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+  for (let node = walk.nextNode(); node && ranges.length < MAX_MATCHES; node = walk.nextNode()) {
+    if (node.nodeName === "BR") flush();
+    if (node.nodeType !== 3 /* TEXT_NODE */) continue;
     const parent = node.parentElement;
     if (!parent || !node.nodeValue || parent.closest('script,style,button,select,svg,[hidden],[aria-hidden="true"]')) continue;
     const next = parent.closest("p,h1,h2,h3,h4,h5,h6,li,pre,th,td,div,blockquote");
@@ -85,21 +93,33 @@ export function NoteFind({ doc, input, close }: {
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<Range[]>([]);
   const [index, setIndex] = useState(0);
+  // Scroll to a match the reader asked for, never because the note changed under them.
+  const reveal = useRef(false);
   const move = (by: number) => {
+    reveal.current = true;
     if (matches.length) setIndex((i) => (i + matches.length + by) % matches.length);
   };
 
   useEffect(() => {
     const root = doc?.querySelector<HTMLElement>("#moss-editor, #moss-viewer");
     if (!doc || !root || !query.trim()) { setMatches([]); return; }
-    const refresh = () => {
-      setIndex(0);
-      setMatches(findMatches(root, query));
+    let timer: number | undefined;
+    const search = (asked: boolean) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const found = findMatches(root, query);
+        if (asked) reveal.current = true;
+        setIndex((i) => asked ? 0 : Math.max(0, Math.min(i, found.length - 1)));
+        setMatches(found);
+      }, SEARCH_QUIET_MS);
     };
-    refresh();
-    const observer = new MutationObserver(refresh);
+    search(true);
+    const observer = new MutationObserver(() => search(false));
     observer.observe(root, { subtree: true, childList: true, characterData: true });
-    return () => observer.disconnect();
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
   }, [doc, query]);
 
   useEffect(() => {
@@ -126,7 +146,8 @@ export function NoteFind({ doc, input, close }: {
     if (!current || !view || current.startContainer.ownerDocument !== doc) return;
     const registry = view.CSS?.highlights;
     registry?.set("moss-current", new view.Highlight(current));
-    current.startContainer.parentElement?.scrollIntoView?.({ block: "center", inline: "nearest" });
+    if (reveal.current) current.startContainer.parentElement?.scrollIntoView?.({ block: "center", inline: "nearest" });
+    reveal.current = false;
     return () => { registry?.delete("moss-current"); };
   }, [doc, matches, index]);
 
@@ -140,7 +161,7 @@ export function NoteFind({ doc, input, close }: {
           if (e.key === "Enter") { e.preventDefault(); move(e.shiftKey ? -1 : 1); }
         }} />
       <span role="status" className="shrink-0 text-xs text-muted-foreground">
-        {matches.length ? (index + 1) + " of " + matches.length : query ? "0 results" : ""}
+        {matches.length ? (index + 1) + " of " + matches.length + (matches.length === MAX_MATCHES ? "+" : "") : query ? "0 results" : ""}
       </span>
       <HeaderButton icon="ChevronUp" label="Previous match" disabled={!matches.length} onClick={() => move(-1)} />
       <HeaderButton icon="ChevronDown" label="Next match" disabled={!matches.length} onClick={() => move(1)} />

@@ -38,7 +38,8 @@ export function PreviewTools({ children, renderHeader, onReporting, builds, acti
   const overlay = useRef<HTMLDivElement>(null);
   const debugButton = useRef<HTMLButtonElement>(null);
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
-  const key = useRef("");
+  // A retry of the same words reuses its key, so a lost answer never writes them twice.
+  const attempt = useRef({ key: "", comment: "" });
   const saving = useRef(false);
   const mark = selected ?? preview;
 
@@ -100,7 +101,7 @@ export function PreviewTools({ children, renderHeader, onReporting, builds, acti
   function choose(mark: Mark) {
     setMessage("");
     setProblem("");
-    key.current = crypto.randomUUID();
+    attempt.current = { key: crypto.randomUUID(), comment: "" };
     setSelected(mark);
   }
 
@@ -109,8 +110,11 @@ export function PreviewTools({ children, renderHeader, onReporting, builds, acti
     saving.current = true;
     setWriting(true);
     setProblem("");
+    const text = comment.trim();
+    if (attempt.current.comment && attempt.current.comment !== text) attempt.current.key = crypto.randomUUID();
+    attempt.current.comment = text;
     try {
-      const report = { key: key.current, note: path, target: selected.target, location: selected.location, comment: comment.trim() };
+      const report = { key: attempt.current.key, note: path, target: selected.target, location: selected.location, comment: text };
       await rpc.call("previewLog", { hostId, build: active.id, report });
       setReports((current) => current.some((r) => r.key === report.key) ? current : [...current, report]);
       saving.current = false;

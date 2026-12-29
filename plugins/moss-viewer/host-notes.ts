@@ -3,6 +3,7 @@ import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { MAX_NOTE_BYTES, type AssetRefusal, type MossNoteEntry } from "./contract.js";
+import { mossEditorHost } from "./editor-host-helpers.js";
 
 const MARKDOWN = /\.(?:md|markdown)$/i;
 const MAX_LAYOUT_BYTES = 256 * 1024;
@@ -87,7 +88,8 @@ async function workspaceNote(file: string): Promise<{ noteId: string | null; tit
     const title = Reflect.get(metadata, "title");
     return {
       noteId: inNotes && typeof id === "string" && id.length > 0 && id.length <= 200 ? id : null,
-      ...(typeof title === "string" && title.trim() ? { title: title.trim() } : {}),
+      // One line, as Moss shows it: a title also names the note in the prompt an agent reads.
+      ...(typeof title === "string" && title.trim() ? { title: title.replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim() } : {}),
     };
   }
   return { noteId: null };
@@ -141,11 +143,15 @@ export async function readNote({ path }: { path: string }) {
   };
 }
 
-function noteFileIn(directory: string, names: readonly string[]): string | null {
-  const preferred = `${basename(directory)}.md`;
-  if (names.includes(preferred)) return join(directory, preferred);
-  const markdown = names.filter((name) => MARKDOWN.test(name)).sort();
-  return markdown.length > 0 ? join(directory, markdown[0]!) : null;
+/** The note's Markdown file, chosen as Moss chooses it when a folder holds more than one. */
+async function noteFileIn(directory: string, names: readonly string[], noteId: string): Promise<string | null> {
+  const known = mossEditorHost.markdownCandidates({ folderName: basename(directory), noteId }).find((name) => names.includes(name));
+  if (known) return join(directory, known);
+  const listed = await Promise.all(names.filter((name) => MARKDOWN.test(name)).map(async (name) => ({
+    name, isFile: true, mtimeMs: (await stat(join(directory, name)).catch(() => null))?.mtimeMs ?? 0,
+  })));
+  const name = mossEditorHost.pickMarkdownFallback(listed);
+  return name === null ? null : join(directory, name);
 }
 
 async function noteEntry(directory: string, names: readonly string[], root: string): Promise<MossNoteEntry | null> {
@@ -160,8 +166,9 @@ async function noteEntry(directory: string, names: readonly string[], root: stri
   const title = Reflect.get(meta, "title");
   const folderPath = Reflect.get(meta, "folderPath");
   const updatedAt = Reflect.get(meta, "updatedAt");
-  const path = noteFileIn(directory, names);
-  if (typeof id !== "string" || id.length === 0 || id.length > 200 || path === null) return null;
+  if (typeof id !== "string" || id.length === 0 || id.length > 200) return null;
+  const path = await noteFileIn(directory, names, id);
+  if (path === null) return null;
   const parent = relative(root, dirname(directory));
   return {
     id,
@@ -173,6 +180,11 @@ async function noteEntry(directory: string, names: readonly string[], root: stri
 }
 
 let listed: { root: string; at: number; result: { notes: MossNoteEntry[]; truncated: boolean } } | null = null;
+
+/** bb saved a note, which may have renamed it: the next listing reads the folders again. */
+export function forgetListing(): void {
+  listed = null;
+}
 
 /** Every note under ~/Moss/Notes, as wiki links name them: by title, or by the id in meta.json. */
 export async function listNotes(): Promise<{ notes: MossNoteEntry[]; truncated: boolean }> {

@@ -589,7 +589,10 @@ describe("note media", () => {
 describe("development preview routing", () => {
   it("does not offer debug writes on a standard install", async () => {
     const h = await setup();
-    await expect(h.behavior.callRpc("previewLog", { hostId: "mac", build: "other" })).rejects.toThrow("unavailable");
+    for (const build of ["other", "bundled/default"]) {
+      await expect(h.behavior.callRpc("previewLog", { hostId: "mac", build })).rejects.toThrow("unavailable");
+    }
+    await expect(h.behavior.callRpc("previewChoice", { threadId: "a" })).rejects.toThrow("not enabled");
     expect(h.inspection.experimental_hostRpcCalls).toHaveLength(0);
   });
 

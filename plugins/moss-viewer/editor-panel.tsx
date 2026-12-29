@@ -22,6 +22,8 @@ export interface EditorFrameProps {
   openUrl(url: string): void;
   /** Where the header's Send to agent reads the editor's selection; null while no editor is open. */
   onSelectionSource(source: (() => Moss.MossSelection | null) | null): void;
+  /** A save renamed the note's folder and file with its title. */
+  onMoved(location: Moss.MossNoteLocation, title: string): void;
   previewHandle?: { current: Moss.MossEditorHandle | null };
   onStatus(status: Moss.MossEditorStatus): void;
   /** The version on disk as the editor last read, saved or reloaded it. */
@@ -131,6 +133,10 @@ export function MossEditorFrame(props: EditorFrameProps) {
             if (event.kind === "saved") {
               latest.current.onSaved(event.receipt, event.version);
               latest.current.onVersion(event.version);
+              if (event.renamed) {
+                const heading = /^# +(.+)$/m.exec(event.receipt.files.markdown)?.[1]?.trim();
+                latest.current.onMoved(event.location, heading || event.location.folderName);
+              }
             } else if (event.kind === "reloaded") {
               latest.current.onVersion(event.version);
             }
@@ -222,14 +228,14 @@ export function EditorStatus({ status }: { status: Moss.MossEditorStatus | null 
       aria-live="polite"
       title={shown?.label}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 text-sm leading-6",
+        "inline-flex min-w-4 items-center gap-1.5 text-xs",
         shown?.attention ? "font-medium text-foreground" : "text-muted-foreground",
       )}
     >
       {shown ? (
         <>
-          <Icon name={shown.icon} fallback="MoreHorizontal" aria-hidden className="size-3.5 max-md:pointer-coarse:size-4" />
-          <span className="sr-only">{shown.label}</span>
+          <Icon name={shown.icon} fallback="MoreHorizontal" aria-hidden className="size-3.5 shrink-0 max-md:pointer-coarse:size-4" />
+          <span className={shown.attention ? "truncate" : "sr-only"}>{shown.label}</span>
         </>
       ) : null}
     </span>

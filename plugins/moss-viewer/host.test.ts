@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { canOpenInMoss, listNotes, noteVersion, openInMoss, readAsset, readNote, revealNote } from "./host-notes.js";
+import { canOpenInMoss, forgetListing, listNotes, noteVersion, openInMoss, readAsset, readNote, revealNote } from "./host-notes.js";
 
 vi.mock("node:child_process", () => ({ execFile: vi.fn((_file, _args, _options, callback) => callback(null)) }));
 vi.mock("node:os", async (original) => ({
@@ -95,6 +95,16 @@ it("reads a Moss note with its layout and id, and leaves external Markdown to bb
   // A missing note is an answer, not an error: the server asks the other hosts next.
   expect(await readNote({ path: join(home, "Code", "gone.md") })).toEqual({ moss: false, path: join(home, "Code", "gone.md"), missing: true, outsideHome: false });
   expect(await readNote({ path: "/Users/alex/Moss/Notes/Plan/Plan.md" })).toMatchObject({ missing: true, outsideHome: true });
+});
+
+it("lists the Markdown file Moss opens when a folder holds more than one, and reads titles as one line", async () => {
+  forgetListing();
+  const { directory } = await note("Legacy", "# Legacy\n", { id: "legacy", title: "Two\n\nlines" });
+  await rename(join(directory, "Legacy.md"), join(directory, "note.md"));
+  await writeFile(join(directory, "Another.md"), "# Not this one\n");
+  expect((await listNotes()).notes.map(({ path }) => path)).toEqual([join(notes(), "Legacy", "note.md")]);
+  expect(await readNote({ path: join(directory, "note.md") })).toMatchObject({ title: "Two lines" });
+  forgetListing();
 });
 
 it("lists notes for wiki links by id and title, skipping asset folders and folders without an id", async () => {

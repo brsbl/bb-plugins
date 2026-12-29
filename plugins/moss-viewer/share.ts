@@ -5,6 +5,8 @@ import type { MossSelection } from "./vendor/moss-editor.contract.js";
 export const SHARE_PROVIDER = "moss-note";
 /** The most selected markdown Share with Agent sends; the agent can read the rest from the note. */
 export const MAX_SHARED_SELECTION = 20_000;
+/** The longest title a shared note carries. */
+export const MAX_SHARED_TITLE = 500;
 const MAX_HEADINGS = 20;
 const MAX_HEADING = 200;
 

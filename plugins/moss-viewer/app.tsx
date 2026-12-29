@@ -15,7 +15,7 @@ import { DesktopApp, openInDesktop, useDesktop } from "./desktop-app";
 import { aimNoteLink } from "./desktop-note";
 import { toast } from "sonner";
 import type { MossNoteEntry, ReadResult, rpcContract } from "./contract";
-import { SHARE_PROVIDER, shareLabel, sharedSelection } from "./share";
+import { MAX_SHARED_TITLE, SHARE_PROVIDER, shareLabel, sharedSelection } from "./share";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/ui/tooltip";
 import {
   DropdownMenu,
@@ -31,7 +31,7 @@ import type * as Moss from "./vendor/moss-editor.contract.js";
 import { HeaderButton, HEADER_ICON_BUTTON_CLASS, ShareIcon } from "./header-button";
 import { NoteFind, useNoteFind } from "./note-find";
 import { CopyNoteLink } from "./note-link";
-import { NoteShelf } from "./note-shelf";
+import { NoteShelf, type NoteListing } from "./note-shelf";
 import { formatHomePathForDisplay } from "./lib/utils";
 import {
   assetHref,
@@ -77,6 +77,9 @@ function noteKey(note: MossNote): string {
   return `${note.hostId}\0${note.path}`;
 }
 
+/** A note to come back to. Moss renames a note's folder with its title, so its id finds it again. */
+interface Place { path: string | null; noteId: string | null }
+
 /** What bb kept for the note open in the editor, by `noteKey`. */
 interface Kept {
   key: string;
@@ -91,7 +94,8 @@ function useElementWidth<T extends HTMLElement>() {
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
+    // The border box: the header's own padding changes with its width, and must not feed back into it.
+    const observer = new ResizeObserver(([entry]) => setWidth(entry?.borderBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width ?? 0));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -122,8 +126,15 @@ function NoteHeader({ panel, shelf, note, onBack, onForward, status, onShare, pr
   const compact = width > 0 && width < 520;
   const searchOnly = find.open && width < 600;
   const showFolders = !width || width >= (find.open ? 700 : 400);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const closing = useRef(false);
+  useEffect(() => {
+    if (closing.current) searchButton.current?.focus();
+    closing.current = false;
+  }, [find.open]);
+  // One slot at every width, so resizing the panel keeps the query.
   const search = find.open && (
-    <NoteFind doc={find.doc} input={find.input} close={() => find.setOpen(false)} />
+    <NoteFind doc={find.doc} input={find.input} close={() => { closing.current = true; find.setOpen(false); }} />
   );
 
   return (
@@ -131,7 +142,7 @@ function NoteHeader({ panel, shelf, note, onBack, onForward, status, onShare, pr
       <div ref={ref} role="group" aria-label="Note controls"
         className={"relative flex h-11 shrink-0 items-center whitespace-nowrap border-b border-border bg-[var(--canvas)] text-foreground " +
           (compact ? "gap-0 px-1" : "gap-1.5 px-3")}>
-        {searchOnly ? search : <>
+        {!searchOnly && <>
           {shelf}
           <div className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg bg-surface-raised-solid px-0.5">
             <HeaderButton icon="ArrowLeft" label="Go back" disabled={!onBack} onClick={() => onBack?.()} />
@@ -147,8 +158,11 @@ function NoteHeader({ panel, shelf, note, onBack, onForward, status, onShare, pr
             )}
             <span className="min-w-0 truncate">{title}</span>
           </nav>
-          <EditorStatus status={status} />
-          {search || <HeaderButton icon="Search" label="Search in note" onClick={() => find.setOpen(true)} />}
+        </>}
+        <EditorStatus status={status} />
+        {search}
+        {!searchOnly && <>
+          {!search && <HeaderButton buttonRef={searchButton} icon="Search" label="Search in note" onClick={() => find.setOpen(true)} />}
           <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border" />
           <CopyNoteLink note={{ title, path: note.path, noteId: note.noteId }} build={build} hostId={note.hostId} />
           <HeaderButton icon={<ShareIcon />} label="Share with Agent" disabled={!onShare} onClick={() => onShare?.()} />
@@ -311,19 +325,29 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   const navigateRef = useRef(bbNavigate);
   navigateRef.current = bbNavigate;
   const theme = useCodeTheme().mode;
-  const notesCache = useRef(new Map<string, { at: number; notes: Promise<MossNoteEntry[]> }>());
-  const [stack, setStack] = useState<{ note: MossNote | null; back: string[]; forward: string[] }>({ note: null, back: [], forward: [] });
+  const notesCache = useRef(new Map<string, { at: number; listed: Promise<NoteListing> }>());
+  const [stack, setStack] = useState<{ note: MossNote | null; back: Place[]; forward: Place[] }>({ note: null, back: [], forward: [] });
   const canShare = props.sourceThreadId === undefined || (composer.scope.kind === "thread" && composer.scope.threadId === props.sourceThreadId);
+  const reads = useRef(0);
+  const pending = useRef<{ request: string; read: number } | null>(null);
   const [original, setOriginal] = useState(false);
   const [missing, setMissing] = useState<string | null>(null);
   // A Preview report being written; leaving the note would lose it.
   const [reporting, setReporting] = useState(false);
+  const onReporting = useCallback((next: boolean) => {
+    // A note still being read must not replace the report when it arrives.
+    if (next) reads.current += 1;
+    setReporting(next);
+  }, []);
+  // The note whose viewer could not show it, by note and build.
+  const [failed, setFailed] = useState<string | null>(null);
+  // Where the editor's saves moved the open note, by the note's key.
+  const [moved, setMoved] = useState<{ key: string; path: string; title: string } | null>(null);
   // The open viewer's or editor's selection, read when the user sends the note to the agent.
   const selectionSource = useRef<(() => Moss.MossSelection | null) | null>(null);
   const setSelectionSource = useCallback((source: (() => Moss.MossSelection | null) | null) => {
     selectionSource.current = source;
   }, []);
-  const reads = useRef(0);
   // Notes that opened in the viewer after the editor could not take them.
   const [viewerOnly, setViewerOnly] = useState<ReadonlySet<string>>(() => new Set());
   const [kept, setKept] = useState<Kept | null>(null);
@@ -399,14 +423,15 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     return () => { reads.current += 1; };
   }, [initial, loadInitial, prepareOpenedNote]);
 
-  const notesFor = useCallback((hostId: string) => {
+  const listNotes = useCallback((hostId: string, fresh = false): Promise<NoteListing> => {
     const cached = notesCache.current.get(hostId);
-    if (cached && Date.now() - cached.at < NOTES_TTL_MS) return cached.notes;
-    const notes = rpcRef.current.call("notes", { hostId }).then((result) => result.notes);
-    notes.catch(() => notesCache.current.delete(hostId));
-    notesCache.current.set(hostId, { at: Date.now(), notes });
-    return notes;
+    if (!fresh && cached && Date.now() - cached.at < NOTES_TTL_MS) return cached.listed;
+    const listed = rpcRef.current.call("notes", { hostId });
+    listed.catch(() => { if (notesCache.current.get(hostId)?.listed === listed) notesCache.current.delete(hostId); });
+    notesCache.current.set(hostId, { at: Date.now(), listed });
+    return listed;
   }, []);
+  const notesFor = useCallback((hostId: string) => listNotes(hostId).then(({ notes }) => notes), [listNotes]);
 
   const openUrl = useCallback((url: string) => {
     const safe = safeExternalUrl(url);
@@ -427,6 +452,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   const fallbackKey = key && active ? key + "\0" + active.id : key;
   const editorNote = note !== null && note.editor !== null && !viewerOnly.has(fallbackKey!) ? (note as EditorNote) : null;
   const editorKey = editorNote === null ? null : key;
+  // The note as it is now. The editor keeps the note it mounted with, so a rename never remounts it.
+  const here = note !== null && moved?.key === key ? { ...note, path: moved.path, title: moved.title } : note;
 
   // What bb kept for the note: its last save receipt, and a draft an earlier close could not save.
   useEffect(() => {
@@ -447,6 +474,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     );
     return () => {
       live = false;
+      setKept(null); // Coming back must wait for a new answer, not mount on this one.
     };
     // The note's key names it; a new read of the same note keeps its editor.
   }, [editorKey]);
@@ -480,9 +508,13 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
           // An open note stays on its host: never swap in another host's copy.
           if (!result.moss || result.hostId !== hostId || viewerRef.current === null || noteKey(viewerRef.current) !== key) return;
           if (shownVersion.current?.key === key) shownVersion.current = { key, version: result.version ?? null };
-          setStack((current) =>
-            current.note?.hostId === hostId && current.note.path === path ? { ...current, note: result } : current,
-          );
+          setStack((current) => {
+            const open = current.note;
+            if (open?.hostId !== hostId || open.path !== path) return current;
+            // Nothing new: keep the note as it is, or the viewer would render it again.
+            const same = result.version !== undefined && open.version === result.version && open.noteId === result.noteId && !open.editor === !result.editor;
+            return same ? current : { ...current, note: result };
+          });
         },
         (error: unknown) => console.warn("[moss-viewer] could not read the changed note", error),
       )
@@ -565,7 +597,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       </div>
     );
   }
-  if (note === null) {
+  if (note === null || here === null) {
     return (
       <span role="status" className="block p-4 text-sm text-muted-foreground">
         Loading note…
@@ -579,38 +611,55 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       : <div role="status" className="p-4 text-sm">Loading preview…</div>;
   }
 
-  // History holds paths, not stale note contents. Resolve and re-read the
-  // destination before leaving, and let a newer request supersede this one.
-  const travel = async (direction: "back" | "forward" | "link", id?: string) => {
+  // History holds places, not stale note contents. Read the destination before
+  // leaving, and let a newer request supersede this one.
+  const travel = async (direction: "back" | "forward" | "open", to: Place) => {
+    const request = JSON.stringify([direction, to]);
+    if (reporting || (pending.current?.request === request && pending.current.read === reads.current)) return;
     const read = ++reads.current;
+    pending.current = { request, read };
     const editor = preview.handle.current;
-    try {
-      const path = direction === "link"
-        ? (await notesFor(note.hostId)).find((entry) => entry.id === id)?.path
-        : stack[direction].at(-1);
-      if (read !== reads.current || path === note.path) return;
-      if (!path) throw new Error("That note is not in ~/Moss/Notes.");
-      const raw = await rpcRef.current.call("read", { kind: "host", path, hostId: note.hostId, environmentId: null });
-      if (read !== reads.current) return;
+    const superseded = () => read !== reads.current || editor !== preview.handle.current;
+    const readAt = async (path: string) => {
+      const found = await rpcRef.current.call("read", { kind: "host", path, hostId: note.hostId, environmentId: null });
       // Checked before preparing, which can write to the note's host.
-      if (raw.moss && raw.hostId !== note.hostId) throw new Error("That note is no longer available.");
+      if (found.moss && found.hostId !== note.hostId) throw new Error("That note is no longer available.");
+      return found;
+    };
+    try {
+      let raw = to.path === null ? null : await readAt(to.path);
+      if (superseded()) return;
+      if (!raw?.moss || (to.noteId !== null && raw.noteId !== to.noteId)) {
+        const { notes } = await listNotes(note.hostId, to.path !== null);
+        const entry = to.noteId === null ? undefined : notes.find(({ id }) => id === to.noteId);
+        if (superseded() || entry?.path === here.path) return;
+        if (!entry || entry.path === to.path) throw new Error("That note is not in ~/Moss/Notes.");
+        raw = await readAt(entry.path);
+        if (superseded()) return;
+      }
       const next = await prepareOpenedNote(raw);
-      if (read !== reads.current || editor !== preview.handle.current) return;
+      if (superseded()) return;
       if (!next.moss) throw new Error(next.message ?? "That note is no longer available.");
-      if (editorNote && (!editor || !(await readyToSwitch(editor)))) throw new Error("Finish saving this note first.");
-      if (read !== reads.current || editor !== preview.handle.current) return;
+      // A note that is gone can't be saved; closing its editor keeps any unsaved edits as a draft.
+      if (editorNote && editor?.status !== "removed" && (!editor || !(await readyToSwitch(editor)))) throw new Error("Finish saving this note first.");
+      if (superseded()) return;
+      const left: Place = { path: here.path, noteId: here.noteId };
+      setFailed(null);
+      setMoved(null);
       setStack({
         note: next,
-        back: direction === "back" ? stack.back.slice(0, -1) : [...stack.back, note.path],
-        forward: direction === "link" ? [] : direction === "forward" ? stack.forward.slice(0, -1) : [...stack.forward, note.path],
+        back: direction === "back" ? stack.back.slice(0, -1) : [...stack.back, left],
+        forward: direction === "open" ? [] : direction === "forward" ? stack.forward.slice(0, -1) : [...stack.forward, left],
       });
     } catch (error) {
       if (read === reads.current) toast.error("Couldn't open that note: " + messageOf(error));
+    } finally {
+      if (pending.current?.read === read) pending.current = null;
     }
   };
   const onNavigate = (from: MossNote, target: MossViewerTarget) => {
     if (target.kind === "url") openUrl(target.url);
-    else if (noteKey(from) === noteKey(note)) void travel("link", target.noteId);
+    else if (noteKey(from) === noteKey(note)) void travel("open", { path: null, noteId: target.noteId });
   };
 
   const keep = (target: EditorNote, kind: "receipt" | "draft", draft: Moss.MossDraft, version: string | null) =>
@@ -641,6 +690,11 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
         setKept({ ...kept, draft: null });
         void rpcRef.current.call("editorForget", { hostId: target.hostId, noteId: target.editor.noteId, kind: "draft" }).catch(() => undefined);
       }}
+      onMoved={({ folderName, markdownName }, title) => {
+        const path = [...target.path.split("/").slice(0, -2), folderName, markdownName].join("/");
+        notesCache.current.delete(target.hostId);
+        setMoved({ key: targetKey, path, title });
+      }}
       onSaved={(saved, version) => {
         // The receipt may be restored after the frame that made it is gone.
         const receipt = fromFrame(saved);
@@ -667,13 +721,13 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
 
   const openInMoss = () => {
     rpcRef.current
-      .call("openInMoss", { hostId: note.hostId, path: note.path })
+      .call("openInMoss", { hostId: here.hostId, path: here.path })
       .catch((error: unknown) => toast.error(`Couldn't open in Moss: ${messageOf(error)}`));
   };
 
   const revealNote = () => {
     rpcRef.current
-      .call("revealNote", { hostId: note.hostId, path: note.path })
+      .call("revealNote", { hostId: here.hostId, path: here.path })
       .catch((error: unknown) => toast.error(`Couldn't show in Finder: ${messageOf(error)}`));
   };
 
@@ -688,8 +742,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   };
 
   const sendToAgent = (selection: Moss.MossSelection | null) => {
-    const target = note;
-    const title = noteTitle(target);
+    const target = here;
+    const title = noteTitle(target).slice(0, MAX_SHARED_TITLE);
     const shared = sharedSelection(selection);
     rpcRef.current
       .call("shareNote", { hostId: target.hostId, path: target.path, title, noteId: target.noteId, selection: shared })
@@ -702,10 +756,10 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
 
   const renderHeader = (shelf: ReactNode, tools?: ReactNode) => (
     <NoteHeader
-      key={fallbackKey!} panel={panelRef} shelf={shelf} note={note}
+      key={fallbackKey!} panel={panelRef} shelf={shelf} note={here}
       status={editorNote ? editorState.status : null}
-      onBack={!reporting && stack.back.length ? () => travel("back") : undefined}
-      onForward={!reporting && stack.forward.length ? () => travel("forward") : undefined}
+      onBack={!reporting && stack.back.length ? () => void travel("back", stack.back.at(-1)!) : undefined}
+      onForward={!reporting && stack.forward.length ? () => void travel("forward", stack.forward.at(-1)!) : undefined}
       onShare={canShare ? () => sendToAgent(readSelection()) : undefined}
       preview={tools} build={active?.id} openInMoss={openInMoss} revealNote={revealNote}
       restore={restorable ? restoreLastSave : undefined}
@@ -714,7 +768,9 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
 
   const content = (
     <div className="relative min-h-0 flex-1 overflow-hidden">
-      {editorNote === null ? (
+      {failed === fallbackKey ? (
+        <p role="alert" className="p-4 text-sm">This note couldn’t be shown here.</p>
+      ) : editorNote === null ? (
         <MossViewerFrame
           key={active?.id}
           note={note}
@@ -723,7 +779,11 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
           onNavigate={onNavigate}
           openUrl={openUrl}
           onSelectionSource={setSelectionSource}
-          onUnavailable={() => setOriginal(true)}
+          // bb's own preview stands in only for the file it was asked to open.
+          onUnavailable={() => {
+            if (preview.enabled || stack.back.length || stack.forward.length) setFailed(fallbackKey);
+            else setOriginal(true);
+          }}
         />
       ) : kept?.key === editorKey ? (
         editorFor(editorNote, editorKey!)
@@ -737,11 +797,13 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
 
   return (
     <div ref={panelRef} className="relative flex h-full min-h-0 flex-1 overflow-hidden">
-      <NoteShelf hostId={note.hostId} activePath={note.path} load={() => notesFor(note.hostId)}
-        disabled={reporting} onPick={(id) => void travel("link", id)}>
+      <NoteShelf hostId={note.hostId} activePath={here.path} load={(fresh) => listNotes(note.hostId, fresh)}
+        disabled={reporting} onPick={(entry) => {
+          if (entry.path !== here.path) void travel("open", { path: entry.path, noteId: entry.id });
+        }}>
         {(shelf) => preview.enabled && note.preview ? (
-          <PreviewTools key={fallbackKey!} renderHeader={(tools) => renderHeader(shelf, tools)} onReporting={setReporting}
-            hostId={note.hostId} path={note.path} builds={note.preview}
+          <PreviewTools key={fallbackKey!} renderHeader={(tools) => renderHeader(shelf, tools)} onReporting={onReporting}
+            hostId={note.hostId} path={here.path} builds={note.preview}
             active={active} error={preview.error} busy={preview.busy}
             select={(id) => void preview.select(id, editorNote !== null)}>
             {active ? content : <div role="alert" className="p-4 text-sm">The selected build is no longer available. Choose another build.</div>}
@@ -761,7 +823,7 @@ function MossNoteOpener({ path, source, Original }: PluginFileOpenerProps) {
     hostId: source.experimental_hostId ?? null,
     environmentId: source.environmentId,
   };
-  return <MossNoteTab key={JSON.stringify([source.threadId, initial])} panelThreadId={source.threadId ?? undefined} initial={initial} Original={Original} />;
+  return <MossNoteTab key={JSON.stringify(initial)} panelThreadId={source.threadId ?? undefined} initial={initial} Original={Original} />;
 }
 
 const desktopApp = { pluginId: "moss-viewer", id: "notes", title: "Moss Viewer", width: 610, height: 570 };
@@ -829,7 +891,7 @@ function MossDesktop() {
   );
   return <DesktopApp app={desktopApp}>{() => target ? (
     <div data-bb-plugin="moss-viewer" className="flex h-full min-h-0 flex-col">
-      <MossNoteTab key={JSON.stringify([target.threadId, target.initial.hostId, target.initial.path])}
+      <MossNoteTab key={JSON.stringify([target.initial.hostId, target.initial.path])}
         initial={target.initial} loadInitial={target.load} sourceThreadId={target.threadId} Original={original} />
     </div>
   ) : <p className="p-4 text-sm">Open a note link in an AIM chat to read it here.</p>}</DesktopApp>;

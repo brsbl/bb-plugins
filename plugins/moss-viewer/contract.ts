@@ -270,7 +270,8 @@ export const rpcContract = defineRpcContract({
   },
   notes: {
     input: z.object({ hostId: id }).strict(),
-    output: z.object({ notes: z.array(note) }),
+    /** `truncated` when the machine holds more notes than it lists. */
+    output: z.object({ notes: z.array(note), truncated: z.boolean().optional() }),
   },
   prepareEditor: {
     input: z.object({ hostId: id, path: filePath }).strict(),

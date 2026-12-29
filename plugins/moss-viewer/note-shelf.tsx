@@ -1,13 +1,19 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { useIsCompactViewport } from "./components/ui/hooks/use-compact-viewport";
+import { usePointerCoarse } from "./components/ui/hooks/use-pointer-coarse";
 import type { MossNoteEntry } from "./contract";
 import { HeaderButton } from "./header-button";
 
 /** Below this the shelf would squeeze the note, so it slides over it instead. */
 const DOCK_WIDTH = 720;
 const OPEN_KEY = "moss-viewer:shelf-open";
+/** Folder paths come from each note's own metadata; deeper than this is damage, not a folder. */
+const MAX_DEPTH = 32;
+
+/** `truncated` when the workspace holds more notes than its machine lists. */
+export interface NoteListing { notes: MossNoteEntry[]; truncated?: boolean }
 
 export interface Folder { path: string; name: string; folders: Folder[]; notes: MossNoteEntry[]; count: number; updatedAt: number }
 
@@ -15,14 +21,19 @@ export interface Folder { path: string; name: string; folders: Folder[]; notes: 
 export function noteTree(entries: readonly MossNoteEntry[]): Folder {
   const make = (path: string, name: string): Folder => ({ path, name, folders: [], notes: [], count: 0, updatedAt: 0 });
   const root = make("", "Notes");
+  const folders = new Map<string, Folder>();
   for (const entry of entries) {
-    const names = entry.folderPath.split("/").filter(Boolean);
+    const names = entry.folderPath.split("/", MAX_DEPTH).filter(Boolean);
     if (names[0] === "Notes") names.shift();
     let folder = root;
     const trail = [root];
     for (const name of names) {
-      let next = folder.folders.find((child) => child.name === name);
-      if (!next) folder.folders.push((next = make(folder.path + "/" + name, name)));
+      const path = folder.path + "/" + name;
+      let next = folders.get(path);
+      if (!next) {
+        folders.set(path, (next = make(path, name)));
+        folder.folders.push(next);
+      }
       trail.push((folder = next));
     }
     folder.notes.push(entry);
@@ -49,7 +60,7 @@ function Level({ folder, activePath, isOpen, toggle, disabled, onPick }: {
   isOpen: (path: string) => boolean;
   toggle: (path: string) => void;
   disabled: boolean;
-  onPick: (id: string) => void;
+  onPick: (note: MossNoteEntry) => void;
 }) {
   return (
     <ul className="flex flex-col gap-px">
@@ -69,8 +80,8 @@ function Level({ folder, activePath, isOpen, toggle, disabled, onPick }: {
         </li>
       ))}
       {folder.notes.map((note) => (
-        <li key={note.id}>
-          <button type="button" title={note.title} disabled={disabled} onClick={() => onPick(note.id)}
+        <li key={note.path}>
+          <button type="button" title={note.title} disabled={disabled} onClick={() => onPick(note)}
             aria-current={note.path === activePath ? "page" : undefined}
             className={row + " text-foreground aria-[current=page]:bg-state-active aria-[current=page]:font-medium"}>
             <span className="truncate">{note.title || "Untitled"}</span>
@@ -81,30 +92,36 @@ function Level({ folder, activePath, isOpen, toggle, disabled, onPick }: {
   );
 }
 
-function NoteList({ load, activePath, disabled, onPick }: {
-  load: () => Promise<MossNoteEntry[]>;
+// The editor reports every save to the panel; an unchanged list sits those out.
+const NoteList = memo(function NoteList({ load, activePath, disabled, onPick }: {
+  load: (fresh?: boolean) => Promise<NoteListing>;
   activePath: string;
   disabled: boolean;
-  onPick: (id: string) => void;
+  onPick: (note: MossNoteEntry) => void;
 }) {
-  const [notes, setNotes] = useState<MossNoteEntry[] | null>(null);
+  const [listing, setListing] = useState<NoteListing | null>(null);
+  const notes = listing?.notes ?? null;
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // Folders the reader opened or closed; the rest follow the note on screen.
   const [chosen, setChosen] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const list = useRef<HTMLDivElement>(null);
-  const latest = useRef(load);
-  latest.current = load;
 
+  // Notes come and go in Moss, so read the list again on coming back to bb.
   useEffect(() => {
     let live = true;
-    setFailed(false);
-    latest.current().then(
-      (entries) => { if (live) setNotes(entries); },
+    const read = (fresh: boolean) => load(fresh).then(
+      (next) => { if (live) { setListing(next); setFailed(false); } },
       () => { if (live) setFailed(true); },
     );
-    return () => { live = false; };
-  }, [activePath, attempt]);
+    const refresh = () => void read(true);
+    void read(false);
+    window.addEventListener("focus", refresh);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [load, activePath, attempt]);
 
   const tree = useMemo(() => noteTree(notes ?? []), [notes]);
   const active = notes?.find((entry) => entry.path === activePath);
@@ -114,7 +131,7 @@ function NoteList({ load, activePath, disabled, onPick }: {
     list.current?.querySelector("[aria-current]")?.scrollIntoView?.({ block: "nearest" });
   }, [active?.path]);
 
-  if (failed) {
+  if (failed && notes === null) {
     return (
       <div role="alert" className="p-3 text-xs text-muted-foreground">
         Couldn’t load your notes. <button type="button" className="underline" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
@@ -127,9 +144,10 @@ function NoteList({ load, activePath, disabled, onPick }: {
     <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-4">
       <Level folder={tree} activePath={activePath} isOpen={isOpen} disabled={disabled} onPick={onPick}
         toggle={(path) => setChosen((current) => new Map(current).set(path, !isOpen(path)))} />
+      {listing?.truncated && <p className="p-2 text-xs text-muted-foreground">Only some of your notes are listed. Open Moss to see them all.</p>}
     </div>
   );
-}
+});
 
 /**
  * The note list, on a shelf at the left of the panel. In a wide panel, such as
@@ -140,12 +158,13 @@ function NoteList({ load, activePath, disabled, onPick }: {
 export function NoteShelf({ hostId, activePath, load, disabled, onPick, children }: {
   hostId: string;
   activePath: string;
-  load: () => Promise<MossNoteEntry[]>;
+  load: (fresh?: boolean) => Promise<NoteListing>;
   disabled: boolean;
-  onPick: (id: string) => void;
+  onPick: (note: MossNoteEntry) => void;
   children: (toggle: ReactNode) => ReactNode;
 }) {
-  const phone = useIsCompactViewport();
+  const compact = useIsCompactViewport();
+  const phone = usePointerCoarse() && compact;
   const [docked, setDocked] = useState(false);
   const [kept, setKept] = useState(() => {
     try { return window.localStorage.getItem(OPEN_KEY) === "1"; } catch { return false; }
@@ -155,13 +174,26 @@ export function NoteShelf({ hostId, activePath, load, disabled, onPick, children
   const button = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   const open = !phone && (docked ? kept : over);
+  const covering = open && !docked;
+  const latest = useRef({ covering, load, pick: onPick });
+  latest.current = { covering, load, pick: (note) => {
+    if (covering) set(false);
+    onPick(note);
+  } };
+  const [list] = useState(() => ({
+    load: (fresh?: boolean) => latest.current.load(fresh),
+    pick: (note: MossNoteEntry) => latest.current.pick(note),
+  }));
 
   useLayoutEffect(() => {
     const element = body.current?.parentElement;
     if (!element) return;
     const measure = (width: number) => {
-      setDocked(width >= DOCK_WIDTH);
-      if (width >= DOCK_WIDTH) setOver(false);
+      const wide = width >= DOCK_WIDTH;
+      setDocked(wide);
+      if (!wide) return;
+      if (latest.current.covering) setKept(true); // Open before the panel grew, so still open.
+      setOver(false);
     };
     measure(element.clientWidth);
     const observer = new ResizeObserver(([entry]) => { if (entry) measure(entry.contentRect.width); });
@@ -182,7 +214,7 @@ export function NoteShelf({ hostId, activePath, load, disabled, onPick, children
   }, [open]);
 
   return <>
-    {open && !docked && <div aria-hidden className="absolute inset-0 z-[70] bg-black/20" onClick={() => set(false)} />}
+    {covering && <div aria-hidden className="absolute inset-0 z-[70] bg-black/20" onClick={() => set(false)} />}
     {open && (
       <aside key="shelf" aria-label="Notes" onKeyDown={(event) => {
         if (event.key !== "Escape" || docked) return;
@@ -197,13 +229,10 @@ export function NoteShelf({ hostId, activePath, load, disabled, onPick, children
             <span className="text-xs text-muted-foreground">Notes</span>
           </div>
         </TooltipProvider>
-        <NoteList key={hostId} load={load} activePath={activePath} disabled={disabled} onPick={(id) => {
-          if (!docked) set(false);
-          onPick(id);
-        }} />
+        <NoteList key={hostId} load={list.load} activePath={activePath} disabled={disabled} onPick={list.pick} />
       </aside>
     )}
-    <div key="note" ref={body} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+    <div key="note" ref={body} inert={covering} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       {children(open || phone ? null : <HeaderButton buttonRef={button} icon="PanelLeft" label="Show notes" onClick={() => set(true)} />)}
     </div>
   </>;

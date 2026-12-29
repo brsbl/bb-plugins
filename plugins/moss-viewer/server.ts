@@ -204,7 +204,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
             : `${target.path} is not on ${hostName}, and no other connected machine has it as a Moss note.`,
       };
     },
-    notes: async ({ hostId }) => ({ notes: (await host.call("listNotes", {}, { hostId })).notes }),
+    notes: ({ hostId }) => host.call("listNotes", {}, { hostId }),
     prepareEditor: async ({ hostId, path }) => {
       if (!editorBundle) throw new Error("The Moss editor is unavailable.");
       const note = await host.call("prepareEditor", { path }, { hostId, timeoutMs: 35_000 });

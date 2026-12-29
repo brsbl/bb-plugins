@@ -49,7 +49,9 @@ export function usePreviewChoice(thread: string | undefined, builds: PreviewBuil
       const { build } = thread
         ? await latest.current.call("previewChoice", { threadId: thread, build: id })
         : { build: id };
-      if (editor && (editor !== handle.current || editor.status !== "clean")) {
+      if (editor !== handle.current || (editor && editor.status !== "clean")) {
+        // The open build stays, so the thread must keep it too.
+        if (thread && selected) await latest.current.call("previewChoice", { threadId: thread, build: selected });
         setError("New edits kept this build open. Save and switch again.");
         return;
       }
