@@ -118,7 +118,11 @@ export async function readNote({ path }: { path: string }) {
     file = await canonicalFile(path);
   } catch (error) {
     // The server may ask the wrong machine for a path; it then asks the others.
-    if (error instanceof HostFileError && error.code === "not_found") return { moss: false as const, path, missing: true };
+    if (error instanceof HostFileError && error.code === "not_found") {
+      // An open note is read again by its real path, which a symlinked ~/Moss puts outside the home folder.
+      const roots = [homedir(), await canonicalWorkspaceRoot(), await canonicalNotesRoot()];
+      return { moss: false as const, path, missing: true, outsideHome: !roots.some((root) => isInside(root, path)) };
+    }
     throw error;
   }
   if (!MARKDOWN.test(file.path)) return { moss: false as const, path: file.path, missing: false };

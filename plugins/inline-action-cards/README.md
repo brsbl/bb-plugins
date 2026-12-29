@@ -1,6 +1,6 @@
 # Inline Decisions
 
-Answer everything agents need from you in one place: **Waiting on you**, a drawer above the prompt box that collects decisions, email replies and plain questions from every thread.
+**Waiting on you** is the drawer above a thread’s prompt box. It shows decisions, draft replies, and questions for that thread. Open **Decision log** in the sidebar to see items across threads.
 
 ![A decision awaiting a response in the Waiting on you drawer](https://github.com/user-attachments/assets/4986e8a9-3d80-43e9-9941-b684970b0140)
 

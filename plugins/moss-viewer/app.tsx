@@ -31,6 +31,7 @@ import type * as Moss from "./vendor/moss-editor.contract.js";
 import { HeaderButton, HEADER_ICON_BUTTON_CLASS, ShareIcon } from "./header-button";
 import { NoteFind, useNoteFind } from "./note-find";
 import { CopyNoteLink } from "./note-link";
+import { NoteShelf } from "./note-shelf";
 import { formatHomePathForDisplay } from "./lib/utils";
 import {
   assetHref,
@@ -97,8 +98,10 @@ function useElementWidth<T extends HTMLElement>() {
   return { ref, width };
 }
 
-function NoteHeader({ panel, note, onBack, onForward, status, onShare, preview, build, openInMoss, revealNote, restore }: {
+function NoteHeader({ panel, shelf, note, onBack, onForward, status, onShare, preview, build, openInMoss, revealNote, restore }: {
   panel: RefObject<HTMLDivElement | null>;
+  /** Opens the note list; absent while it is open. */
+  shelf?: ReactNode;
   note: MossNote;
   onBack?: () => void;
   onForward?: () => void;
@@ -118,7 +121,7 @@ function NoteHeader({ panel, note, onBack, onForward, status, onShare, preview, 
   const folders = root < 0 ? [] : parts.slice(root + 1, -2);
   const compact = width > 0 && width < 520;
   const searchOnly = find.open && width < 600;
-  const showFolders = !width || width >= (find.open ? 700 : 360);
+  const showFolders = !width || width >= (find.open ? 700 : 400);
   const search = find.open && (
     <NoteFind doc={find.doc} input={find.input} close={() => find.setOpen(false)} />
   );
@@ -129,6 +132,7 @@ function NoteHeader({ panel, note, onBack, onForward, status, onShare, preview, 
         className={"relative flex h-11 shrink-0 items-center whitespace-nowrap border-b border-border bg-[var(--canvas)] text-foreground " +
           (compact ? "gap-0 px-1" : "gap-1.5 px-3")}>
         {searchOnly ? search : <>
+          {shelf}
           <div className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg bg-surface-raised-solid px-0.5">
             <HeaderButton icon="ArrowLeft" label="Go back" disabled={!onBack} onClick={() => onBack?.()} />
             <HeaderButton icon="ArrowRight" label="Go forward" disabled={!onForward} onClick={() => onForward?.()} />
@@ -312,6 +316,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   const canShare = props.sourceThreadId === undefined || (composer.scope.kind === "thread" && composer.scope.threadId === props.sourceThreadId);
   const [original, setOriginal] = useState(false);
   const [missing, setMissing] = useState<string | null>(null);
+  // A Preview report being written; leaving the note would lose it.
+  const [reporting, setReporting] = useState(false);
   // The open viewer's or editor's selection, read when the user sends the note to the agent.
   const selectionSource = useRef<(() => Moss.MossSelection | null) | null>(null);
   const setSelectionSource = useCallback((source: (() => Moss.MossSelection | null) | null) => {
@@ -471,7 +477,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       .call("read", { kind: "host", path, hostId, environmentId: null })
       .then(
         (result) => {
-          if (!result.moss || viewerRef.current === null || noteKey(viewerRef.current) !== key) return;
+          // An open note stays on its host: never swap in another host's copy.
+          if (!result.moss || result.hostId !== hostId || viewerRef.current === null || noteKey(viewerRef.current) !== key) return;
           if (shownVersion.current?.key === key) shownVersion.current = { key, version: result.version ?? null };
           setStack((current) =>
             current.note?.hostId === hostId && current.note.path === path ? { ...current, note: result } : current,
@@ -585,6 +592,8 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       if (!path) throw new Error("That note is not in ~/Moss/Notes.");
       const raw = await rpcRef.current.call("read", { kind: "host", path, hostId: note.hostId, environmentId: null });
       if (read !== reads.current) return;
+      // Checked before preparing, which can write to the note's host.
+      if (raw.moss && raw.hostId !== note.hostId) throw new Error("That note is no longer available.");
       const next = await prepareOpenedNote(raw);
       if (read !== reads.current || editor !== preview.handle.current) return;
       if (!next.moss) throw new Error(next.message ?? "That note is no longer available.");
@@ -691,9 +700,9 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       .catch((error: unknown) => toast.error(`Couldn't send this note to the agent: ${messageOf(error)}`));
   };
 
-  const renderHeader = (tools?: ReactNode, reporting = false) => (
+  const renderHeader = (shelf: ReactNode, tools?: ReactNode) => (
     <NoteHeader
-      key={fallbackKey!} panel={panelRef} note={note}
+      key={fallbackKey!} panel={panelRef} shelf={shelf} note={note}
       status={editorNote ? editorState.status : null}
       onBack={!reporting && stack.back.length ? () => travel("back") : undefined}
       onForward={!reporting && stack.forward.length ? () => travel("forward") : undefined}
@@ -727,14 +736,18 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   );
 
   return (
-    <div ref={panelRef} className="flex h-full min-h-0 flex-1 flex-col">
-      {preview.enabled && note.preview ? (
-        <PreviewTools key={fallbackKey!} renderHeader={renderHeader} hostId={note.hostId} path={note.path} builds={note.preview}
-          active={active} error={preview.error} busy={preview.busy}
-          select={(id) => void preview.select(id, editorNote !== null)}>
-          {active ? content : <div role="alert" className="p-4 text-sm">The selected build is no longer available. Choose another build.</div>}
-        </PreviewTools>
-      ) : <>{renderHeader()}{content}</>}
+    <div ref={panelRef} className="relative flex h-full min-h-0 flex-1 overflow-hidden">
+      <NoteShelf panel={panelRef} hostId={note.hostId} activePath={note.path} load={() => notesFor(note.hostId)}
+        disabled={reporting} onPick={(id) => void travel("link", id)}>
+        {(shelf) => preview.enabled && note.preview ? (
+          <PreviewTools key={fallbackKey!} renderHeader={(tools) => renderHeader(shelf, tools)} onReporting={setReporting}
+            hostId={note.hostId} path={note.path} builds={note.preview}
+            active={active} error={preview.error} busy={preview.busy}
+            select={(id) => void preview.select(id, editorNote !== null)}>
+            {active ? content : <div role="alert" className="p-4 text-sm">The selected build is no longer available. Choose another build.</div>}
+          </PreviewTools>
+        ) : <>{renderHeader(shelf)}{content}</>}
+      </NoteShelf>
     </div>
   );
 }

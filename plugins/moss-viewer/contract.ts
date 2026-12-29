@@ -146,8 +146,8 @@ const noteFile = z.discriminatedUnion("moss", [
     /** The connected Mac can initialize this note for editing in bb. */
     canPrepareEditor: z.boolean().optional(),
   }),
-  /** `missing` when no file exists at the path on this host. */
-  z.object({ moss: z.literal(false), path: filePath, missing: z.boolean() }),
+  /** `missing` when no file exists at the path on this host, `outsideHome` when the path is not even in this user's home. */
+  z.object({ moss: z.literal(false), path: filePath, missing: z.boolean(), outsideHome: z.boolean().optional() }),
 ]);
 
 export type HostNote = z.infer<typeof noteFile>;

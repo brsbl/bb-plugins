@@ -5,37 +5,46 @@ import { HeaderButton } from "./header-button";
 type Panel = RefObject<HTMLDivElement | null>;
 
 // Both note frames are same-origin. Bind only inside this panel, never bb's
-// global search or a document embedded in the note.
-export function useNoteFind(panel: Panel) {
-  const [open, setOpen] = useState(false);
+// global shortcuts or a document embedded in the note. Returns the note's document.
+export function usePanelShortcut(panel: Panel, key: string, run: () => void) {
   const [doc, setDoc] = useState<Document | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const latest = useRef(run);
+  latest.current = run;
   useEffect(() => {
     const root = panel.current;
     if (!root) return;
-    const key = (event: KeyboardEvent) => {
-      if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
+    const onKey = (event: KeyboardEvent) => {
+      if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== key) return;
       event.preventDefault();
       event.stopPropagation();
-      setOpen(true);
-      input.current?.select();
+      latest.current();
     };
     let bound: Document | null = null;
     const bind = () => {
-      bound?.removeEventListener("keydown", key, true);
+      bound?.removeEventListener("keydown", onKey, true);
       bound = root.querySelector("iframe")?.contentDocument ?? null;
       setDoc(bound);
-      bound?.addEventListener("keydown", key, true);
+      bound?.addEventListener("keydown", onKey, true);
     };
     bind();
     root.addEventListener("load", bind, true);
-    root.addEventListener("keydown", key, true);
+    root.addEventListener("keydown", onKey, true);
     return () => {
-      bound?.removeEventListener("keydown", key, true);
+      bound?.removeEventListener("keydown", onKey, true);
       root.removeEventListener("load", bind, true);
-      root.removeEventListener("keydown", key, true);
+      root.removeEventListener("keydown", onKey, true);
     };
-  }, [panel]);
+  }, [panel, key]);
+  return doc;
+}
+
+export function useNoteFind(panel: Panel) {
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const doc = usePanelShortcut(panel, "f", () => {
+    setOpen(true);
+    input.current?.select();
+  });
   return { open, setOpen, input, doc };
 }
 

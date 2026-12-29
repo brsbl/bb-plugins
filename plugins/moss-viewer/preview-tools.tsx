@@ -8,7 +8,8 @@ import { pick, type Mark } from "./preview-pick";
 
 type Props = {
   children: ReactNode;
-  renderHeader: (controls: ReactNode, reporting: boolean) => ReactNode;
+  renderHeader: (controls: ReactNode) => ReactNode;
+  onReporting: (reporting: boolean) => void;
   builds: PreviewBuild[];
   active: PreviewBuild | undefined;
   hostId: string;
@@ -21,7 +22,7 @@ type Props = {
 const action = "inline-flex min-h-8 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-sm hover:bg-state-hover focus-visible:outline disabled:opacity-50";
 const describe = (error: unknown) => error instanceof Error ? error.message : "Try again.";
 
-export function PreviewTools({ children, renderHeader, builds, active, hostId, path, busy, error, select }: Props) {
+export function PreviewTools({ children, renderHeader, onReporting, builds, active, hostId, path, busy, error, select }: Props) {
   const rpc = useRpc<typeof rpcContract>();
   const latest = useRef(rpc);
   latest.current = rpc;
@@ -40,6 +41,12 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
   const key = useRef("");
   const saving = useRef(false);
   const mark = selected ?? preview;
+
+  const reporting = !!selected || busy;
+  useEffect(() => {
+    onReporting(reporting);
+    return () => onReporting(false);
+  }, [onReporting, reporting]);
 
   // PreviewTools is keyed by note and build. Preserve saves that beat the initial read.
   useEffect(() => {
@@ -142,7 +149,7 @@ export function PreviewTools({ children, renderHeader, builds, active, hostId, p
         </span>
         <TooltipContent side="bottom">{active ? "Preview build: " + buildName(active) : "Choose a build"}</TooltipContent>
       </Tooltip>
-    </>, !!selected || busy)}
+    </>)}
     <div className="relative flex min-h-0 flex-1 flex-col">
       {(notice || message) && <div className="absolute inset-x-2 bottom-2 z-[60] mx-auto w-fit max-w-full rounded-md border border-border bg-surface-raised-solid px-3 py-2 text-sm text-foreground shadow-sm">
         {notice && <div role="alert" className="break-words">{notice}</div>}

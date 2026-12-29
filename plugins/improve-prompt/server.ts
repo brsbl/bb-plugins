@@ -400,64 +400,45 @@ export default async function plugin(bb: BbPluginApi) {
             ...(configured.model === null ? {} : { model: configured.model }),
           };
 
-    if (input.sourceThreadId === null) {
-      return bb.sdk.threads.spawn({
-        projectId: input.projectId,
-        prompt: buildWorkerPrompt({
-          draft: input.draft,
-          instructions,
-        }),
-        environment: { type: "project-default" },
-        ...(configuredExecution ?? {}),
-        permissionMode: "auto",
-        visibility: "hidden",
-        title: "Improve Prompt",
-      });
-    }
-
-    const source = await bb.sdk.threads.get({
-      threadId: input.sourceThreadId,
-    });
-    if (source.projectId !== input.projectId) {
+    const source = input.sourceThreadId === null
+      ? null
+      : await bb.sdk.threads.get({ threadId: input.sourceThreadId });
+    if (source !== null && source.projectId !== input.projectId) {
       throw new Error("Source thread does not belong to this composer project");
     }
-    const environment =
-      source.environmentId === null
-        ? ({ type: "project-default" } as const)
-        : ({ type: "reuse", environmentId: source.environmentId } as const);
-    if (configuredExecution !== null) {
-      return bb.sdk.threads.spawn({
-        projectId: input.projectId,
-        prompt: buildWorkerPrompt({
-          draft: input.draft,
-          instructions,
-        }),
-        environment,
-        ...configuredExecution,
-        permissionMode: "auto",
-        visibility: "hidden",
-        title: "Improve Prompt",
-      });
+    const execution = source !== null && configuredExecution === null
+      ? await bb.sdk.threads.defaultExecutionOptions({ threadId: source.id })
+      : null;
+    const providerId = configuredExecution?.providerId ?? source?.providerId;
+    // A hidden helper must not inherit a project's full-access setting.
+    const providers = await bb.sdk.providers.list();
+    const available = providers.filter((provider) => provider.available);
+    let target = available.find((provider) => provider.id === providerId);
+    if (providerId === undefined) {
+      const saved = await bb.sdk.projects.defaultExecutionOptions({ projectId: input.projectId });
+      target = available.find((provider) => provider.id === saved?.providerId);
+      if (!target) {
+        const config = await bb.sdk.system.config();
+        target = available.find((provider) => provider.id === config.generalSettings.defaultProviderId) ?? available[0];
+      }
     }
-    const execution = await bb.sdk.threads.defaultExecutionOptions({
-      threadId: input.sourceThreadId,
-    });
+    const modes = target?.capabilities.permissionModes;
+    const permissionMode = modes?.length && !modes.includes("auto")
+      ? modes.includes("accept-edits") ? "accept-edits" : modes.includes("full") ? "full" : "auto"
+      : "auto";
     return bb.sdk.threads.spawn({
       projectId: input.projectId,
-      prompt: buildWorkerPrompt({
-        draft: input.draft,
-        instructions,
+      prompt: buildWorkerPrompt({ draft: input.draft, instructions }),
+      environment: source?.environmentId
+        ? { type: "reuse", environmentId: source.environmentId }
+        : { type: "project-default" },
+      ...(configuredExecution ?? (providerId === undefined ? {} : { providerId })),
+      ...(execution === null ? {} : {
+        model: execution.model, reasoningLevel: execution.reasoningLevel, serviceTier: execution.serviceTier,
       }),
-      environment,
-      providerId: source.providerId,
-      ...(execution === null
-        ? {}
-        : {
-            model: execution.model,
-            reasoningLevel: execution.reasoningLevel,
-            serviceTier: execution.serviceTier,
-          }),
-      permissionMode: "auto",
+      permissionMode,
+      // Bind a non-auto grant to the provider whose capabilities we checked.
+      ...(target && permissionMode !== "auto" ? { providerId: target.id } : {}),
       visibility: "hidden",
       title: "Improve Prompt",
     });
