@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { MouseEvent, ReactNode } from "react";
-import { experimental_useTabVisible, useBbNavigate, useSettings } from "@get-bb/plugin-sdk/app";
+import { useBbNavigate, useSettings } from "@get-bb/plugin-sdk/app";
 
 import { mossFrameHost } from "./frame-host";
 import type { FrameHostSnapshot, MossFrameHost } from "./frame-host";
@@ -82,17 +82,17 @@ function SlowNote({ host = mossFrameHost }: { host?: MossFrameHost }) {
 }
 
 /**
- * Where Moss shows: a placeholder the shared frame is laid over. A thread tab
- * offers it only while bb shows the tab; bb keeps a hidden tab mounted.
+ * Where Moss shows: a placeholder the shared frame is laid over. bb keeps a
+ * closed panel's tab mounted; the host skips placeholders that aren't
+ * showing, so a hidden one never holds the frame.
  */
-export function MossSurface({ inTab, host = mossFrameHost }: { inTab: boolean; host?: MossFrameHost }) {
+export function MossSurface({ host = mossFrameHost }: { host?: MossFrameHost }) {
   const site = useMossSite();
   useSiteOrigin(host, site);
-  const tabVisible = experimental_useTabVisible();
   const snapshot = useFrameHost(host);
   const slotRef = useRef<HTMLDivElement>(null);
   const [slotId, setSlotId] = useState<number | null>(null);
-  const offered = site.kind === "ok" && (!inTab || tabVisible);
+  const offered = site.kind === "ok";
 
   useLayoutEffect(() => {
     const element = slotRef.current;
@@ -164,7 +164,7 @@ export function MossTab() {
           </span>
         </div>
       ) : null}
-      <MossSurface inTab />
+      <MossSurface />
     </div>
   );
 }
@@ -173,7 +173,7 @@ export function MossTab() {
 export function MossPage() {
   return (
     <div className="moss-page">
-      <MossSurface inTab={false} />
+      <MossSurface />
     </div>
   );
 }
