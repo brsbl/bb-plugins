@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 
 import { pluginBuilderFor } from "./plugin-build-provenance.mjs";
 
@@ -31,52 +30,17 @@ export const allowedPluginSdkPins = JSON.parse(
   await readFile(new URL("./vendor/plugin-sdk-pins.json", import.meta.url), "utf8"),
 );
 
-const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
-
-/**
- * The SDK that npm installed for a plugin written with @get-bb/plugin, from the
- * lockfile. It must be an allowed pin with the same tarball and integrity, so
- * that a lockfile change to another SDK fails the repository check.
- */
-export async function lockedPluginSdk(pluginDirectory, lockfile = null) {
-  const lock = lockfile ?? JSON.parse(await readFile(resolve(repositoryRoot, "package-lock.json"), "utf8"));
-  const workspace = relative(repositoryRoot, resolve(pluginDirectory)).split(sep).join("/");
-  const path = [
-    `${workspace}/node_modules/@get-bb/plugin/node_modules/@get-bb/plugin-sdk`,
-    `${workspace}/node_modules/@get-bb/plugin-sdk`,
-  ].find((key) => lock.packages?.[key] !== undefined);
-  const entry = path === undefined ? undefined : lock.packages[path];
-  if (entry === undefined) throw new Error(`${workspace}: the lockfile has no @get-bb/plugin-sdk for @get-bb/plugin`);
-  const allowed = Object.hasOwn(allowedPluginSdkPins, entry.version) ? allowedPluginSdkPins[entry.version] : null;
-  if (allowed === null) {
-    throw new Error(`${workspace}: plugin SDK ${entry.version} in the lockfile is not an allowed pin in tooling/vendor/plugin-sdk-pins.json`);
-  }
-  if (entry.resolved !== allowed.registryTarball || entry.integrity !== allowed.registryIntegrity) {
-    throw new Error(`${workspace}: plugin SDK ${entry.version} in the lockfile does not match its allowed pin`);
-  }
-  return {
-    package: `@get-bb/plugin-sdk@${entry.version}`,
-    registryTarball: entry.resolved,
-    registryIntegrity: entry.integrity,
-    lockfilePath: path,
-  };
-}
-
 // A plugin that needs a newer SDK than the repository pin carries its own
-// archive and provenance under vendor/, or gets it from npm through
-// @get-bb/plugin; every other plugin uses the shared pin.
-export async function pluginSdkFor(pluginDirectory, options = {}) {
+// archive and provenance under vendor/; every other plugin uses its builder's.
+export async function pluginSdkFor(pluginDirectory) {
   const record = await readFile(
     resolve(pluginDirectory, "vendor/sdk-provenance.json"),
     "utf8",
   ).then(JSON.parse, () => null);
   if (record === null) {
     const manifest = JSON.parse(await readFile(resolve(pluginDirectory, "package.json"), "utf8"));
-    if (manifest.dependencies?.["@get-bb/plugin"] !== undefined) {
-      const locked = await lockedPluginSdk(pluginDirectory, options.lockfile);
-      return { version: locked.package.split("@").at(-1), archive: null, pinned: null, locked };
-    }
-    return { version: pluginSdkVersion, archive: pluginSdkArchive, pinned: null };
+    const version = pluginBuilderFor(manifest).pluginSdkVersion;
+    return { version, archive: version === pluginSdkVersion ? pluginSdkArchive : null, pinned: null };
   }
   const version = /^@get-bb\/plugin-sdk@(\d+\.\d+\.\d+)$/.exec(
     record.package,
@@ -92,20 +56,6 @@ export async function pluginSdkFor(pluginDirectory, options = {}) {
     throw new Error(`${pluginDirectory}: vendor/sdk-provenance.json does not match the allowed ${version} pin`);
   }
   return { version, archive: record.archive, pinned: record, integrity: allowed.registryIntegrity };
-}
-
-/**
- * What a release record says it was made with: the SDK the plugin's code was
- * built against, and the builder, each as its provenance says. A plugin on the
- * shared pin and the first builder gets the same record as before there were
- * two builders.
- */
-export async function releaseInputs(pluginDirectory, manifest, options = {}) {
-  const sdk = await pluginSdkFor(pluginDirectory, options);
-  return {
-    sdk: sdk.pinned ?? sdk.locked ?? provenance,
-    builder: pluginBuilderFor(manifest).record,
-  };
 }
 
 function parseVersion(value) {

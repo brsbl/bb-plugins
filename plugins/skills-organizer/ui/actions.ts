@@ -3,7 +3,7 @@ import { useMutation, useObserve, useService } from "@get-bb/plugin/app";
 import { toast } from "sonner";
 import { SkillsOrganizer, type Category, type Library, type Skill } from "../contract";
 import { apart, childrenOf, foldersOf, placeSkills, projectOf, setUse, titleOf } from "../library";
-import { indexOf, pageWith, parseRoute, type Route } from "./routes";
+import { pageWith, parseRoute, type Route } from "./routes";
 import { useIsPhone } from "./store";
 
 export function useLibrary() {
@@ -13,44 +13,28 @@ export function useLibrary() {
 /** The page, the sidebar and the top bar all show titles, so work them out once for each library. */
 const known = new WeakMap<Library, Map<string, string>>();
 
-/** What a name starts with up to its second "-", as titleOf compares it. */
-function startIn(name: string): string | null {
-  const first = name.indexOf("-");
-  const second = first < 0 ? -1 : name.indexOf("-", first + 1);
-  return second < 0 ? null : name.slice(0, second + 1);
-}
-
 function titlesIn(library: Library): Map<string, string> {
   let titles = known.get(library);
   if (titles === undefined) {
     titles = new Map();
     known.set(library, titles);
     const { categories, skills } = library;
-    const index = indexOf(library);
-    // A skill's neighbours are the others in its project, or else in its category. Count how their names start, once.
-    const groupOf = (skill: Skill) => index.project(skill.categoryId)?.id ?? skill.categoryId;
-    const starts = new Map<string, Map<string, number>>();
     for (const skill of skills) {
-      const start = startIn(skill.name);
-      if (start === null) continue;
-      const group = groupOf(skill);
-      let counts = starts.get(group);
-      if (counts === undefined) starts.set(group, (counts = new Map()));
-      counts.set(start, (counts.get(start) ?? 0) + 1);
-    }
-    for (const skill of skills) {
-      const category = index.category(skill.categoryId);
-      const project = category === undefined ? null : index.project(category.id);
-      const counts = starts.get(groupOf(skill));
+      const category = categories.find(({ id }) => id === skill.categoryId);
+      const project = category === undefined ? null : projectOf(categories, category.id);
+      const neighbours = skills.filter((other) =>
+        project === null ? other.categoryId === skill.categoryId : projectOf(categories, other.categoryId)?.id === project.id,
+      );
       const around = [category?.name, project?.name].filter((name) => name !== undefined);
-      titles.set(skill.key, titleOf(skill.name, around, (start) => counts?.get(start) ?? 0));
+      titles.set(skill.key, titleOf(skill.name, around, neighbours.map(({ name }) => name)));
     }
     // Two skills of one name can be in one category, from two folders or two bb projects.
-    const names = new Map(library.bbProjects.map(({ id, name }) => [id, name]));
-    const bbProject = (skill: Skill) => (skill.inCode ? (names.get(skill.projectId) ?? "") : "");
-    for (const category of categories)
-      for (const [skill, text] of apart(index.inside(category.id), (skill) => titles!.get(skill.key)!, (skill) => [bbProject(skill), ...foldersOf(skill.filePath)]))
+    const bbProject = (skill: Skill) => (skill.inCode ? (library.bbProjects.find(({ id }) => id === skill.projectId)?.name ?? "") : "");
+    for (const category of categories) {
+      const here = skills.filter((skill) => skill.categoryId === category.id);
+      for (const [skill, text] of apart(here, (skill) => titles!.get(skill.key)!, (skill) => [bbProject(skill), ...foldersOf(skill.filePath)]))
         titles.set(skill.key, text);
+    }
   }
   return titles;
 }
@@ -104,9 +88,6 @@ export function useActions(library: Library | undefined) {
     const { key, categoryId, projects } = skill;
     const from = projectOf(library?.categories ?? [], categoryId);
     const kept = category.level === "discipline" && from !== null ? ". " + from.name + " still uses it." : "";
-    // What it is shared with after the move. Undo only goes back while that is still so.
-    const after = placeSkills({ categories: library?.categories ?? [], skills: { [key]: { categoryId, projects, created: null } }, bbProjects: {} }, [key], category.id)
-      .skills[key]!.projects;
     move.run({ skills: [key], categoryId: category.id }).then(
       () =>
         toast("Moved to " + category.name + kept, {
@@ -115,9 +96,7 @@ export function useActions(library: Library | undefined) {
             onClick: () => {
               // Only the projects that are still there, and only while nobody moved it since.
               const there = new Set(latest.current?.categories.map(({ id }) => id));
-              void move
-                .run({ skills: [key], categoryId, projects: projects.filter((id) => there.has(id)), from: category.id, fromProjects: after })
-                .catch(failed);
+              void move.run({ skills: [key], categoryId, projects: projects.filter((id) => there.has(id)), from: category.id }).catch(failed);
             },
           },
         }),

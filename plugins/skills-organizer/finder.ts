@@ -1,4 +1,4 @@
-import type { Client, Projects } from "@get-bb/plugin";
+import type { Client, Projects, Storage } from "@get-bb/plugin";
 import type { Skills } from "@get-bb/plugin/experimental";
 import { z } from "zod";
 import { bbProjectSchema, foundSchema, type BbProject, type Found } from "./contract";
@@ -8,8 +8,6 @@ export const OWN_MS = 1_000;
 /** Agents start turns all the time, and a thread gets what was found in the last minute. */
 export const AGENT_MS = 60_000;
 const CODE_MS = 10 * 60_000;
-/** Opening the page, or coming back to it, looks for skills that are new in a project's code. */
-export const PAGE_CODE_MS = 10_000;
 const RETRY_MS = 60_000;
 
 /** Calls that come while it runs get the same answer. */
@@ -34,13 +32,6 @@ const inCodeSchema = foundSchema.extend({ named: z.string().nullable() });
 type InCode = z.infer<typeof inCodeSchema>;
 type Listed = Awaited<ReturnType<Client<typeof Skills>["list"]>>["skills"][number];
 
-/** Where the lists of skills are kept between starts. */
-export interface Cache {
-  get(key: string): Promise<unknown>;
-  set(key: string, value: unknown): Promise<void>;
-  delete(key: string): Promise<void>;
-}
-
 /** What was found, once for each time something changed. */
 export interface Snapshot {
   found: readonly Found[];
@@ -59,7 +50,7 @@ export interface Snapshot {
 export async function createFinder({
   projects,
   skills,
-  cache,
+  kv,
   pluginId,
   signal,
   warn,
@@ -67,14 +58,15 @@ export async function createFinder({
 }: {
   projects: Client<typeof Projects>;
   skills: Client<typeof Skills>;
-  cache: Cache;
+  kv: Client<typeof Storage>["kv"];
   pluginId: string;
   signal: AbortSignal;
   warn: (message: string) => void;
   changed: () => void;
 }) {
+  // Each project has a value of its own, because bb limits how large one can be.
   async function read<T>(key: string, schema: z.ZodType<T>): Promise<T | null> {
-    const stored = schema.safeParse(await cache.get(key).catch(() => null));
+    const stored = schema.safeParse(await kv.get("found/" + key).catch(() => null));
     return stored.success ? stored.data : null;
   }
   let own = await read("own", z.array(foundSchema));
@@ -93,9 +85,6 @@ export async function createFinder({
   let ownTried = 0;
   /** When to read each project's code again. */
   const due = new Map<string, number>();
-  /** When each project's code was last read, also when that failed. */
-  const readAt = new Map<string, number>();
-  const failing = new Set<string>();
   /** How many skills were deleted. A list that was asked for before a delete can still have the skill. */
   let deleted = 0;
   let snapshot: Snapshot | null = null;
@@ -104,7 +93,7 @@ export async function createFinder({
   function keep(key: string, old: unknown, next: unknown): boolean {
     if (JSON.stringify(old) === JSON.stringify(next)) return false;
     snapshot = null;
-    cache.set(key, next).catch((error: unknown) => warn("Could not keep the list of skills: " + String(error)));
+    kv.set("found/" + key, next).catch((error: unknown) => warn("Could not keep the list of skills: " + String(error)));
     return true;
   }
   function keepOwn(next: readonly Found[]) {
@@ -139,12 +128,9 @@ export async function createFinder({
    * so that neither takes the other's place, and the first one has the key that
    * a skill of that name always had.
    */
-  async function listCode(projectId: string, quick: boolean): Promise<InCode[]> {
+  async function listCode(projectId: string): Promise<InCode[]> {
     const listed = (await skills.list({ projectId, environmentId: null, signal })).skills.filter(({ scope }) => scope.endsWith("-project"));
-    const before = code.get(projectId) ?? [];
-    const had = new Map(before.map(({ id, key }) => [id, key]));
-    /** A quick look reads only the settings of skills that are new. */
-    const known = new Map(quick ? before.map((skill) => [skill.id + " " + skill.filePath, skill.named]) : []);
+    const had = new Map((code.get(projectId) ?? []).map(({ id, key }) => [id, key]));
     const taken = new Set<string>();
     const kept = listed.map(({ id }) => {
       const key = had.get(id);
@@ -158,8 +144,7 @@ export async function createFinder({
       const key = kept[index] ?? (taken.has(plain) ? plain + "#" + skill.id : plain);
       taken.add(key);
       const where = { projectId, environmentId: null, skillId: skill.id, path: "SKILL.md", signal };
-      const old = known.get(skill.id + " " + skill.filePath);
-      const named = old !== undefined ? old : await skills.getContent(where).then(({ content }) => nameInside(content), () => null);
+      const named = await skills.getContent(where).then(({ content }) => nameInside(content), () => null);
       found.push({ ...entry(projectId, true)(skill), key, named });
     }
     return found;
@@ -182,7 +167,7 @@ export async function createFinder({
     for (const { id } of bbProjects) {
       if (next.some((project) => project.id === id)) continue;
       code.delete(id);
-      void cache.delete("code/" + id).catch(() => {});
+      void kv.delete("found/code/" + id).catch(() => {});
     }
     const newProjects = keep("projects", bbProjects, next);
     bbProjects = next;
@@ -197,25 +182,21 @@ export async function createFinder({
 
   /** A project that is being read isn't read twice at once. */
   const reading = new Map<string, Promise<void>>();
-  function readCode(id: string, quick = false): Promise<void> {
+  function readCode(id: string): Promise<void> {
     const going = reading.get(id);
     if (going !== undefined) return going;
-    readAt.set(id, Date.now());
     const run = (async () => {
       const before = deleted;
       try {
-        const found = await listCode(id, quick);
-        failing.delete(id);
+        const found = await listCode(id);
         if (before !== deleted) due.set(id, 0);
         else {
-          // A quick look doesn't read the settings again, so the full read stays when it was.
-          if (!quick) due.set(id, Date.now() + CODE_MS);
+          due.set(id, Date.now() + CODE_MS);
           if (bbProjects.some((project) => project.id === id) && keepCode(id, found)) changed();
         }
       } catch (error) {
         // Its machine can be offline. What was found there before still counts, and only this project is read again soon.
         due.set(id, Date.now() + RETRY_MS);
-        failing.add(id);
         warn("Could not list the skills of " + (bbProjects.find((project) => project.id === id)?.name ?? id) + ": " + String(error));
       }
     })().finally(() => reading.delete(id));
@@ -253,18 +234,12 @@ export async function createFinder({
     fresh,
     lookInCode,
     now,
-    /** What was found, at once. What is older than ms is read again for next time, and a project's code that wasn't read in codeMs gets a quick look. */
-    async find(ms = OWN_MS, codeMs = Infinity) {
+    /** What was found, at once. What is older than ms is read again for next time. */
+    async find(ms = OWN_MS) {
       if (own === null) await lookAtOwn();
       else if (Date.now() - ownTried > ms) later(lookAtOwn);
       const soon = bbProjects.filter(({ id }) => (due.get(id) ?? 0) <= Date.now()).map(({ id }) => id);
       if (soon.length > 0) later(() => lookInCode(soon));
-      // A project whose machine is offline waits for its next try.
-      const look = bbProjects.filter(({ id }) => !soon.includes(id) && !failing.has(id) && Date.now() - (readAt.get(id) ?? 0) >= codeMs);
-      if (look.length > 0)
-        later(async () => {
-          for (const { id } of look) if (!signal.aborted) await readCode(id, true);
-        });
       return now();
     },
     /** The names that an agent in this bb project gets one of its skills for, before the user's own. */

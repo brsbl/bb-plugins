@@ -4,15 +4,9 @@ import { AgentSkills, Skills } from "@get-bb/plugin/experimental";
 import { createFakePluginHost, fakeService, makePluginAgentConfigurationContext, startPlugin } from "@get-bb/plugin/testing";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import Database from "better-sqlite3";
-import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import app from "./app";
 import { SkillsOrganizer, type Library, type Skill } from "./contract";
-import { TABLES } from "./saved";
 import server from "./server";
 import { editPrompt } from "./ui/bar";
 import { getUi, setUi } from "./ui/store";
@@ -36,9 +30,6 @@ let waits: Record<string, Promise<void>>;
 let revisions: Record<string, string>;
 let removed: string[];
 let fileLists: number;
-/** What bb lists of each skill's files, by skill id, and the files it can't read. */
-let fileList: Record<string, { files: string[]; truncated: boolean }>;
-let unreadableFiles: Set<string>;
 beforeEach(() => {
   projects = [
     { id: "personal", kind: "personal", name: "Personal", sources: [] },
@@ -53,8 +44,6 @@ beforeEach(() => {
   revisions = {};
   removed = [];
   fileLists = 0;
-  fileList = {};
-  unreadableFiles = new Set();
 });
 const later = () => {
   let done = () => {};
@@ -72,17 +61,14 @@ const fakes = () => [
       if (projectId === "away") throw new Error("offline");
       return { skills: structuredClone(listed[projectId] ?? []) };
     },
-    getContent: async ({ skillId, path }: { skillId: string; path: string }) => {
-      if (unreadableFiles.has(path)) throw new Error("too large");
-      return {
-        content: "---\nname: " + (skillId === "id-notes-copy" ? "drum-notes" : skillId.slice(3)) + "\n---\n",
-        revision: (path === "SKILL.md" ? revisions[skillId] : revisions[skillId + "/" + path]) ?? "1",
-      };
-    },
-    listFiles: async ({ projectId, skillId }: { projectId: string; skillId: string }) => {
+    getContent: async ({ skillId }: { skillId: string }) => ({
+      content: "---\nname: " + (skillId === "id-notes-copy" ? "drum-notes" : skillId.slice(3)) + "\n---\n",
+      revision: revisions[skillId] ?? "1",
+    }),
+    listFiles: async ({ projectId }: { projectId: string }) => {
       fileLists += 1;
       await waits["files " + projectId];
-      return fileList[skillId] ?? { files: ["SKILL.md", "references/more.md"], truncated: false };
+      return { files: ["SKILL.md", "references/more.md"], truncated: false };
     },
     remove: async ({ projectId, skillId }: { projectId: string; skillId: string }) => {
       removed.push(skillId);
@@ -91,45 +77,21 @@ const fakes = () => [
   } as never),
 ];
 
-/** As bb runs a plugin's migrations: each statement once, in order. */
-function migrate(db: Database.Database, statements: string[]) {
-  db.exec("CREATE TABLE IF NOT EXISTS _bb_migrations (id INTEGER PRIMARY KEY)");
-  statements.forEach((statement, id) => {
-    if (db.prepare("SELECT 1 FROM _bb_migrations WHERE id = ?").get(id) !== undefined) return;
-    db.exec(statement);
-    db.prepare("INSERT INTO _bb_migrations (id) VALUES (?)").run(id);
-  });
-}
-
-/** bb's limit on one saved value. */
-const KV_LIMIT = 262_144;
-
-/** Saved values and the plugin's database, which stay for the next start. The database can stop saving, as when its disk is full. */
-function storage(values = new Map<string, unknown>(), db = new Database(":memory:")) {
-  const writes: string[] = [];
+/** Storage that can stop saving the library, as when it is too large. */
+function storage() {
+  const values = new Map<string, unknown>();
+  const kv = { full: false };
   const fake = fakeService(Storage, {
     kv: {
-      get: async (key: string) => structuredClone(values.get(key) ?? undefined),
+      get: async (key: string) => structuredClone(values.get(key) ?? null),
       set: async (key: string, value: unknown) => {
-        if (JSON.stringify(value).length > KV_LIMIT) throw new Error("Too large");
-        writes.push(key);
+        if (kv.full && key === "library") throw new Error("Too large");
         values.set(key, structuredClone(value));
       },
       delete: async (key: string) => void values.delete(key),
     },
-    sqlite: () => db,
-    migrate,
   } as never);
-  /** Make every change to the skills' rows fail, or work again. */
-  const full = (on: boolean) => {
-    for (const kind of ["INSERT", "UPDATE", "DELETE"])
-      db.exec(
-        on
-          ? "CREATE TRIGGER full_" + kind + " BEFORE " + kind + " ON skills BEGIN SELECT RAISE(ABORT, 'disk full'); END"
-          : "DROP TRIGGER IF EXISTS full_" + kind,
-      );
-  };
-  return { fake, values, db, writes, full };
+  return { fake, kv };
 }
 
 afterEach(() => {
@@ -142,16 +104,14 @@ afterEach(() => {
 const SOON = { timeout: 4_000 };
 const planner = { id: "planner", title: "Drums", projectId: "personal", parentThreadId: null };
 
-async function start(more: readonly object[] = [], store = storage()) {
+async function start(more: readonly object[] = []) {
   const { bb: host, harness } = createFakePluginHost({
     pluginId: "skills-organizer",
     agentSkillIds: ["write-skills"],
     sdk: { threads: { list: async () => [planner], get: async () => planner }, subscribe: () => () => {} } as never,
   });
-  const bb = await startPlugin(server, { bb: host, services: [...fakes(), store.fake, ...more] as never });
+  const bb = await startPlugin(server, { bb: host, services: [...fakes(), ...more] as never });
   const organizer = bb.service(SkillsOrganizer);
-  /** The revision of all of a skill's files, as the page gets it. */
-  const revision = async (key: string) => (await organizer.files({ skill: key })).revision!;
   const where = (library: Library) =>
     Object.fromEntries(
       library.skills.map((item) => [item.key, library.categories.find(({ id }) => id === item.categoryId)!.name]),
@@ -168,13 +128,13 @@ async function start(more: readonly object[] = [], store = storage()) {
   };
   const library = () => organizer.library();
   const named = async (name: string) => (await library()).categories.find((category) => category.name === name)!;
-  return { bb, organizer, harness, told, said, library, named, revision, now: async () => where(await library()) };
+  return { bb, organizer, harness, told, said, library, named, now: async () => where(await library()) };
 }
 
 const records = (text: string) => text.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line) as Record<string, unknown>);
 
 it("gives every skill a category, also the ones that turn up later", async () => {
-  const { bb, organizer, now, revision } = await start();
+  const { bb, organizer, now } = await start();
   await expect.poll(now, SOON).toEqual({ build: "General", "drum-notes": "General", "release@moss": "Moss" });
   const drums = await organizer.addCategory({ name: "Drums", level: "project", parentId: null });
   await organizer.moveSkills({ skills: ["drum-notes"], categoryId: drums.id });
@@ -184,40 +144,38 @@ it("gives every skill a category, also the ones that turn up later", async () =>
   await expect(organizer.addCategory({ name: "drums", level: "project", parentId: null })).rejects.toThrow("already");
   await expect(organizer.moveSkills({ skills: ["nope"], categoryId: drums.id })).rejects.toThrow("Not one of your skills");
   await expect(organizer.deleteSkill({ skill: "drum-fills", id: "another", revision: "1" })).rejects.toThrow("gone");
-  await organizer.deleteSkill({ skill: "drum-fills", id: "id-drum-fills", revision: await revision("drum-fills") });
+  await organizer.deleteSkill({ skill: "drum-fills", id: "id-drum-fills", revision: "1" });
   expect(await now()).not.toHaveProperty("drum-fills");
   await bb.stop();
 });
 
 it("deletes a skill only while it is what the person saw", async () => {
-  const { bb, organizer, now, revision } = await start();
+  const { bb, organizer, now } = await start();
   await expect.poll(now, SOON).toHaveProperty("drum-notes");
-  const seen = await revision("drum-notes");
   revisions["id-drum-notes"] = "2";
-  await expect(organizer.deleteSkill({ skill: "drum-notes", id: "id-drum-notes", revision: seen })).rejects.toThrow("changed since you opened it");
+  await expect(organizer.deleteSkill({ skill: "drum-notes", id: "id-drum-notes", revision: "1" })).rejects.toThrow("changed since you opened it");
   expect(removed).toEqual([]);
-  await organizer.deleteSkill({ skill: "drum-notes", id: "id-drum-notes", revision: await revision("drum-notes") });
+  await organizer.deleteSkill({ skill: "drum-notes", id: "id-drum-notes", revision: "2" });
   expect(removed).toEqual(["id-drum-notes"]);
   await bb.stop();
 });
 
 it("says a skill is deleted when only the library couldn't be saved after", async () => {
-  const store = storage();
-  const { bb, organizer, now, revision } = await start([], store);
+  const { fake, kv } = storage();
+  const { bb, organizer, now } = await start([fake]);
   await expect.poll(now, SOON).toHaveProperty("drum-notes");
-  const seen = await revision("drum-notes");
-  store.full(true);
-  await expect(organizer.deleteSkill({ skill: "drum-notes", id: "id-drum-notes", revision: seen })).resolves.toBeUndefined();
+  kv.full = true;
+  await expect(organizer.deleteSkill({ skill: "drum-notes", id: "id-drum-notes", revision: "1" })).resolves.toBeUndefined();
   expect(removed).toEqual(["id-drum-notes"]);
   expect(await now()).not.toHaveProperty("drum-notes");
   await bb.stop();
 });
 
 it("still reads the library when a new skill can't be saved, and says which isn't filed", async () => {
-  const store = storage();
-  const { bb, now, library, said } = await start([], store);
+  const { fake, kv } = storage();
+  const { bb, now, library, said } = await start([fake]);
   await expect.poll(now, SOON).toHaveProperty("release@moss");
-  store.full(true);
+  kv.full = true;
   listed.personal!.push(skill("fresh"));
   await expect.poll(async () => (await library()).unfiled.map(({ name }) => name), SOON).toEqual(["fresh"]);
   expect(await now()).toMatchObject({ build: "General", "release@moss": "Moss" });
@@ -228,10 +186,10 @@ it("still reads the library when a new skill can't be saved, and says which isn'
 it("keeps bb projects of the same name apart", async () => {
   projects.push({ id: "moss2", kind: "standard", name: "Moss", sources: [] });
   listed.moss2 = [skill("release", "bb-project")];
-  const { bb, organizer, now, said, revision } = await start();
+  const { bb, organizer, now, said } = await start();
   await expect.poll(now, SOON).toMatchObject({ "release@moss": "Moss", "release@moss2": "Moss" });
   expect(await said({ action: "place", skills: ["release"], category: "Moss" })).toContain("Which release?");
-  await organizer.deleteSkill({ skill: "release@moss2", id: "id-release", revision: await revision("release@moss2") });
+  await organizer.deleteSkill({ skill: "release@moss2", id: "id-release", revision: "1" });
   expect(await now()).toMatchObject({ "release@moss": "Moss" });
   expect(listed.moss2).toEqual([]);
   expect(listed.moss).toHaveLength(3);
@@ -323,7 +281,7 @@ it("reads skills only as often as it needs to", async () => {
   // A project that failed is read again alone.
   clock += 61_000;
   const from = asked.length;
-  await said({ action: "list" });
+  await now();
   await expect.poll(() => asked.slice(from).filter((id) => id !== "personal"), SOON).toEqual(["away"]);
   await bb.stop();
 });
@@ -668,7 +626,7 @@ it("goes in to a category and out again, and keeps the ones beside it", async ()
   await organizer.moveSkills({ skills: ["drum-notes"], categoryId: design.id });
   const general = "/in/" + idOf(await organizer.library(), "General");
   const other = within(await page.findByRole("region", { name: "Design" }));
-  expect((await other.findByRole("link", { name: "Drum notes" })).getAttribute("href")).toContain("/in/" + design.id + "/skill/");
+  expect(other.getByRole("link", { name: "Drum notes" }).getAttribute("href")).toContain("/in/" + design.id + "/skill/");
   expect(page.getByRole("link", { name: "General", current: true }).closest("section")!.textContent).toContain("Build");
   const out = within(page.getByRole("navigation", { name: "Breadcrumb" })).getAllByRole("link");
   expect(out.map((link) => link.textContent)).toEqual(["Skills", "Core", "General", "Build"]);
@@ -825,301 +783,4 @@ it("says why there is nothing to share with", async () => {
   act(() => setUi({ dialog: { kind: "share", key: "build" } }));
   within(await page.findByRole("dialog", { name: "Share Build" })).getByText("There are no projects to share it with yet.");
   await bb.stop();
-});
-
-
-describe("Delete", () => {
-  /** A skill whose folder is on this machine, with a hidden file, a link and a big file. */
-  function folder() {
-    const dir = mkdtempSync(join(tmpdir(), "skill-"));
-    writeFileSync(join(dir, "SKILL.md"), "---\nname: local\n---\n# Local\n");
-    mkdirSync(join(dir, "references"));
-    writeFileSync(join(dir, "references", "more.md"), "more");
-    writeFileSync(join(dir, ".hidden"), "secret");
-    writeFileSync(join(dir, "big.bin"), Buffer.alloc(3_000_000, 1));
-    symlinkSync("references/more.md", join(dir, "link"));
-    listed.personal!.push(skill("local", "bb-user", { filePath: join(dir, "SKILL.md") }));
-    revisions["id-local"] = createHash("sha256").update(readFileSync(join(dir, "SKILL.md"))).digest("hex");
-    return dir;
-  }
-
-  it("notices a change to any file of a skill on this machine, hidden ones and links too", async () => {
-    const dir = folder();
-    const { bb, organizer, now, revision } = await start();
-    await expect.poll(now, SOON).toHaveProperty("local");
-    const changes: [string, () => void][] = [
-      ["an extra file edited", () => writeFileSync(join(dir, "references", "more.md"), "changed")],
-      ["a file added", () => writeFileSync(join(dir, "references", "new.md"), "new")],
-      ["a file removed", () => unlinkSync(join(dir, "references", "new.md"))],
-      ["a hidden file edited", () => writeFileSync(join(dir, ".hidden"), "other")],
-      ["a link changed", () => (unlinkSync(join(dir, "link")), symlinkSync("../elsewhere", join(dir, "link")))],
-      ["a big file edited", () => writeFileSync(join(dir, "big.bin"), Buffer.alloc(3_000_000, 2))],
-    ];
-    for (const [what, change] of changes) {
-      const seen = await revision("local");
-      change();
-      await expect(organizer.deleteSkill({ skill: "local", id: "id-local", revision: seen }), what).rejects.toThrow("changed since you opened it");
-    }
-    expect(removed).toEqual([]);
-    // Only .DS_Store doesn't count.
-    const seen = await revision("local");
-    writeFileSync(join(dir, ".DS_Store"), "x");
-    await organizer.deleteSkill({ skill: "local", id: "id-local", revision: seen });
-    expect(removed).toEqual(["id-local"]);
-    rmSync(dir, { recursive: true, force: true });
-    await bb.stop();
-  });
-
-  it("checks a skill on another machine file by file, and says when it can't check every one", async () => {
-    const { bb, organizer, now, revision } = await start();
-    await expect.poll(now, SOON).toHaveProperty("build");
-    const seen = await revision("build");
-    revisions["id-build/references/more.md"] = "2";
-    await expect(organizer.deleteSkill({ skill: "build", id: "id-build", revision: seen })).rejects.toThrow("changed since you opened it");
-    fileList["id-build"] = { files: ["SKILL.md", "a.md"], truncated: true };
-    expect((await organizer.files({ skill: "build" })).revision).toBeNull();
-    await expect(organizer.deleteSkill({ skill: "build", id: "id-build", revision: seen })).rejects.toThrow("Delete it from its folder");
-    delete fileList["id-build"];
-    unreadableFiles.add("references/more.md");
-    expect((await organizer.files({ skill: "build" })).revision).toBeNull();
-    await expect(organizer.deleteSkill({ skill: "build", id: "id-build", revision: seen })).rejects.toThrow("Delete it from its folder");
-    expect(removed).toEqual([]);
-    await bb.stop();
-  });
-});
-
-/** The library as the plugin saved it before it had a database. */
-const OLD = {
-  categories: [
-    { id: "c-core", name: "Making", level: "core", parentId: null },
-    { id: "c-code", name: "Code", level: "discipline", parentId: null },
-    { id: "c-moss", name: "Moss", level: "project", parentId: null },
-    { id: "c-pages", name: "Pages", level: "project", parentId: "c-moss" },
-    { id: "c-drums", name: "Drums", level: "project", parentId: null },
-  ],
-  skills: {
-    build: { categoryId: "c-code", projects: ["c-moss", "c-drums"], created: "2026-01-02T03:04:05.000Z" },
-    "drum-notes": { categoryId: "c-drums", projects: [], created: null },
-    "release@moss": { categoryId: "c-pages", projects: [], created: "2026-02-01T00:00:00.000Z" },
-    gone: { categoryId: "c-core", projects: [], created: "2025-12-01T00:00:00.000Z" },
-  },
-  bbProjects: { moss: "c-moss", away: null },
-};
-const rowCount = (db: Database.Database, table: string) => (db.prepare("SELECT count(*) AS n FROM " + table).get() as { n: number }).n;
-
-describe("saved data", () => {
-  it("moves the old saved library to the database once, with everything in it, and leaves the old value as it was", async () => {
-    const store = storage(new Map([["library", structuredClone(OLD)]]));
-    const first = await start([], store);
-    await expect.poll(first.now, SOON).toMatchObject({ build: "Code", "drum-notes": "Drums", "release@moss": "Pages" });
-    const library = await first.library();
-    expect(library.categories).toEqual(OLD.categories);
-    expect(library.skills.find(({ key }) => key === "build")).toMatchObject(OLD.skills.build);
-    expect(library.bbProjects.map(({ id, categoryId }) => [id, categoryId])).toEqual([["moss", "c-moss"], ["away", null]]);
-    // A skill that is gone keeps its place, in case it comes back.
-    expect(JSON.parse((store.db.prepare("SELECT value FROM skills WHERE key = 'gone'").get() as { value: string }).value)).toEqual(OLD.skills.gone);
-    expect([rowCount(store.db, "categories"), rowCount(store.db, "skills"), rowCount(store.db, "bb_projects")]).toEqual([5, 4, 2]);
-    await first.organizer.moveSkills({ skills: ["drum-notes"], categoryId: "c-core" });
-    await first.bb.stop();
-    expect(store.values.get("library")).toEqual(OLD);
-    expect(store.writes).not.toContain("library");
-
-    // The next start reads the database, and the old value can't take the newer place's.
-    const second = await start([], store);
-    await expect.poll(second.now, SOON).toMatchObject({ "drum-notes": "Making", build: "Code" });
-    expect(store.values.get("library")).toEqual(OLD);
-    await second.bb.stop();
-  });
-
-  it("leaves the old library in use when the move stops in the middle, and moves it on the next start", async () => {
-    const store = storage(new Map([["library", structuredClone(OLD)]]));
-    migrate(store.db, TABLES);
-    store.db.exec("CREATE TRIGGER crash BEFORE INSERT ON skills WHEN NEW.key = 'release@moss' BEGIN SELECT RAISE(ABORT, 'crash'); END");
-    const first = await start([], store);
-    await expect.poll(first.now, SOON).toMatchObject({ build: "Code", "release@moss": "Pages" });
-    await expect(first.organizer.moveSkills({ skills: ["build"], categoryId: "c-core" })).rejects.toThrow("can't be saved right now");
-    expect([rowCount(store.db, "skills"), rowCount(store.db, "meta")]).toEqual([0, 0]);
-    await first.bb.stop();
-    store.db.exec("DROP TRIGGER crash");
-    const second = await start([], store);
-    await expect.poll(second.now, SOON).toMatchObject({ build: "Code", "release@moss": "Pages" });
-    expect(rowCount(store.db, "skills")).toBe(4);
-    await second.organizer.moveSkills({ skills: ["build"], categoryId: "c-core" });
-    expect(await second.now()).toMatchObject({ build: "Making" });
-    expect(store.values.get("library")).toEqual(OLD);
-    await second.bb.stop();
-  });
-
-  it("files, moves, reopens and reads a library far past the old limit", { timeout: 60_000 }, async () => {
-    listed.personal = Array.from({ length: 2_000 }, (_, index) => skill("skill-" + String(index).padStart(4, "0")));
-    const store = storage();
-    const first = await start([], store);
-    await expect.poll(async () => Object.keys(await first.now()).length, { timeout: 20_000 }).toBe(2_003);
-    const code = await first.organizer.addCategory({ name: "Code", level: "discipline", parentId: null });
-    const projects = [];
-    for (let index = 0; index < 20; index++)
-      projects.push(await first.organizer.addCategory({ name: "Project " + index, level: "project", parentId: null }));
-    const keys = listed.personal.map(({ name }) => name);
-    for (let start = 0; start < keys.length; start += 200) {
-      const batch = keys.slice(start, start + 200);
-      await first.organizer.moveSkills({ skills: batch, categoryId: code.id });
-      for (const project of projects) await first.organizer.useSkills({ skills: batch, projectId: project.id, use: true });
-    }
-    const all = await first.library();
-    expect(JSON.stringify({ categories: all.categories, skills: Object.fromEntries(all.skills.map(({ key, categoryId, projects, created }) => [key, { categoryId, projects, created }])) }).length).toBeGreaterThan(KV_LIMIT);
-    await first.bb.stop();
-    const second = await start([], store);
-    const read = await second.library();
-    expect(read.skills.filter(({ projects }) => projects.length === 20)).toHaveLength(2_000);
-    await second.organizer.moveSkills({ skills: ["skill-0001"], categoryId: projects[0]!.id });
-    expect((await second.library()).skills.find(({ key }) => key === "skill-0001")!.categoryId).toBe(projects[0]!.id);
-    await second.bb.stop();
-  });
-
-  it("blocks changes and writes nothing when the old library can't be understood at all", async () => {
-    const store = storage(new Map<string, unknown>([["library", { categories: "broken", skills: {} }]]));
-    const { bb, organizer, library } = await start([], store);
-    await expect(library()).rejects.toThrow("can't be read");
-    await expect(organizer.addCategory({ name: "New", level: "core", parentId: null })).rejects.toThrow("can't be read");
-    expect(store.values.get("library")).toEqual({ categories: "broken", skills: {} });
-    expect(store.writes).not.toContain("library");
-    expect(rowCount(store.db, "meta")).toBe(0);
-    await bb.stop();
-  });
-
-  it("repairs what it can understand without losing anything, and keeps the original", async () => {
-    const old = structuredClone(OLD) as Record<string, unknown> & typeof OLD;
-    old.categories.push({ id: "c-odd", name: "Odd", level: "nonsense", parentId: null } as never);
-    // A group in a group, and a discipline in a project.
-    old.categories.push({ id: "c-deep", name: "Deep", level: "project", parentId: "c-pages" }, { id: "c-wrong", name: "Wrong", level: "discipline", parentId: "c-moss" });
-    Object.assign(old.skills, {
-      build: { categoryId: "c-code", projects: ["c-moss", "c-missing", "c-code"], created: "not-a-date" },
-      "drum-notes": { categoryId: "c-missing", projects: [], created: "2026-03-03T00:00:00.000Z" },
-      "release@moss": { categoryId: "c-odd", projects: [], created: null },
-    });
-    old.bbProjects = { moss: "c-missing", away: null } as never;
-    const store = storage(new Map([["library", structuredClone(old)]]));
-    const { bb, library, now, organizer } = await start([], store);
-    // Every skill shows. One whose category is gone is filed again, with its date.
-    await expect.poll(now, SOON).toHaveProperty("drum-notes");
-    const read = await library();
-    const of = (key: string) => read.skills.find((item) => item.key === key)!;
-    expect(of("build")).toMatchObject({ categoryId: "c-code", projects: ["c-moss"], created: null });
-    expect(of("drum-notes").created).toBe("2026-03-03T00:00:00.000Z");
-    expect(read.categories.some(({ id }) => id === of("drum-notes").categoryId)).toBe(true);
-    expect(read.categories.some(({ id }) => id === of("release@moss").categoryId)).toBe(true);
-    expect(read.categories.filter(({ id }) => id === "c-deep" || id === "c-wrong").map(({ parentId }) => parentId)).toEqual([null, null]);
-    expect(read.categories.some(({ id }) => id === "c-odd")).toBe(false);
-    // Moss goes by its name again.
-    expect(read.bbProjects.find(({ id }) => id === "moss")!.categoryId).toBe("c-moss");
-    // Changes work, and the rows that were replaced are kept as they were.
-    await organizer.moveSkills({ skills: ["build"], categoryId: "c-core" });
-    const original = (key: string) => (store.db.prepare("SELECT value FROM originals WHERE tab = 'skills' AND key = ?").get(key) as { value: string } | undefined)?.value;
-    expect(JSON.parse(original("build")!)).toEqual(old.skills.build);
-    expect(JSON.parse(original("drum-notes")!)).toEqual(old.skills["drum-notes"]);
-    expect(rowCount(store.db, "categories")).toBe(8);
-    expect(store.values.get("library")).toEqual(old);
-    await bb.stop();
-  });
-
-  it("still loads an older library without bb projects", async () => {
-    const { bbProjects: _, ...older } = structuredClone(OLD);
-    const { bb, now } = await start([], storage(new Map([["library", older]])));
-    await expect.poll(now, SOON).toMatchObject({ build: "Code", "drum-notes": "Drums" });
-    await bb.stop();
-  });
-});
-
-it("looks for a skill added in a project's code when the page asks again, and only then", async () => {
-  let clock = Date.now();
-  vi.spyOn(Date, "now").mockImplementation(() => clock);
-  const { bb, now, organizer, said } = await start();
-  await expect.poll(now, SOON).toHaveProperty("release@moss");
-  listed.moss!.push(skill("added", "bb-project"));
-  clock += 11_000;
-  await said({ action: "list" });
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(await said({ action: "list" })).not.toContain("added");
-  await organizer.library();
-  await expect.poll(now, SOON).toHaveProperty("added@moss");
-  await bb.stop();
-});
-
-it("doesn't undo a move after the skill's shares changed", async () => {
-  const { bb, organizer, now, named } = await start();
-  await expect.poll(now, SOON).toHaveProperty("build");
-  const code = await organizer.addCategory({ name: "Code", level: "discipline", parentId: null });
-  const general = (await named("General")).id;
-  await organizer.moveSkills({ skills: ["build"], categoryId: code.id });
-  await organizer.useSkills({ skills: ["build"], projectId: (await named("Moss")).id, use: true });
-  await expect(organizer.moveSkills({ skills: ["build"], categoryId: general, from: code.id, fromProjects: [] })).rejects.toThrow("changed again");
-  await organizer.useSkills({ skills: ["build"], projectId: (await named("Moss")).id, use: false });
-  await organizer.moveSkills({ skills: ["build"], categoryId: general, from: code.id, fromProjects: [] });
-  expect(await now()).toMatchObject({ build: "General" });
-  await bb.stop();
-});
-
-
-describe("Delete on the page", () => {
-  /** Choose Delete in the skill's menu. */
-  async function choose(page: Started & { page: ReturnType<typeof renderSlot> }) {
-    const button = await page.page.findByRole("button", { name: "Options for Build" });
-    fireEvent.click(button);
-    fireEvent.click(await page.page.findByRole("menuitem", { name: "Delete" }));
-    return within(await page.page.findByRole("dialog", { name: "Delete Build?" }));
-  }
-
-  it("refuses when the text on the page isn't the SKILL.md of the files that were checked", async () => {
-    // The page reads revision 1 of SKILL.md, and its files are listed with another.
-    revisions["id-build"] = "2";
-    const opened = await open(() => "skill/build", { phone: true, ready: "build" });
-    await opened.page.findByText(/Text of SKILL.md/u);
-    const dialog = await choose(opened);
-    fireEvent.click(await dialog.findByRole("button", { name: "Delete skill" }));
-    await expect.poll(() => opened.page.queryByRole("dialog")).toBeNull();
-    expect(removed).toEqual([]);
-    await opened.bb.stop();
-  });
-
-  it("waits for the files before Delete, and doesn't take a newer version for the one on the page", async () => {
-    const slow = later();
-    waits["files personal"] = slow.promise;
-    const opened = await open(() => "skill/build", { phone: true, ready: "build" });
-    await opened.page.findByText(/Text of SKILL.md/u);
-    const dialog = await choose(opened);
-    const remove = dialog.getByRole("button", { name: "Delete skill" });
-    expect(remove.hasAttribute("disabled")).toBe(true);
-    slow.done();
-    await expect.poll(() => remove.hasAttribute("disabled")).toBe(false);
-    fireEvent.click(remove);
-    await expect.poll(() => removed).toEqual(["id-build"]);
-    await opened.bb.stop();
-    cleanup();
-
-    const late = later();
-    waits["files personal"] = late.promise;
-    listed.personal!.unshift(skill("build"));
-    const again = await open(() => "skill/build", { phone: true, ready: "build" });
-    await again.page.findByText(/Text of SKILL.md/u);
-    const asked = await choose(again);
-    // SKILL.md changes while its files are listed: the page still shows the older text.
-    revisions["id-build"] = "3";
-    late.done();
-    const button = asked.getByRole("button", { name: "Delete skill" });
-    await expect.poll(() => button.hasAttribute("disabled")).toBe(false);
-    fireEvent.click(button);
-    await expect.poll(() => again.page.queryByRole("dialog")).toBeNull();
-    expect(removed).toEqual(["id-build"]);
-    await again.bb.stop();
-  });
-
-  it("says when not every file can be checked", async () => {
-    fileList["id-build"] = { files: ["SKILL.md"], truncated: true };
-    const opened = await open(() => "skill/build", { phone: true, ready: "build" });
-    await opened.page.findByText(/Text of SKILL.md/u);
-    const dialog = await choose(opened);
-    await dialog.findByText(/Delete it from its folder/u);
-    expect(dialog.getByRole("button", { name: "Delete skill" }).hasAttribute("disabled")).toBe(true);
-    await opened.bb.stop();
-  });
 });

@@ -7,28 +7,26 @@ import type { NavPanelProps } from "@get-bb/plugin/ui";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import { LEVELS, SkillsOrganizer, type Category, type Level, type Library, type Skill } from "./contract";
-import { LEVEL_TITLES, childrenOf, projectOf } from "./library";
+import { LEVEL_TITLES, childrenOf, projectOf, usedBy } from "./library";
 import { sectionsOf, useActions, useLibrary, useRoute, useTitle } from "./ui/actions";
 import { Crumbs, HeaderTitle, HeaderTools, Tools } from "./ui/bar";
 import { Dialogs } from "./ui/dialogs";
 import { setDropHandler } from "./ui/drag";
 import { FOCUS, LibraryList, Opened, Scroll, Section, SkillGrid, SkillHref, THREE } from "./ui/parts";
-import { PANEL, categoryHref, indexOf, levelHref, pageHref, pagePath, pageWith, skillHref, type Page } from "./ui/routes";
+import { PANEL, categoryHref, levelHref, pageHref, pagePath, pageWith, skillHref, type Page } from "./ui/routes";
 import { SkillPage } from "./ui/skill-page";
 import { getUi, setUi, useIsPhone, useUi } from "./ui/store";
 
 type Title = (skill: Skill) => string;
-/** How wide the name of a level is, and of a category. Each is its longest usual name and a little room. */
-const labels = (level: string, label = level) => ({ "--level": level, "--label": label }) as CSSProperties;
+const labels = (width: string) => ({ "--label": width }) as CSSProperties;
 const LINE = "border-t border-border py-1.5 first:border-t-0";
 const SIDES = "px-4 md:px-8 group-data-[beside=true]/list:px-6";
 const LEVEL = "border-t border-border pt-4 first:border-t-0";
 
 /** The parts of a project, each with its skills. Its own skills come before its groups, and only those lead further in. */
-function Parts({ library, categories, project, title, here, line }: { library: Library; categories: readonly Category[]; project: string; title: Title; here: string; line: boolean }) {
-  const index = indexOf(library);
+function Parts({ library, categories, skills, title, here, line }: { library: Library; categories: readonly Category[]; skills: readonly Skill[]; title: Title; here: string; line: boolean }) {
   return categories.map((category) => {
-    const inside = index.inside(category.id).filter((skill) => index.uses(project, skill));
+    const inside = skills.filter((skill) => skill.categoryId === category.id);
     const isProject = category.level === "project" && category.parentId === null;
     const hasGroups = childrenOf(library.categories, "project", category.id).length > 0;
     if (inside.length === 0 && (category.level === "discipline" || (isProject && hasGroups))) return null;
@@ -50,8 +48,8 @@ function Parts({ library, categories, project, title, here, line }: { library: L
 /** Every category of one level, with its skills. */
 function LevelParts({ library, level, title, here, line }: { library: Library; level: Level; title: Title; here: string | null; line: boolean }) {
   return childrenOf(library.categories, level).map((category) => {
-    const index = indexOf(library);
-    const skills = sectionsOf(library.categories, category).flatMap(({ id }) => index.inside(id));
+    const inside = sectionsOf(library.categories, category).map(({ id }) => id);
+    const skills = inside.flatMap((id) => library.skills.filter((skill) => skill.categoryId === id));
     return (
       <Section
         key={category.id}
@@ -86,12 +84,12 @@ interface Showing {
 function ProjectPage({ library, project, title, here, phone, place, reading, page }: Showing & { project: Category; here: string; page: Page }) {
   const tab = useUi((ui) => ui.tabs[project.id] ?? "project");
   const navigate = useService(Navigate);
-  const used = indexOf(library).used(project.id);
+  const used = usedBy(library.categories, library.skills, project.id);
   const inside = (level: Level): ReactNode => {
     if (used[level].length === 0 && (level !== "project" || childrenOf(library.categories, "project", project.id).length === 0))
       return <p className="py-1 text-sm text-muted-foreground max-md:py-4 max-md:text-base">{EMPTY[level]}</p>;
     const categories = level === "project" ? sectionsOf(library.categories, project) : childrenOf(library.categories, level);
-    return <Parts library={library} categories={categories} project={project.id} title={title} here={here} line={phone} />;
+    return <Parts library={library} categories={categories} skills={used[level]} title={title} here={here} line={phone} />;
   };
   if (!phone)
     return (
@@ -265,12 +263,6 @@ function OrganizerPage({ subPath }: NavPanelProps) {
     return () => setDropHandler(null);
   }, [drop]);
   useEffect(() => () => setUi({ dialog: null, drag: null, over: null }), []);
-  // The tab of a project that is gone isn't kept.
-  useEffect(() => {
-    if (library === undefined) return;
-    const kept = Object.entries(getUi().tabs).filter(([id]) => library.categories.some((category) => category.id === id));
-    if (kept.length < Object.keys(getUi().tabs).length) setUi({ tabs: Object.fromEntries(kept) });
-  }, [library]);
 
   // The tab that has the group or the skill you went in to.
   const tab = home?.level ?? (page.kind === "category" && project !== page.id ? "project" : undefined);
@@ -312,7 +304,7 @@ function OrganizerPage({ subPath }: NavPanelProps) {
             const row = (event.target as Element).closest("a")?.closest("[data-skill]")?.firstElementChild;
             clicked.current = row == null ? null : { row, top: row.getBoundingClientRect().top };
           }}
-          style={beside ? labels("6.25rem", "8.125rem") : phone ? labels("min(8.875rem, 45vw)") : labels("6.25rem", "8.25rem")}
+          style={labels(beside ? "8rem" : phone ? "min(9rem, 45vw)" : "9rem")}
           className={cn("group/list flex min-h-0 flex-col", alone && library !== undefined && "hidden", beside ? "w-[23rem] shrink-0 border-r border-border" : "min-w-0 flex-1")}
         >
           {library !== undefined ? (
@@ -373,7 +365,7 @@ function OrganizerSidebar({ subPath }: NavPanelProps) {
   if (library === undefined) return null;
   const current = page.kind === "category" ? (projectOf(library.categories, page.id)?.id ?? page.id) : page.level;
   return (
-    <div ref={room} style={labels("5.5rem")} className="flex flex-col px-3">
+    <div ref={room} style={labels("5.75rem")} className="flex flex-col px-3">
       <LibraryList library={library} current={current} />
     </div>
   );

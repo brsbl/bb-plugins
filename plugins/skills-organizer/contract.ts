@@ -36,9 +36,6 @@ export const savedSchema = z.object({
 });
 export type Saved = z.infer<typeof savedSchema>;
 
-/** The part of a whole skill's revision that is its SKILL.md's, which is bb's revision of that file. */
-export const mainRevision = (revision: string) => revision.slice(0, revision.indexOf(":"));
-
 /** A skill as bb lists it. */
 export const foundSchema = z.object({
   /** The skill's name. For one kept in a project's code, "@" and that bb project's id come after it. */
@@ -108,8 +105,6 @@ export const SkillsOrganizer = defineService(
         projects: z.array(z.string()).max(200).optional(),
         /** Only while every skill is still in this category, as Undo needs. */
         from: z.string().optional(),
-        /** And only while each is shared with just these projects. */
-        fromProjects: z.array(z.string()).max(200).optional(),
       }),
     }),
     useSkills: method({
@@ -125,13 +120,12 @@ export const SkillsOrganizer = defineService(
       input: z.object({ skill: z.string(), created: z.iso.datetime().nullable() }),
     }),
     files: method({
-      description:
-        "A skill's files, when they last changed, and a revision of all of them. The date is null when they aren't on this machine. The revision is null when not every file can be read: it starts with SKILL.md's revision and a colon.",
+      description: "A skill's files, and when they last changed. The date is null when they aren't on this machine.",
       input: z.object({ skill: z.string() }),
-      output: z.object({ files: z.array(z.string()), truncated: z.boolean(), updated: z.string().nullable(), revision: z.string().nullable() }),
+      output: z.object({ files: z.array(z.string()), truncated: z.boolean(), updated: z.string().nullable() }),
     }),
     deleteSkill: method({
-      description: "Delete a skill's files, only while all of them have the revision that files gave when the person saw it.",
+      description: "Delete a skill's files, only while its SKILL.md has the revision that the person saw.",
       input: z.object({ skill: z.string(), id: z.string(), revision: z.string() }),
     }),
   },

@@ -5,7 +5,6 @@ import {
   childrenOf,
   closestCategory,
   connectNew,
-  createFiler,
   everySkill,
   findCategory,
   homeOf,
@@ -198,34 +197,4 @@ it("tells items of the same name apart, and leaves other names alone", () => {
   ];
   const labels = apart(items, ({ name }) => name, ({ path }) => path.split("/").reverse());
   expect([...labels.values()]).toEqual(["Release (.bb)", "Release (.claude)", "Build"]);
-});
-
-
-it("files a batch with words counted once, as when it counts them again for each skill", () => {
-  const pool = "map tile render drum beat sound code build test ship page design color type grid".split(" ");
-  let seed = 7;
-  const pick = () => pool[(seed = (seed * 9301 + 49297) % 233280) % pool.length]!;
-  const options = [category("Code", "discipline"), category("Visual", "discipline"), category("Sound", "discipline"), category("Making", "core")];
-  const placed = Array.from({ length: 60 }, (_, index) => ({
-    name: pick() + "-" + pick() + "-" + index,
-    description: pick() + " " + pick() + " " + pick(),
-    categoryId: options[index % 3]!.id,
-    projects: [],
-  }));
-  const incoming = Array.from({ length: 40 }, (_, index) => ({ name: pick() + "-" + pick() + "-new" + index, description: pick() + " " + pick() }));
-  // Counted again from the start for each skill, each placed before the next.
-  const slow: string[] = [];
-  const all = [...placed];
-  for (const skill of incoming) {
-    const to = closestCategory(options, all, skill)!;
-    slow.push(to.id);
-    all.push({ ...skill, categoryId: to.id, projects: [] });
-  }
-  const filer = createFiler(placed);
-  const quick = incoming.map((skill) => {
-    const to = filer.closest(options, skill)!;
-    filer.add({ ...skill, categoryId: to.id, projects: [] });
-    return to.id;
-  });
-  expect(quick).toEqual(slow);
 });

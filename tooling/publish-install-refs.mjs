@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { releaseInputs } from "./plugin-sdk-provenance.mjs";
+import { pluginBuilderFor } from "./plugin-build-provenance.mjs";
 import { readPluginWorkspaces } from "./plugin-workspaces.mjs";
 import { validatePluginArtifacts } from "./validate-plugin-artifacts.mjs";
 
@@ -288,6 +288,7 @@ export async function prepareVersionedRelease(slug) {
       git(["read-tree", `--prefix=${plugin.source}/`, packageTree], {
         env: { GIT_INDEX_FILE: indexPath },
       });
+      const readJson = async (path) => JSON.parse(await readFile(resolve(root, path), "utf8"));
       const provenance = {
         sourceCommit: sourceRevision,
         plugin: slug,
@@ -295,7 +296,8 @@ export async function prepareVersionedRelease(slug) {
         packageTree,
         lockfileSha256: createHash("sha256")
           .update(await readFile(resolve(root, "package-lock.json"))).digest("hex"),
-        ...(await releaseInputs(plugin.directory, plugin.manifest)),
+        sdk: await readJson("tooling/vendor/sdk-provenance.json"),
+        builder: pluginBuilderFor(plugin.manifest),
       };
       addBlob(indexPath, "plugin-release.json", `${JSON.stringify(provenance, null, 2)}\n`);
       tree = git(["write-tree"], { env: { GIT_INDEX_FILE: indexPath } });
