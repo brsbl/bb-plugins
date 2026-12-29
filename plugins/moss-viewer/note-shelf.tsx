@@ -1,10 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { useIsCompactViewport } from "./components/ui/hooks/use-compact-viewport";
 import type { MossNoteEntry } from "./contract";
 import { HeaderButton } from "./header-button";
-import { usePanelShortcut } from "./note-find";
 
 /** Below this the shelf would squeeze the note, so it slides over it instead. */
 const DOCK_WIDTH = 720;
@@ -137,8 +136,7 @@ function NoteList({ load, activePath, disabled, onPick }: {
  * a narrow one it slides over the note and tucks away once a note is picked.
  * The note itself never remounts when the shelf or the panel changes size.
  */
-export function NoteShelf({ panel, hostId, activePath, load, disabled, onPick, children }: {
-  panel: RefObject<HTMLDivElement | null>;
+export function NoteShelf({ hostId, activePath, load, disabled, onPick, children }: {
   hostId: string;
   activePath: string;
   load: () => Promise<MossNoteEntry[]>;
@@ -158,7 +156,6 @@ export function NoteShelf({ panel, hostId, activePath, load, disabled, onPick, c
   const open = !phone && (docked ? kept : over);
 
   useLayoutEffect(() => {
-    // The panel's own ref is not attached yet when this first runs.
     const element = body.current?.parentElement;
     if (!element) return;
     const measure = (width: number) => {
@@ -177,7 +174,6 @@ export function NoteShelf({ panel, hostId, activePath, load, disabled, onPick, c
     setKept(next);
     try { window.localStorage.setItem(OPEN_KEY, next ? "1" : "0"); } catch { /* this window only */ }
   };
-  usePanelShortcut(panel, "\\", () => { if (!phone) set(!open); });
   // The control moves between the note's header and the shelf; keep the keyboard on it.
   useEffect(() => {
     if (refocus.current) button.current?.focus();

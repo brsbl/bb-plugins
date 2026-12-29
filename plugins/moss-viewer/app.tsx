@@ -737,7 +737,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
 
   return (
     <div ref={panelRef} className="relative flex h-full min-h-0 flex-1 overflow-hidden">
-      <NoteShelf panel={panelRef} hostId={note.hostId} activePath={note.path} load={() => notesFor(note.hostId)}
+      <NoteShelf hostId={note.hostId} activePath={note.path} load={() => notesFor(note.hostId)}
         disabled={reporting} onPick={(id) => void travel("link", id)}>
         {(shelf) => preview.enabled && note.preview ? (
           <PreviewTools key={fallbackKey!} renderHeader={(tools) => renderHeader(shelf, tools)} onReporting={setReporting}

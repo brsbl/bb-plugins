@@ -464,7 +464,7 @@ it("keeps the shelf beside the note at full width and restores the side panel wi
   expect(shelf()).toBeNull();
   await resize(1100);
   expect(shelf()).toBeTruthy();
-  fireEvent.keyDown(slot.getByRole("navigation"), { key: "\\", ctrlKey: true });
+  await click("Hide notes");
   expect(shelf()).toBeNull();
   expect(slot.getByText("Editable note")).toBe(same);
 });
@@ -473,6 +473,5 @@ it("leaves phones without the shelf", async () => {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
   const { slot } = await shelfPanel(390);
   expect(slot.queryByRole("button", { name: "Show notes" })).toBeNull();
-  fireEvent.keyDown(slot.getByRole("navigation"), { key: "\\", ctrlKey: true });
   expect(slot.queryByRole("complementary", { name: "Notes" })).toBeNull();
 });

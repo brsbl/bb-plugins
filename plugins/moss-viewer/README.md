@@ -22,7 +22,7 @@ Supported notes in `~/Moss/Notes` on a Mac open in Moss's own editor: type with 
 
 Moss Viewer renders tables, callouts, tabs, wiki links, images, and HTML blocks in Moss workspace notes. On a Mac with Moss installed, **Open in Moss** opens the original file for editing in the desktop app.
 
-**Show notes** (⌘\ or Ctrl+\) opens your note list on a shelf at the left. In a side panel it slides over the note and tucks away once you pick one; in a wide panel it stays beside the note until you close it. bb’s **Full Screen** control in the panel’s tab bar takes the note over the conversation, and the same control puts it back, with your place, selection and unsaved edits kept.
+**Show notes** opens your note list on a shelf at the left. In a side panel it slides over the note and tucks away once you pick one; in a wide panel it stays beside the note until you close it. bb’s **Maximize pane** button in the panel’s tab bar takes the note over the conversation. Press it again to put the conversation back; your place and unsaved edits are kept.
 
 Wiki links open in the same tab. Use the back and forward arrows to retrace your steps. The header shows the note’s folder and title. **Search in note** (⌘F or Ctrl+F) finds text in this note. **Copy note link** copies a link for Moss and a file path for plain text. In Preview it also includes a pointer to the build’s feedback log if one exists, never the reports themselves. **Open in Moss** opens the note on its Mac. **More actions** includes **Show in Finder** and any available restore. A note in the viewer follows its file: when the note or its `layout.json` changes on disk, the panel shows the new version where you were reading.
 
