@@ -18,27 +18,37 @@ const date = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 
+/** The revision of each skill's SKILL.md that the person last saw, so that Delete deletes only that. */
+const seen = new Map<string, string>();
+export const seenRevision = (key: string) => seen.get(key);
+const readers = new Set<() => void>();
+/** Read what is open again. */
+export const readAgain = () => readers.forEach((read) => read());
+
 type Loaded<T> = { data?: T; error?: string };
 
-/** Read again when `key` changes, and when someone comes back to the page, because files change without telling bb. */
-function useLoad<T>(read: (signal: AbortSignal) => Promise<T>, key: string): Loaded<T> & { retry: () => void } {
-  const [state, setState] = useState<Loaded<T> & { key: string }>({ key: "" });
+/** Read again when key changes, and when someone comes back to the page, because files change without telling bb. */
+function useLoad<T>(read: (signal: AbortSignal) => Promise<T>, key: string | null): Loaded<T> & { retry: () => void } {
+  const [state, setState] = useState<Loaded<T> & { key: string | null }>({ key: null });
   const [turn, setTurn] = useState(0);
   useEffect(() => {
+    if (key === null) return;
     const stop = new AbortController();
     read(stop.signal).then(
       (data) => !stop.signal.aborted && setState({ key, data }),
-      // What was read before is worth more than an error.
+      // What was read before still shows, with the error beside it.
       (error: unknown) =>
-        !stop.signal.aborted && setState((old) => (old.key === key && old.data !== undefined ? old : { key, error: message(error) })),
+        !stop.signal.aborted && setState((old) => ({ key, ...(old.key === key ? { data: old.data } : {}), error: message(error) })),
     );
     const again = () => setTurn((value) => value + 1);
     window.addEventListener("focus", again);
+    readers.add(again);
     return () => {
       stop.abort();
       window.removeEventListener("focus", again);
+      readers.delete(again);
     };
-    // `read` is made on every render. The key says when it reads something else.
+    // read is made on every render. The key says when it reads something else.
   }, [key, turn]);
   const current = state.key === key ? state : {};
   return { ...current, retry: () => setTurn((value) => value + 1) };
@@ -72,16 +82,20 @@ export function SkillPage({ skill, title, file, page }: Reading) {
   const path = file ?? MAIN;
   const where = { projectId: skill.projectId, environmentId: null, skillId: skill.id };
   const content = useLoad((signal) => skills.getContent({ ...where, path, signal }), [skill.projectId, skill.id, path].join(" "));
-  const files = useLoad((signal) => skills.listFiles({ ...where, signal }), [skill.projectId, skill.id].join(" "));
-  const updated = useLoad(() => organizer.updated({ skill: skill.key }), skill.key);
-  const others = (files.data?.files ?? []).filter((name) => name !== MAIN);
+  // Only the skill's own page lists its files and dates.
+  const details = useLoad(() => organizer.files({ skill: skill.key }), file === null ? skill.key : null);
+  useEffect(() => {
+    if (path === MAIN && content.data !== undefined) seen.set(skill.key, content.data.revision);
+  }, [skill.key, path, content.data]);
+  const others = (details.data?.files ?? []).filter((name) => name !== MAIN);
   // "Updated" has its place before its date is known, so that the text doesn't jump.
-  const changed = updated.error !== undefined ? null : updated.data === undefined ? skill.created && "" : updated.data;
-  const dated = Object.entries({ Created: skill.created, Updated: changed }).flatMap(([label, value]) => (value === null ? [] : [[label, value] as const]));
-  const ready = content.data !== undefined && (files.data !== undefined || files.error !== undefined);
+  const changed = details.error !== undefined ? null : details.data === undefined ? skill.created && "" : details.data.updated;
+  const dated = Object.entries({ Created: skill.created, Updated: changed }).flatMap(([label, value]) =>
+    value === null ? [] : [[label, value] as const],
+  );
   return (
     <article aria-label={title} className="max-w-3xl">
-      {file === null && (dated.length + others.length > 0 || files.error !== undefined) ? (
+      {file === null && (dated.length + others.length > 0 || details.error !== undefined) ? (
         <dl className="mb-5 grid grid-cols-[6rem_minmax(0,1fr)] gap-y-1.5 border-b border-border pb-4 text-sm max-md:text-base">
           {dated.map(([label, value]) => (
             <div key={label} className="contents">
@@ -91,7 +105,7 @@ export function SkillPage({ skill, title, file, page }: Reading) {
               </dd>
             </div>
           ))}
-          {others.length > 0 || files.error !== undefined ? (
+          {others.length > 0 || details.error !== undefined ? (
             <div className="contents">
               <dt className="font-semibold">Files</dt>
               <dd className="min-w-0">
@@ -103,9 +117,9 @@ export function SkillPage({ skill, title, file, page }: Reading) {
                       </UrlLink>
                     </li>
                   ))}
-                  {files.data?.truncated ? <li className="text-muted-foreground">This skill has more files than bb can list.</li> : null}
+                  {details.data?.truncated ? <li className="text-muted-foreground">This skill has more files than bb can list.</li> : null}
                 </ul>
-                {files.error !== undefined ? <Failed text={files.error} onRetry={files.retry} /> : null}
+                {details.error !== undefined ? <Failed text={details.error} onRetry={details.retry} /> : null}
               </dd>
             </div>
           ) : null}
@@ -114,13 +128,21 @@ export function SkillPage({ skill, title, file, page }: Reading) {
       <div className="text-sm max-md:text-base">
         {file === null && skill.description !== "" ? <p className="mb-5 leading-relaxed text-foreground/80">{skill.description}</p> : null}
         {content.error !== undefined ? (
-          <Failed text={content.error} onRetry={content.retry} />
-        ) : !ready || content.data === undefined ? (
-          <p role="status" className="text-muted-foreground">
-            Loading…
-          </p>
+          <div className="mb-5">
+            <Failed
+              text={content.data === undefined ? content.error : "This may be out of date, because it couldn't be read again: " + content.error}
+              onRetry={content.retry}
+            />
+          </div>
+        ) : null}
+        {content.data === undefined ? (
+          content.error === undefined ? (
+            <p role="status" className="text-muted-foreground">
+              Loading…
+            </p>
+          ) : null
         ) : path.toLowerCase().endsWith(".md") ? (
-          <Markdown content={bodyOf(content.data.content)} />
+          <Markdown content={path === MAIN ? bodyOf(content.data.content) : content.data.content} />
         ) : (
           <SourceCode content={content.data.content} path={path} />
         )}

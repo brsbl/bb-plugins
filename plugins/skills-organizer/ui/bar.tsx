@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Composer, Navigate } from "@get-bb/plugin";
 import { useMutation, useService } from "@get-bb/plugin/app";
+import { Skills } from "@get-bb/plugin/experimental";
 import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
 import { UrlLink, type NavPanelProps } from "@get-bb/plugin/ui";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import { SkillsOrganizer, type Category, type Level, type Skill } from "../contr
 import { message, useLibrary, useRoute, useTitle } from "./actions";
 import { FOCUS } from "./parts";
 import { PANEL, crumbsFor, pagePath, type Crumb } from "./routes";
+import { readAgain, seenRevision } from "./skill-page";
 import { setUi, useIsPhone } from "./store";
 
 const ICON_BUTTON = "size-8 text-muted-foreground hover:text-foreground max-md:size-10";
@@ -107,19 +109,41 @@ function CategoryMenu({ category }: { category: Category }) {
   );
 }
 
-/** Another agent can change the skill in the meantime, so say how to save without undoing that. */
-const editPrompt = ({ name, id, filePath, projectId, inCode }: Skill) =>
-  "Edit the bb skill " + JSON.stringify(name) + " (ID " + id + ") at " + filePath + ". Inspect it with bb skill show " + id + " --json" +
-  (inCode ? " --project " + projectId : "") + " and pass that revision to bb skill update when saving. I want to ";
+/** Another agent can change the skill in the meantime, so say how to save without undoing that. The file is a mention, as in bb's own Edit. */
+export function editPrompt({ name, id, filePath, projectId }: Skill) {
+  const project = " --project " + projectId;
+  const file = { from: 0, to: 0, kind: "path", source: "workspace", entryKind: "file", path: filePath, label: filePath.slice(filePath.lastIndexOf("/") + 1) } as const;
+  return [
+    "Edit the bb skill " + JSON.stringify(name) + " (ID " + id + ") at ",
+    file,
+    ". Inspect it with bb skill show " + id + project + " --json and pass that revision to bb skill update" + project + " when saving. I want to ",
+  ];
+}
 
 /** `page` is where to go when the skill is deleted. */
 function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string; level: Level | undefined; page: string }) {
   const organizer = useService(SkillsOrganizer);
   const composer = useService(Composer);
   const navigate = useService(Navigate);
+  const skills = useService(Skills);
   const remove = useMutation(organizer.deleteSkill);
   const [asking, setAsking] = useState(false);
+  /** What the person saw of it: the revision of its SKILL.md. */
+  const [revision, setRevision] = useState<string | null>(null);
   const busy = remove.pending.length > 0;
+  function ask() {
+    setAsking(true);
+    const known = seenRevision(skill.key);
+    setRevision(known ?? null);
+    if (known === undefined)
+      void skills.getContent({ projectId: skill.projectId, environmentId: null, skillId: skill.id, path: "SKILL.md" }).then(
+        (content) => setRevision(content.revision),
+        (error: unknown) => {
+          setAsking(false);
+          toast.error(message(error));
+        },
+      );
+  }
   return (
     <>
       <DropdownMenu>
@@ -148,7 +172,7 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
             Copy name
           </DropdownMenuItem>
           {skill.canDelete ? (
-            <DropdownMenuItem onSelect={() => setAsking(true)} className="text-destructive">
+            <DropdownMenuItem onSelect={ask} className="text-destructive">
               Delete
             </DropdownMenuItem>
           ) : null}
@@ -166,13 +190,15 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
             </Button>
             <Button
               variant="destructive"
-              disabled={busy}
+              disabled={busy || revision === null}
               onClick={() =>
-                void remove.run({ skill: skill.key, id: skill.id }).then(
+                void remove.run({ skill: skill.key, id: skill.id, revision: revision! }).then(
                   () => navigate.toPluginPanel(PANEL, { subPath: page, replace: true }),
                   (error: unknown) => {
                     setAsking(false);
                     toast.error(message(error));
+                    // It can have changed, so show what is there now.
+                    readAgain();
                   },
                 )
               }

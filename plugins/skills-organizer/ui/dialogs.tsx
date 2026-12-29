@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Composer, Navigate } from "@get-bb/plugin";
 import { useMutation, useService } from "@get-bb/plugin/app";
 import { UrlLink } from "@get-bb/plugin/ui";
@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { LEVELS, SkillsOrganizer, type Category, type Level, type Library, type Skill } from "../contract";
-import { LEVEL_TITLES, childrenOf, pathOf } from "../library";
+import { LEVEL_TITLES, apart, childrenOf, foldersOf, inOrder, pathOf } from "../library";
 import { message, useActions } from "./actions";
 import { FOCUS } from "./parts";
 import { PANEL, skillHref } from "./routes";
@@ -91,7 +91,7 @@ function Option({
 
 /** The library again, to choose a category from. */
 function Picker({ library, current, onPick }: { library: Library; current?: string | undefined; onPick: (category: Category) => void }) {
-  const start = current ?? childrenOf(library.categories, "core")[0]?.id;
+  const start = current ?? inOrder(library.categories)[0]?.id;
   const row = (category: Category) => (
     <li key={category.id}>
       <Option
@@ -117,15 +117,16 @@ function Picker({ library, current, onPick }: { library: Library; current?: stri
   );
 }
 
-function MoveDialog({ library, skill, title }: { library: Library; skill: Skill; title: string }) {
-  const { moveTo } = useActions(library);
+function MoveDialog({ library, skill, title, held }: { library: Library; skill: Skill; title: string; held: boolean }) {
+  const { moveTo, drop } = useActions(library);
   return (
     <Frame title={"Move " + title}>
       <Picker
         library={library}
         current={skill.categoryId}
         onPick={(category) => {
-          moveTo(skill, category);
+          if (held) drop(skill.key, category.id);
+          else moveTo(skill, category);
           close();
         }}
       />
@@ -134,12 +135,22 @@ function MoveDialog({ library, skill, title }: { library: Library; skill: Skill;
 }
 
 /** Any number of these can be on. */
-function Checks<T extends { id: string; name: string }>({ items, isOn, onToggle }: { items: readonly T[]; isOn: (item: T) => boolean; onToggle: (item: T) => void }) {
+function Checks<T extends { id: string; name: string }>({
+  items,
+  label = (item) => item.name,
+  isOn,
+  onToggle,
+}: {
+  items: readonly T[];
+  label?: (item: T) => string;
+  isOn: (item: T) => boolean;
+  onToggle: (item: T) => void;
+}) {
   return (
     <ul onKeyDown={onArrows} className="-mx-3 max-h-[70vh] overflow-y-auto px-3 py-1">
       {items.map((item, index) => (
         <li key={item.id}>
-          <Option label={item.name} chosen={isOn(item)} start={index === 0} onPick={() => onToggle(item)} />
+          <Option label={label(item)} chosen={isOn(item)} start={index === 0} onPick={() => onToggle(item)} />
         </li>
       ))}
     </ul>
@@ -148,10 +159,12 @@ function Checks<T extends { id: string; name: string }>({ items, isOn, onToggle 
 
 function ShareDialog({ library, skill, title }: { library: Library; skill: Skill; title: string }) {
   const { toggleUse } = useActions(library);
+  const projects = childrenOf(library.categories, "project");
   return (
     <Frame title={"Share " + title}>
+      {projects.length === 0 ? <p className="text-sm max-md:text-base">There are no projects to share it with yet.</p> : null}
       <Checks
-        items={childrenOf(library.categories, "project")}
+        items={projects}
         isOn={({ id }) => skill.projects.includes(id)}
         onToggle={(project) => toggleUse(skill, project)}
       />
@@ -161,11 +174,14 @@ function ShareDialog({ library, skill, title }: { library: Library; skill: Skill
 
 function BbProjectsDialog({ library, project }: { library: Library; project: Category }) {
   const connect = useMutation(useService(SkillsOrganizer).connectProject);
+  // Two bb projects can have one name. Their checkouts tell them apart.
+  const labels = apart(library.bbProjects, ({ name }) => name, ({ path }) => (path ?? "").split(/[\\/]/u).filter(Boolean).reverse());
   return (
     <Frame title={"bb projects for " + project.name}>
       {library.bbProjects.length === 0 ? <p className="text-sm text-muted-foreground max-md:text-base">You have no bb projects yet.</p> : null}
       <Checks
         items={library.bbProjects}
+        label={(item) => labels.get(item) ?? item.name}
         isOn={({ categoryId }) => categoryId === project.id}
         onToggle={({ id, categoryId }) =>
           void connect
@@ -179,20 +195,29 @@ function BbProjectsDialog({ library, project }: { library: Library; project: Cat
 
 function NewSkillDialog({ library }: { library: Library }) {
   const composer = useService(Composer);
+  const write = (initialPrompt: string) => composer.open({ focusPrompt: true, replacePrompt: true, initialPrompt });
+  const empty = library.categories.length === 0;
+  // With no category to choose, bb files the new skill, as it does any other.
+  useEffect(() => {
+    if (!empty) return;
+    close();
+    write("Create a new bb skill. The skill ");
+  }, [empty]);
+  if (empty) return null;
   return (
     <Frame title="Choose a category" opener="new">
       <Picker
         library={library}
         onPick={(category) => {
           close();
-          composer.open({
-            focusPrompt: true,
-            replacePrompt: true,
-            initialPrompt:
-              "Create a new bb skill, and place it in " +
+          // The id finds it also when its name has a slash in it.
+          write(
+            "Create a new bb skill, and place it in " +
               pathOf(library.categories, category).join("/") +
-              " with the skills_organizer tool. The skill ",
-          });
+              " (category id " +
+              category.id +
+              ") with the skills_organizer tool. The skill ",
+          );
         }}
       />
     </Frame>
@@ -353,8 +378,12 @@ export function Dialogs({ library, title }: { library: Library; title: (skill: S
   if (dialog.kind === "search") return <SearchDialog library={library} title={title} />;
   if (dialog.kind === "move" || dialog.kind === "share") {
     const skill = library.skills.find(({ key }) => key === dialog.key);
-    const Chosen = dialog.kind === "move" ? MoveDialog : ShareDialog;
-    return skill === undefined ? null : <Chosen library={library} skill={skill} title={title(skill)} />;
+    if (skill === undefined) return null;
+    return dialog.kind === "move" ? (
+      <MoveDialog library={library} skill={skill} title={title(skill)} held={dialog.held === true} />
+    ) : (
+      <ShareDialog library={library} skill={skill} title={title(skill)} />
+    );
   }
   if (!("categoryId" in dialog)) return null;
   const category = library.categories.find(({ id }) => id === dialog.categoryId);

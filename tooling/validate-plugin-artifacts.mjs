@@ -200,6 +200,13 @@ function packedFiles(directory) {
   );
 }
 
+/** Every file that a package's exports point to, through any conditions. */
+function exportTargets(exports) {
+  if (typeof exports === "string") return exports.includes("*") ? [] : [exports];
+  if (exports === null || typeof exports !== "object") return [];
+  return Object.values(exports).flatMap(exportTargets);
+}
+
 function requirePacked(files, path, directory) {
   const normalized = normalizePackagePath(path);
   if (!files.has(normalized)) {
@@ -284,6 +291,7 @@ export async function validatePluginArtifacts(pluginDirectory, options = {}) {
   for (const path of Object.values(manifest.bb.branding?.logo ?? {})) {
     requirePacked(files, path, directory);
   }
+  for (const path of exportTargets(manifest.exports)) requirePacked(files, path, directory);
   if (options.expectedScreenshot) {
     const screenshot = normalizeManifestDirectory(
       options.expectedScreenshot,

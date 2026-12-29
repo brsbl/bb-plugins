@@ -10,7 +10,9 @@ interface Ui {
   /** The category that the dragged skill is over. */
   over: string | null;
   dialog:
-    | { kind: "move" | "share"; key: string }
+    /** A held skill goes where a drop of it would go. */
+    | { kind: "move"; key: string; held?: boolean }
+    | { kind: "share"; key: string }
     | { kind: "new-skill" | "new-category" | "search" }
     | { kind: "new-group" | "rename" | "bb-projects"; categoryId: string }
     | null;

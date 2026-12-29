@@ -81,8 +81,9 @@ interface Showing {
   reading: boolean;
 }
 
-function ProjectPage({ library, project, title, here, phone, place, reading }: Showing & { project: Category; here: string }) {
+function ProjectPage({ library, project, title, here, phone, place, reading, page }: Showing & { project: Category; here: string; page: Page }) {
   const tab = useUi((ui) => ui.tabs[project.id] ?? "project");
+  const navigate = useService(Navigate);
   const used = usedBy(library.categories, library.skills, project.id);
   const inside = (level: Level): ReactNode => {
     if (used[level].length === 0 && (level !== "project" || childrenOf(library.categories, "project", project.id).length === 0))
@@ -100,7 +101,11 @@ function ProjectPage({ library, project, title, here, phone, place, reading }: S
         ))}
       </div>
     );
-  const select = (level: Level) => setUi({ tabs: { ...getUi().tabs, [project.id]: level } });
+  const select = (level: Level) => {
+    setUi({ tabs: { ...getUi().tabs, [project.id]: level } });
+    // The open skill is in the tab you leave, so it closes.
+    if (reading && level !== tab) navigate.toPluginPanel(PANEL, { subPath: pagePath(page) });
+  };
   const tabs = (
     <div role="tablist" aria-label={project.name} className={cn("mb-1.5 grid shrink-0 grid-cols-3 rounded-xl bg-muted p-1", !reading && "mx-4")}>
       {LEVELS.map((level, index) => (
@@ -152,7 +157,7 @@ function Body({ page, ...showing }: Showing & { page: Page }) {
   if (page.kind === "category" && category === undefined) return GONE;
   const here = category?.id ?? null;
   const project = here === null ? null : projectOf(library.categories, here);
-  if (project !== null) return <ProjectPage {...showing} project={project} here={here!} />;
+  if (project !== null) return <ProjectPage {...showing} project={project} here={here!} page={page} />;
   // A category shows with the others of its level, so that you keep sight of them.
   const level = category?.level ?? (page.kind === "library" ? page.level : null);
   if (level === null && phone)
@@ -300,7 +305,7 @@ function OrganizerPage({ subPath }: NavPanelProps) {
             clicked.current = row == null ? null : { row, top: row.getBoundingClientRect().top };
           }}
           style={labels(beside ? "8rem" : phone ? "min(9rem, 45vw)" : "9rem")}
-          className={cn("group/list flex min-h-0 flex-col", alone && "hidden", beside ? "w-[23rem] shrink-0 border-r border-border" : "min-w-0 flex-1")}
+          className={cn("group/list flex min-h-0 flex-col", alone && library !== undefined && "hidden", beside ? "w-[23rem] shrink-0 border-r border-border" : "min-w-0 flex-1")}
         >
           {library !== undefined ? (
             <SkillHref value={(skill) => skillHref(skill.key, pageWith(page, skill, library, phone))}>

@@ -92,8 +92,8 @@ It holds what nobody could know from outside the project.
 | Project to Discipline, when a second project needs it | Take out names, paths and values, and turn them into what the skill needs from a project. Keep them in a short project skill. Then `use` it in both projects. |
 | Discipline to Core, when every project needs it | Take out the craft, and keep the way of working. |
 
-A skill that only changes category still reads like its old level, so rewrite it in
-the same change.
+A skill that only changes category still reads like its old level. When you're asked
+only to move it, move it, then suggest the rewrite and make it only if the user agrees.
 
 ## After you write
 

@@ -6,6 +6,7 @@
   "license": "UNLICENSED",
   "files": [
     "assets",
+    "contract.ts",
     "dist",
     "docs",
     "PLUGIN_OVERVIEW.md",

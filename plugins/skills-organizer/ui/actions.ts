@@ -1,8 +1,8 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { useMutation, useObserve, useService } from "@get-bb/plugin/app";
 import { toast } from "sonner";
 import { SkillsOrganizer, type Category, type Library, type Skill } from "../contract";
-import { childrenOf, placeSkills, projectOf, setUse, titleOf } from "../library";
+import { apart, childrenOf, foldersOf, placeSkills, projectOf, setUse, titleOf } from "../library";
 import { pageWith, parseRoute, type Route } from "./routes";
 import { useIsPhone } from "./store";
 
@@ -27,6 +27,13 @@ function titlesIn(library: Library): Map<string, string> {
       );
       const around = [category?.name, project?.name].filter((name) => name !== undefined);
       titles.set(skill.key, titleOf(skill.name, around, neighbours.map(({ name }) => name)));
+    }
+    // Two skills of one name can be in one category, from two folders or two bb projects.
+    const bbProject = (skill: Skill) => (skill.inCode ? (library.bbProjects.find(({ id }) => id === skill.projectId)?.name ?? "") : "");
+    for (const category of categories) {
+      const here = skills.filter((skill) => skill.categoryId === category.id);
+      for (const [skill, text] of apart(here, (skill) => titles!.get(skill.key)!, (skill) => [bbProject(skill), ...foldersOf(skill.filePath)]))
+        titles.set(skill.key, text);
     }
   }
   return titles;
@@ -62,6 +69,9 @@ export const message = (error: unknown) => (error instanceof Error ? error.messa
 
 export function useActions(library: Library | undefined) {
   const organizer = useService(SkillsOrganizer);
+  /** The library when Undo is chosen, which can be later than the move. */
+  const latest = useRef(library);
+  latest.current = library;
   const title = useTitle(library);
   const move = useMutation(organizer.moveSkills, {
     optimistic: (predict, { skills, categoryId, projects }) =>
@@ -81,7 +91,14 @@ export function useActions(library: Library | undefined) {
     move.run({ skills: [key], categoryId: category.id }).then(
       () =>
         toast("Moved to " + category.name + kept, {
-          action: { label: "Undo", onClick: () => void move.run({ skills: [key], categoryId, projects }).catch(failed) },
+          action: {
+            label: "Undo",
+            onClick: () => {
+              // Only the projects that are still there, and only while nobody moved it since.
+              const there = new Set(latest.current?.categories.map(({ id }) => id));
+              void move.run({ skills: [key], categoryId, projects: projects.filter((id) => there.has(id)), from: category.id }).catch(failed);
+            },
+          },
         }),
       failed,
     );

@@ -94,7 +94,14 @@ export function useSkillDrag<E extends HTMLElement>(key: string) {
       window.removeEventListener("mousemove", mouseMove);
       window.removeEventListener("mouseup", mouseUp);
       window.removeEventListener("keydown", escape, true);
+      window.removeEventListener("blur", lost);
       from = null;
+    };
+    /** The window lost the mouse, before or after the drag began. Nobody hears where it lets go, so all of it ends here. */
+    const lost = () => {
+      letGo();
+      end(false);
+      dragged = false;
     };
     const mouseUp = () => {
       letGo();
@@ -116,6 +123,7 @@ export function useSkillDrag<E extends HTMLElement>(key: string) {
       window.addEventListener("mousemove", mouseMove);
       window.addEventListener("mouseup", mouseUp);
       window.addEventListener("keydown", escape, true);
+      window.addEventListener("blur", lost);
     };
     const click = (event: MouseEvent) => {
       if (!dragged) return;
@@ -133,7 +141,7 @@ export function useSkillDrag<E extends HTMLElement>(key: string) {
         held = true;
         navigator.vibrate?.(10);
         start(key, from.x, from.y);
-        setUi({ dialog: { kind: "move", key } });
+        setUi({ dialog: { kind: "move", key, held: true } });
       }, HOLD_MS);
     };
     const touchMove = (event: TouchEvent) => {

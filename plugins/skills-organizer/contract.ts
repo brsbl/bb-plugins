@@ -53,7 +53,12 @@ export const foundSchema = z.object({
 });
 export type Found = z.infer<typeof foundSchema>;
 
-export const bbProjectSchema = z.object({ id: z.string(), name: z.string() });
+export const bbProjectSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Its checkout, which tells two bb projects of the same name apart. */
+  path: z.string().nullable().default(null),
+});
 export type BbProject = z.infer<typeof bbProjectSchema>;
 
 const skillSchema = foundSchema.extend(placementSchema.shape);
@@ -63,6 +68,8 @@ const librarySchema = z.object({
   categories: z.array(categorySchema),
   skills: z.array(skillSchema),
   bbProjects: z.array(bbProjectSchema.extend({ categoryId: z.string().nullable() })),
+  /** Skills that turned up but couldn't be given a category, because the library couldn't be saved. */
+  unfiled: z.array(z.object({ key: z.string(), name: z.string() })),
 });
 export type Library = z.infer<typeof librarySchema>;
 
@@ -92,7 +99,13 @@ export const SkillsOrganizer = defineService(
     moveSkills: method({
       description:
         "Put skills in a category. A project whose skill moves to a discipline keeps using it, unless projects says which ones do.",
-      input: z.object({ skills: keysSchema, categoryId: z.string(), projects: z.array(z.string()).optional() }),
+      input: z.object({
+        skills: keysSchema,
+        categoryId: z.string(),
+        projects: z.array(z.string()).max(200).optional(),
+        /** Only while every skill is still in this category, as Undo needs. */
+        from: z.string().optional(),
+      }),
     }),
     useSkills: method({
       description: "Say whether a project uses discipline skills.",
@@ -106,14 +119,14 @@ export const SkillsOrganizer = defineService(
       description: "Correct the date a skill was made. Null when nobody knows.",
       input: z.object({ skill: z.string(), created: z.iso.datetime().nullable() }),
     }),
-    updated: method({
-      description: "When a skill's files last changed. Null when they aren't on this machine.",
+    files: method({
+      description: "A skill's files, and when they last changed. The date is null when they aren't on this machine.",
       input: z.object({ skill: z.string() }),
-      output: z.string().nullable(),
+      output: z.object({ files: z.array(z.string()), truncated: z.boolean(), updated: z.string().nullable() }),
     }),
     deleteSkill: method({
-      description: "Delete a skill's files. The id makes sure it is still the same skill.",
-      input: z.object({ skill: z.string(), id: z.string() }),
+      description: "Delete a skill's files, only while its SKILL.md has the revision that the person saw.",
+      input: z.object({ skill: z.string(), id: z.string(), revision: z.string() }),
     }),
   },
   { version: "1.0", description: "Keeps your skills in categories that you and agents share." },
