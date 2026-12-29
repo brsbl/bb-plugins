@@ -1,0 +1,120 @@
+import { defineService, method, state } from "@get-bb/plugin";
+import { z } from "zod";
+
+export const LEVELS = ["core", "discipline", "project"] as const;
+export const levelSchema = z.enum(LEVELS);
+export type Level = z.infer<typeof levelSchema>;
+
+/** One line, because agents read category names in their instructions. */
+export const nameSchema = z.string().trim().min(1).max(60).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]*$/u);
+const keysSchema = z.array(z.string().min(1).max(300)).min(1).max(200);
+
+/** Somewhere a skill can be: a Core group, a discipline, a project, or a group in a project. */
+export const categorySchema = z.object({
+  id: z.string(),
+  name: nameSchema,
+  level: levelSchema,
+  /** The project that a group is in. Null for everything else. */
+  parentId: z.string().nullable(),
+});
+export type Category = z.infer<typeof categorySchema>;
+
+export const placementSchema = z.object({
+  categoryId: z.string(),
+  /** Projects that use a discipline skill. Every project uses Core, and one uses a project skill. */
+  projects: z.array(z.string()),
+  created: z.string().nullable(),
+});
+export type Placement = z.infer<typeof placementSchema>;
+
+/** What the plugin keeps. Skill files are never moved or changed. */
+export const savedSchema = z.object({
+  categories: z.array(categorySchema),
+  skills: z.record(z.string(), placementSchema),
+  /** The project that each bb project is connected to, by id. Null when someone chose none. */
+  bbProjects: z.record(z.string(), z.string().nullable()).default({}),
+});
+export type Saved = z.infer<typeof savedSchema>;
+
+/** A skill as bb lists it. */
+export const foundSchema = z.object({
+  /** The skill's name. For one kept in a project's code, "@" and that bb project's id come after it. */
+  key: z.string(),
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  filePath: z.string(),
+  /** The bb project to read the skill through. */
+  projectId: z.string(),
+  /** Kept in that bb project's code, and not in bb's own skills folder. */
+  inCode: z.boolean(),
+  canEdit: z.boolean(),
+  canDelete: z.boolean(),
+});
+export type Found = z.infer<typeof foundSchema>;
+
+export const bbProjectSchema = z.object({ id: z.string(), name: z.string() });
+export type BbProject = z.infer<typeof bbProjectSchema>;
+
+const skillSchema = foundSchema.extend(placementSchema.shape);
+export type Skill = z.infer<typeof skillSchema>;
+
+const librarySchema = z.object({
+  categories: z.array(categorySchema),
+  skills: z.array(skillSchema),
+  bbProjects: z.array(bbProjectSchema.extend({ categoryId: z.string().nullable() })),
+});
+export type Library = z.infer<typeof librarySchema>;
+
+export const SkillsOrganizer = defineService(
+  "skills-organizer",
+  {
+    library: state({
+      description: "Every category, and every skill with the category it is in.",
+      output: librarySchema,
+    }),
+    addCategory: method({
+      description: "Add a Core group, a discipline, a project, or a group in a project (parentId).",
+      input: z.object({ name: nameSchema, level: levelSchema, parentId: z.string().nullable().default(null) }),
+      output: categorySchema,
+    }),
+    renameCategory: method({
+      description: "Rename a category.",
+      id: z.string(),
+      input: z.object({ name: nameSchema }),
+    }),
+    shiftCategory: method({
+      description: "Move a category up or down among its neighbours.",
+      id: z.string(),
+      input: z.object({ by: z.union([z.literal(-1), z.literal(1)]) }),
+    }),
+    removeCategory: method({ description: "Remove an empty category.", id: z.string() }),
+    moveSkills: method({
+      description:
+        "Put skills in a category. A project whose skill moves to a discipline keeps using it, unless projects says which ones do.",
+      input: z.object({ skills: keysSchema, categoryId: z.string(), projects: z.array(z.string()).optional() }),
+    }),
+    useSkills: method({
+      description: "Say whether a project uses discipline skills.",
+      input: z.object({ skills: keysSchema, projectId: z.string(), use: z.boolean() }),
+    }),
+    connectProject: method({
+      description: "Say which project a bb project is for, or null for none. A project can have any number of bb projects.",
+      input: z.object({ bbProjectId: z.string(), projectId: z.string().nullable() }),
+    }),
+    setCreated: method({
+      description: "Correct the date a skill was made. Null when nobody knows.",
+      input: z.object({ skill: z.string(), created: z.iso.datetime().nullable() }),
+    }),
+    updated: method({
+      description: "When a skill's files last changed. Null when they aren't on this machine.",
+      input: z.object({ skill: z.string() }),
+      output: z.string().nullable(),
+    }),
+    deleteSkill: method({
+      description: "Delete a skill's files. The id makes sure it is still the same skill.",
+      input: z.object({ skill: z.string(), id: z.string() }),
+    }),
+  },
+  { version: "1.0", description: "Keeps your skills in categories that you and agents share." },
+);
