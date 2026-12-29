@@ -2,7 +2,7 @@
 
 Open your multiplayer Moss site inside bb: as a full page from bb's navigation, or as a tab beside a thread. The plugin draws none of Moss itself. The shelf, top bar and editor all come from your Moss site, shown in a frame.
 
-![Moss in a thread's side panel](docs/panel.png)
+![The Moss sprout](assets/moss-sprout.png)
 
 ## Install
 
@@ -16,20 +16,17 @@ bb plugin config moss set siteUrl https://<your-moss-site>
 - **Setting:** `siteUrl` (Moss site address) is the address of your Moss site: an https origin with no path. Plain http is accepted only for `localhost` and other loopback addresses, for development. Until it is set, Moss shows where to set it.
 - **Full page:** choose **Moss** in bb's navigation.
 - **Beside a thread:** open a new tab in the thread's side panel and choose **Moss**. bb's **Maximize pane** gives Moss the whole window, and restoring brings the thread back.
-- **Open in browser** is always available: in the page's title bar, and in the row above Moss in a thread tab. If Moss hasn't loaded after 20 seconds, the plugin says so and offers it again, with **Try again**.
+- **Open in browser** is always available: in the page's title bar, and in the row above Moss in a thread tab. If Moss hasn't finished loading after 20 seconds, a note beside it says so. Moss stays on screen and usable, since it may already work while a picture is still loading.
+- **Keyboard:** Tab reaches Moss like any other part of the panel, and moves focus into it. This works in the phone drawer too.
 
-Each bb window keeps one Moss frame. It stays loaded while you switch tabs, maximize, restore or resize a pane, open another thread, or go to another page and come back, so text you haven't sent yet stays where it was. Moss reloads when the address in settings changes or when the plugin reloads. If Moss is open in two places at once, it shows in the newest one, and the other offers **Show Moss here**.
+Each bb window keeps one Moss frame. It stays loaded while you switch tabs, maximize, restore or resize a pane, open another thread, or go to another page and come back, so text you haven't sent yet stays where it was. Moss reloads when the address in settings changes, in a new frame so the old site never shows under the new address. It also reloads when the plugin itself reloads or is turned off; Moss sends what you type to its server as you go, so that only loses what hadn't reached it yet. If Moss is open in two places at once, it shows in the newest one that is showing, and the other offers **Show Moss here**. If bb can't read the settings for a moment, Moss keeps the site it last read.
 
-The frame may use the clipboard, and links Moss opens in a new window work as usual. It isn't sandboxed, so Moss behaves as it does in its own browser tab.
-
-![Moss maximized](docs/maximized.png)
-
-![Moss on a phone](docs/phone.png)
+The frame is sandboxed. Moss runs as its own site and can sign in, use the clipboard, show dialogs, offer downloads and open links in a new window as normal pages. It can't navigate bb itself away. While a bb menu or dialog is open, Moss takes no clicks or typing. bb's own address is refused as the site address.
 
 ### Limits
 
 - Your Moss site has to allow being shown in a frame on your bb's address, and keep you signed in there. A browser doesn't tell bb why a frame from another site is blank, so when the site refuses, the browser's own error page shows, or the frame stays blank with a note to open Moss in your browser. **Open in browser** works either way.
-- While you type in Moss, bb's keyboard shortcuts go to Moss.
+- While you type in Moss, bb's keyboard shortcuts go to Moss. Escape inside Moss doesn't close bb's phone drawer or move focus back to bb; use the drawer's close control.
 
 ## Develop
 

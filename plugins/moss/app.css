@@ -105,3 +105,21 @@
   border-color: transparent;
   background: transparent;
 }
+
+.moss-bar-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.moss-note {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.moss-surface:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}

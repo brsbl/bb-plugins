@@ -1,17 +1,20 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { MouseEvent, ReactNode } from "react";
-import { useBbNavigate, useSettings } from "@get-bb/plugin-sdk/app";
+import { experimental_useTabVisible, useBbNavigate, useSettings } from "@get-bb/plugin-sdk/app";
 
 import { mossFrameHost } from "./frame-host";
 import type { FrameHostSnapshot, MossFrameHost } from "./frame-host";
-import { SITE_SETTING, parseMossSite } from "./site";
+import { resolveMossSite } from "./site";
 import type { MossSite } from "./site";
+
+// The last site read successfully in this window, kept through failed reads.
+let lastRead: MossSite | null = null;
 
 export function useMossSite(): MossSite {
   const { values, isLoading } = useSettings();
-  const raw = values?.[SITE_SETTING];
-  const ready = !isLoading && values !== undefined;
-  return useMemo<MossSite>(() => (ready ? parseMossSite(raw) : { kind: "loading" }), [ready, raw]);
+  const site = resolveMossSite({ values, isLoading }, lastRead, window.location.origin);
+  if (values !== undefined) lastRead = site;
+  return site;
 }
 
 function useFrameHost(host: MossFrameHost): FrameHostSnapshot {
@@ -21,7 +24,7 @@ function useFrameHost(host: MossFrameHost): FrameHostSnapshot {
 /** Keeps the frame host pointed at the configured site. */
 function useSiteOrigin(host: MossFrameHost, site: MossSite): void {
   const origin = site.kind === "ok" ? site.origin : null;
-  const settled = site.kind !== "loading";
+  const settled = site.kind !== "loading" && site.kind !== "unavailable";
   useEffect(() => {
     if (settled) host.setOrigin(origin);
   }, [host, origin, settled]);
@@ -41,10 +44,10 @@ export function MossFrameOwner({ host = mossFrameHost }: { host?: MossFrameHost 
   return null;
 }
 
-export function OpenInBrowser({ origin, label = "Open in browser" }: { origin: string; label?: string }) {
+export function OpenInBrowser({ origin }: { origin: string }) {
   return (
     <a className="moss-button" href={`${origin}/`} target="_blank" rel="noopener noreferrer">
-      {label}
+      Open in browser
     </a>
   );
 }
@@ -72,84 +75,75 @@ function Message({ children, actions }: { children: string; actions?: ReactNode 
   );
 }
 
+/** A quiet note beside Open in browser while Moss is slow to load. */
+function SlowNote({ host = mossFrameHost }: { host?: MossFrameHost }) {
+  const { status } = useFrameHost(host);
+  return status === "slow" ? <span className="moss-note" role="status">Moss is taking a while to load.</span> : null;
+}
+
 /**
- * Where Moss shows: a placeholder the shared frame is laid over. Everything it
- * draws itself sits underneath the frame and shows only when the frame is
- * hidden or still blank.
+ * Where Moss shows: a placeholder the shared frame is laid over. A thread tab
+ * offers it only while bb shows the tab; bb keeps a hidden tab mounted.
  */
-export function MossSurface({ host = mossFrameHost }: { host?: MossFrameHost }) {
+export function MossSurface({ inTab, host = mossFrameHost }: { inTab: boolean; host?: MossFrameHost }) {
   const site = useMossSite();
   useSiteOrigin(host, site);
+  const tabVisible = experimental_useTabVisible();
   const snapshot = useFrameHost(host);
   const slotRef = useRef<HTMLDivElement>(null);
   const [slotId, setSlotId] = useState<number | null>(null);
-  const configured = site.kind === "ok";
+  const offered = site.kind === "ok" && (!inTab || tabVisible);
 
   useLayoutEffect(() => {
     const element = slotRef.current;
-    if (!configured || element === null) return;
+    if (!offered || element === null) return;
     const id = host.registerSlot(element);
     setSlotId(id);
     return () => {
       host.unregisterSlot(id);
       setSlotId(null);
     };
-  }, [configured, host]);
+  }, [offered, host]);
 
-  const isActive = slotId !== null && snapshot.activeSlotId === slotId;
+  const isShown = slotId !== null && snapshot.shownSlotId === slotId;
   let content: ReactNode = null;
-  if (site.kind === "unset") {
-    content = (
-      <Message actions={<SettingsLink />}>
-        To open Moss here, set the Moss site address in this plugin's settings.
-      </Message>
-    );
+  if (site.kind === "unavailable") {
+    content = <Message actions={<SettingsLink />}>bb couldn't read the Moss settings. Check them, or reload bb.</Message>;
+  } else if (site.kind === "unset") {
+    content = <Message actions={<SettingsLink />}>To open Moss here, set the Moss site address in this plugin's settings.</Message>;
   } else if (site.kind === "invalid") {
-    content = (
-      <Message actions={<SettingsLink />}>
-        {`The Moss site address in settings ${site.reason}.`}
-      </Message>
-    );
-  } else if (site.kind === "ok" && slotId !== null && !isActive) {
+    content = <Message actions={<SettingsLink />}>{`The Moss site address in settings ${site.reason}.`}</Message>;
+  } else if (site.kind === "ok" && slotId !== null && snapshot.shownSlotId !== null && !isShown) {
     content = (
       <Message actions={<button type="button" className="moss-button" onClick={() => host.activateSlot(slotId)}>Show Moss here</button>}>
         Moss is open in another pane.
       </Message>
     );
-  } else if (site.kind === "ok" && snapshot.status === "failed") {
+  } else if (site.kind === "ok") {
+    // Under the frame: seen only while Moss paints nothing, as when a site
+    // refuses to be framed. Open in browser above is the accessible path.
     content = (
-      <Message
-        actions={
-          <>
-            <OpenInBrowser origin={site.origin} />
-            <button type="button" className="moss-button moss-button-quiet" onClick={() => host.retry()}>
-              Try again
-            </button>
-          </>
-        }
-      >
-        {`Moss didn't load from ${site.hostname}.`}
-      </Message>
-    );
-  } else if (site.kind === "ok" && snapshot.status === "loaded") {
-    // Only seen if the framed page paints nothing, as when a site refuses to
-    // be framed: a frame from another site can't say why it is blank.
-    content = (
-      <p className="moss-loading">
-        If Moss stays blank, it may not allow being shown inside bb. Open it in your browser instead.
+      <p className="moss-loading" aria-hidden="true">
+        {snapshot.status === "loaded"
+          ? "If Moss stays blank, it may not allow being shown inside bb. Open it in your browser instead."
+          : "Loading Moss…"}
       </p>
     );
-  } else if (site.kind === "ok") {
-    content = <p className="moss-loading">Loading Moss…</p>;
   }
 
   return (
     <div
       ref={slotRef}
       className="moss-surface"
-      data-moss-slot={isActive ? "active" : ""}
+      data-moss-slot={isShown ? "shown" : ""}
       data-moss-status={snapshot.status}
-      aria-owns={isActive ? host.containerId : undefined}
+      // Keyboard users reach Moss through the slot: the frame itself sits
+      // outside bb's layout, so a panel's Tab order can't contain it.
+      tabIndex={isShown ? 0 : undefined}
+      aria-label={isShown ? "Moss" : undefined}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget && slotId !== null) host.focusFrame(slotId);
+      }}
     >
       {content}
     </div>
@@ -164,10 +158,13 @@ export function MossTab() {
       {site.kind === "ok" ? (
         <div className="moss-bar">
           <span className="moss-bar-host" title={site.origin}>{site.hostname}</span>
-          <OpenInBrowser origin={site.origin} />
+          <span className="moss-bar-actions">
+            <SlowNote />
+            <OpenInBrowser origin={site.origin} />
+          </span>
         </div>
       ) : null}
-      <MossSurface />
+      <MossSurface inTab />
     </div>
   );
 }
@@ -176,7 +173,7 @@ export function MossTab() {
 export function MossPage() {
   return (
     <div className="moss-page">
-      <MossSurface />
+      <MossSurface inTab={false} />
     </div>
   );
 }
@@ -184,5 +181,10 @@ export function MossPage() {
 /** The page's title bar keeps the escape hatch, docked in bb's own chrome. */
 export function MossPageHeader() {
   const site = useMossSite();
-  return site.kind === "ok" ? <OpenInBrowser origin={site.origin} /> : null;
+  return site.kind === "ok" ? (
+    <span className="moss-bar-actions">
+      <SlowNote />
+      <OpenInBrowser origin={site.origin} />
+    </span>
+  ) : null;
 }

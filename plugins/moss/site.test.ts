@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseMossSite, siteSettingIssue } from "./site";
+import { parseMossSite, resolveMossSite, siteSettingIssue } from "./site";
 
 describe("parseMossSite", () => {
   it("treats an empty or missing value as unset", () => {
@@ -39,6 +39,11 @@ describe("parseMossSite", () => {
       "https://moss.test/?a=1",
       "https://moss.test/#x",
       "https://user:secret@moss.test",
+      "https://moss.test/notes/..",
+      "https://moss.test?",
+      "https://moss.test#",
+      "https://moss.test//",
+      "https://moss.test\\notes",
     ]) {
       expect(parseMossSite(value)).toMatchObject({ kind: "invalid" });
     }
@@ -55,5 +60,32 @@ describe("siteSettingIssue", () => {
     expect(siteSettingIssue("http://moss.test")).toBe(
       "The address must use https (plain http only works for localhost).",
     );
+  });
+});
+
+describe("resolveMossSite", () => {
+  const ok = parseMossSite("https://moss.test");
+
+  it("waits for the first read", () => {
+    expect(resolveMossSite({ values: undefined, isLoading: true }, null, null)).toEqual({ kind: "loading" });
+  });
+
+  it("says so when the first read fails", () => {
+    expect(resolveMossSite({ values: undefined, isLoading: false }, null, null)).toEqual({ kind: "unavailable" });
+  });
+
+  it("keeps the last site when a later read fails or reloads", () => {
+    expect(resolveMossSite({ values: undefined, isLoading: false }, ok, null)).toBe(ok);
+    expect(resolveMossSite({ values: undefined, isLoading: true }, ok, null)).toBe(ok);
+  });
+
+  it("clears only on a successful read without an address", () => {
+    expect(resolveMossSite({ values: {}, isLoading: false }, ok, null)).toEqual({ kind: "unset" });
+  });
+
+  it("refuses bb's own address", () => {
+    expect(resolveMossSite({ values: { siteUrl: "https://bb.test" }, isLoading: false }, null, "https://bb.test")).toMatchObject({
+      kind: "invalid",
+    });
   });
 });

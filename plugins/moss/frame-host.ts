@@ -4,27 +4,46 @@
  * bb mounts a panel tab's component only while the tab is showing, and moves
  * pane contents between layouts when a pane is maximized or split. An iframe
  * that is unmounted or moved in the DOM reloads, which would throw away
- * whatever the person had typed in Moss. So the frame lives in one fixed
- * container under <body> that never moves; the Moss page and tab only render a
- * placeholder ("slot"), and the frame is laid over the newest visible slot on
- * every animation frame while one exists.
+ * whatever the person had typed in Moss. So the frame lives in one container
+ * under <body> that never moves. The Moss page and tab render a placeholder
+ * ("slot"), and the frame is laid over the newest slot that is showing.
+ *
+ * Placement is measured only after something that can move a slot: a slot
+ * mounting, a resize, a scroll, a transition, or a style or attribute change
+ * in the page. Each of those starts a short burst of animation frames that
+ * stops once the slot holds still.
  */
 
-export type FrameStatus = "idle" | "loading" | "loaded" | "failed";
+export type FrameStatus = "idle" | "loading" | "loaded" | "slow";
 
 export interface FrameHostSnapshot {
   origin: string | null;
   status: FrameStatus;
-  /** The slot the frame is laid over; other slots offer to take it. */
-  activeSlotId: number | null;
+  /** The slot the frame is laid over, or null when none is showing. */
+  shownSlotId: number | null;
 }
 
-/** A cross-origin frame can't report most failures, so only a hang is caught. */
-export const LOAD_TIMEOUT_MS = 20_000;
-/** Moss needs the clipboard; links open popups, which frames allow unsandboxed. */
+/** After this long without a load, the plugin says so. The frame stays usable. */
+export const SLOW_LOAD_MS = 20_000;
+/** Moss needs the clipboard. */
 export const FRAME_ALLOW = "clipboard-read; clipboard-write";
-/** Ancestors are re-read every this many frames: styles change rarely. */
-const ANCESTOR_REFRESH_FRAMES = 20;
+/**
+ * Moss runs on its own origin, signs in with forms, opens links as normal
+ * pages and offers downloads and dialogs. It may not navigate bb itself.
+ */
+export const FRAME_SANDBOX = [
+  "allow-scripts",
+  "allow-same-origin",
+  "allow-forms",
+  "allow-popups",
+  "allow-popups-to-escape-sandbox",
+  "allow-downloads",
+  "allow-modals",
+].join(" ");
+/** Frames a placement must hold still before measuring stops. */
+const SETTLE_FRAMES = 12;
+const WATCHED_ATTRIBUTES = ["class", "style", "hidden", "inert", "aria-hidden", "data-state", "open"];
+const CLIPPING_OVERFLOW = /^(hidden|clip|auto|scroll|overlay)$/;
 
 interface Slot {
   id: number;
@@ -47,13 +66,15 @@ function intersect(a: Box, b: Box): Box {
   };
 }
 
-const CLIPPING_OVERFLOW = /^(hidden|clip|auto|scroll|overlay)$/;
+function isEmpty(box: Box): boolean {
+  return box.right - box.left < 1 || box.bottom - box.top < 1;
+}
 
 function clipsContent(style: CSSStyleDeclaration): boolean {
   return (
     CLIPPING_OVERFLOW.test(style.overflowX) ||
     CLIPPING_OVERFLOW.test(style.overflowY) ||
-    /\b(paint|strict|content)\b/.test(style.contain)
+    /\b(paint|strict|content)\b/.test(style.contain ?? "")
   );
 }
 
@@ -61,14 +82,19 @@ function createsStackingContext(style: CSSStyleDeclaration): boolean {
   return (
     style.position === "fixed" ||
     style.position === "sticky" ||
-    style.zIndex !== "auto" ||
-    Number(style.opacity) < 1 ||
-    (style.transform !== "" && style.transform !== "none") ||
-    (style.filter !== "" && style.filter !== "none") ||
+    (style.zIndex !== "auto" && style.zIndex !== "") ||
+    Number(style.opacity || "1") < 1 ||
+    (!!style.transform && style.transform !== "none") ||
+    (!!style.filter && style.filter !== "none") ||
     style.isolation === "isolate" ||
-    /\b(transform|opacity|filter)\b/.test(style.willChange) ||
-    /\b(paint|layout|strict|content)\b/.test(style.contain)
+    /\b(transform|opacity|filter)\b/.test(style.willChange ?? "")
   );
+}
+
+function isRendered(element: Element): boolean {
+  if (!element.isConnected) return false;
+  if (typeof element.checkVisibility !== "function") return true;
+  return element.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true });
 }
 
 /**
@@ -84,12 +110,10 @@ function showsBlankPage(frame: HTMLIFrameElement): boolean {
   }
 }
 
-function isRendered(element: Element): boolean {
-  if (typeof element.checkVisibility !== "function") return true;
-  return element.checkVisibility({
-    visibilityProperty: true,
-    contentVisibilityAuto: true,
-  });
+interface Placement {
+  rect: Box;
+  clip: Box;
+  zIndex: number;
 }
 
 export class MossFrameHost {
@@ -97,23 +121,19 @@ export class MossFrameHost {
   private nextSlotId = 1;
   private origin: string | null = null;
   private status: FrameStatus = "idle";
-  private snapshot: FrameHostSnapshot = {
-    origin: null,
-    status: "idle",
-    activeSlotId: null,
-  };
+  private shown: Slot | null = null;
+  private snapshot: FrameHostSnapshot = { origin: null, status: "idle", shownSlotId: null };
   private readonly listeners = new Set<() => void>();
   private document: Document | null = null;
   private container: HTMLDivElement | null = null;
   private frame: HTMLIFrameElement | null = null;
-  private loadTimer: ReturnType<typeof setTimeout> | null = null;
+  private slowTimer: ReturnType<typeof setTimeout> | null = null;
   private animationFrame = 0;
-  private frameCount = 0;
-  private clipAncestors: Element[] = [];
-  private zIndex = 0;
-  private placement = "";
-  private pointerHeld = false;
-  private detachListeners: (() => void) | null = null;
+  private stillFrames = 0;
+  private placementKey = "";
+  private readonly heldPointers = new Set<number>();
+  private resizeObserver: ResizeObserver | null = null;
+  private detach: (() => void) | null = null;
   readonly containerId = `bb-moss-frame-${Math.random().toString(36).slice(2, 10)}`;
 
   subscribe = (listener: () => void): (() => void) => {
@@ -128,56 +148,90 @@ export class MossFrameHost {
     return this.frame;
   }
 
+  /** Whether a measurement is scheduled, for tests. */
+  get measuring(): boolean {
+    return this.animationFrame !== 0;
+  }
+
   /** Attach to a window. Safe to call again with the same document. */
   start(document: Document): void {
     if (this.document === document) return;
     if (this.document !== null) this.stop();
     this.document = document;
     const view = document.defaultView;
-    if (view !== null) {
-      // A drag that starts in bb (resizing a pane, swiping a drawer) must not
-      // lose its pointer to the frame when it crosses it. Presses inside the
-      // frame never reach this document, so Moss is unaffected.
-      const hold = () => this.setPointerHeld(true);
-      const release = () => this.setPointerHeld(false);
-      document.addEventListener("pointerdown", hold, true);
-      view.addEventListener("pointerup", release, true);
-      view.addEventListener("pointercancel", release, true);
-      view.addEventListener("blur", release);
-      this.detachListeners = () => {
-        document.removeEventListener("pointerdown", hold, true);
-        view.removeEventListener("pointerup", release, true);
-        view.removeEventListener("pointercancel", release, true);
-        view.removeEventListener("blur", release);
-      };
-    }
+    if (view === null) return;
+    const invalidate = () => this.invalidate();
+    // A drag that starts in bb (resizing a pane, swiping a drawer) must not
+    // lose its pointer to the frame when it crosses it. Presses inside the
+    // frame never reach this window, so Moss is unaffected. The listeners sit
+    // on the window: bb's resize handles stop a press there.
+    const hold = (event: Event) => {
+      this.heldPointers.add((event as PointerEvent).pointerId ?? 0);
+      this.applyInteractivity();
+    };
+    const release = (event: Event) => {
+      this.heldPointers.delete((event as PointerEvent).pointerId ?? 0);
+      this.applyInteractivity();
+    };
+    const releaseAll = () => {
+      this.heldPointers.clear();
+      this.applyInteractivity();
+    };
+    const mutations = new view.MutationObserver((records) => {
+      if (records.some((record) => !this.container?.contains(record.target))) this.invalidate();
+      else this.applyInteractivity();
+    });
+    mutations.observe(document.body, { attributes: true, attributeFilter: WATCHED_ATTRIBUTES, subtree: true });
+    this.resizeObserver = typeof view.ResizeObserver === "function" ? new view.ResizeObserver(invalidate) : null;
+    for (const slot of this.slots) this.resizeObserver?.observe(slot.element);
+    const motion = ["scroll", "transitionrun", "transitionend", "animationstart", "animationend"];
+    view.addEventListener("pointerdown", hold, true);
+    view.addEventListener("pointerup", release, true);
+    view.addEventListener("pointercancel", release, true);
+    view.addEventListener("blur", releaseAll);
+    view.addEventListener("resize", invalidate);
+    for (const type of motion) document.addEventListener(type, invalidate, true);
+    this.detach = () => {
+      mutations.disconnect();
+      this.resizeObserver?.disconnect();
+      this.resizeObserver = null;
+      view.removeEventListener("pointerdown", hold, true);
+      view.removeEventListener("pointerup", release, true);
+      view.removeEventListener("pointercancel", release, true);
+      view.removeEventListener("blur", releaseAll);
+      view.removeEventListener("resize", invalidate);
+      for (const type of motion) document.removeEventListener(type, invalidate, true);
+    };
     this.sync();
   }
 
   /** Detach and remove the frame: the plugin was turned off or reloaded. */
   stop(): void {
-    this.detachListeners?.();
-    this.detachListeners = null;
+    this.detach?.();
+    this.detach = null;
+    this.heldPointers.clear();
     this.cancelAnimation();
     this.removeFrame();
     this.document = null;
+    this.shown = null;
     this.publish();
   }
 
-  /** The origin from settings, or null when it is unset or invalid. */
+  /**
+   * The origin from settings, or null when it is cleared or invalid. A new
+   * origin gets a new frame, so the old site never shows under the new name.
+   */
   setOrigin(origin: string | null): void {
     if (origin === this.origin) return;
+    this.removeFrame();
     this.origin = origin;
-    if (this.frame !== null) {
-      if (origin === null) this.removeFrame();
-      else this.navigate();
-    }
     this.sync();
   }
 
   registerSlot(element: HTMLElement): number {
     const id = this.nextSlotId++;
     this.slots.push({ id, element });
+    this.resizeObserver?.observe(element);
     this.start(element.ownerDocument);
     this.sync();
     return id;
@@ -186,11 +240,12 @@ export class MossFrameHost {
   unregisterSlot(id: number): void {
     const index = this.slots.findIndex((slot) => slot.id === id);
     if (index === -1) return;
-    this.slots.splice(index, 1);
+    const [slot] = this.slots.splice(index, 1);
+    this.resizeObserver?.unobserve(slot.element);
     this.sync();
   }
 
-  /** Lay the frame over this slot instead of the newest one. */
+  /** Prefer this slot over newer ones. */
   activateSlot(id: number): void {
     const index = this.slots.findIndex((slot) => slot.id === id);
     if (index === -1 || index === this.slots.length - 1) return;
@@ -199,29 +254,128 @@ export class MossFrameHost {
     this.sync();
   }
 
-  /** Load Moss again after a failure. */
-  retry(): void {
-    if (this.frame === null || this.origin === null) return;
-    this.navigate();
-    this.sync();
-  }
-
-  private activeSlot(): Slot | null {
-    return this.slots.at(-1) ?? null;
-  }
-
-  private frameUrl(): string {
-    return `${this.origin}/`;
+  /** Move keyboard focus into Moss, for a slot that is showing it. */
+  focusFrame(id: number): void {
+    if (this.shown?.id === id) this.frame?.focus();
   }
 
   private sync(): void {
-    const document = this.document;
-    if (document !== null && this.origin !== null && this.slots.length > 0 && this.frame === null) {
-      this.createFrame(document);
+    if (this.document !== null && this.origin !== null && this.slots.length > 0 && this.frame === null) {
+      this.createFrame(this.document);
     }
-    if (this.slots.length > 0 && this.container !== null) this.scheduleAnimation();
-    else this.hide();
+    this.invalidate();
     this.publish();
+  }
+
+  /** Something may have moved: measure until the frame holds still. */
+  private invalidate(): void {
+    // Nothing to place and nothing showing: no need to measure at all.
+    if (this.slots.length === 0 && this.placementKey === "") return;
+    this.stillFrames = 0;
+    const view = this.document?.defaultView;
+    if (this.animationFrame !== 0 || view == null || this.container === null) return;
+    this.animationFrame = view.requestAnimationFrame(this.tick);
+  }
+
+  private cancelAnimation(): void {
+    const view = this.document?.defaultView;
+    if (this.animationFrame !== 0 && view != null) view.cancelAnimationFrame(this.animationFrame);
+    this.animationFrame = 0;
+  }
+
+  private readonly tick = (): void => {
+    this.animationFrame = 0;
+    const view = this.document?.defaultView;
+    if (view == null || this.container === null) return;
+    const moved = this.measure(view);
+    this.stillFrames = moved ? 0 : this.stillFrames + 1;
+    if (this.stillFrames < SETTLE_FRAMES) this.animationFrame = view.requestAnimationFrame(this.tick);
+  };
+
+  private placementFor(slot: Slot, view: Window): Placement | null {
+    const element = slot.element;
+    if (!isRendered(element)) return null;
+    const bounds = element.getBoundingClientRect();
+    const rect = { top: bounds.top, left: bounds.left, right: bounds.right, bottom: bounds.bottom };
+    if (isEmpty(rect)) return null;
+    let clip = intersect(rect, { top: 0, left: 0, right: view.innerWidth, bottom: view.innerHeight });
+    let outermostZ = 0;
+    const root = element.ownerDocument.documentElement;
+    for (let node = element.parentElement; node !== null && node !== root; node = node.parentElement) {
+      const style = view.getComputedStyle(node);
+      if (clipsContent(style)) clip = intersect(clip, node.getBoundingClientRect());
+      if (createsStackingContext(style)) {
+        const z = Number.parseInt(style.zIndex, 10);
+        outermostZ = Number.isFinite(z) ? z : 0;
+      }
+      if (isEmpty(clip)) return null;
+    }
+    // The container sits at the root of the page's stacking order, so it goes
+    // one level above the slot's outermost layer, such as the drawer that
+    // holds the panel on a phone. bb's menus and dialogs sit above that.
+    return { rect, clip, zIndex: Math.max(0, outermostZ) + 1 };
+  }
+
+  /** Lay the frame over the newest showing slot. Returns whether anything changed. */
+  private measure(view: Window): boolean {
+    let shown: Slot | null = null;
+    let placement: Placement | null = null;
+    for (let index = this.slots.length - 1; index >= 0 && placement === null; index -= 1) {
+      placement = this.placementFor(this.slots[index], view);
+      if (placement !== null) shown = this.slots[index];
+    }
+    const changedSlot = shown !== this.shown;
+    this.shown = shown;
+    if (changedSlot) this.publish();
+    if (placement === null) {
+      const wasShown = this.placementKey !== "";
+      this.hide();
+      return changedSlot || wasShown;
+    }
+    const round = (value: number) => Math.round(value * 100) / 100;
+    const { rect, clip, zIndex } = placement;
+    const inset = [clip.top - rect.top, rect.right - clip.right, rect.bottom - clip.bottom, clip.left - rect.left]
+      .map((value) => `${round(Math.max(0, value))}px`);
+    const key = [rect.left, rect.top, rect.right, rect.bottom].map(round).join(",") + `|${inset.join(" ")}|${zIndex}`;
+    this.applyInteractivity();
+    if (key === this.placementKey) return changedSlot;
+    this.placementKey = key;
+    Object.assign(this.container!.style, {
+      left: `${round(rect.left)}px`,
+      top: `${round(rect.top)}px`,
+      width: `${round(rect.right - rect.left)}px`,
+      height: `${round(rect.bottom - rect.top)}px`,
+      clipPath: inset.every((value) => value === "0px") ? "" : `inset(${inset.join(" ")})`,
+      zIndex: String(zIndex),
+      visibility: "visible",
+    });
+    this.applyInteractivity();
+    return true;
+  }
+
+  /**
+   * The frame takes pointers only while its slot is showing, no drag that
+   * started in bb is under way, and the slot itself could take them. When bb
+   * opens a menu or dialog it turns pointers off around it and hides the rest
+   * of the page from assistive technology, and the slot inherits that. The
+   * frame then goes inert and gives up focus like the rest of the page.
+   */
+  private applyInteractivity(): void {
+    const container = this.container;
+    const document = this.document;
+    if (container === null || document === null) return;
+    const view = document.defaultView;
+    const slot = this.shown?.element ?? null;
+    const blocked =
+      slot === null ||
+      this.placementKey === "" ||
+      slot.closest("[inert], [aria-hidden='true']") !== null ||
+      (view !== null && view.getComputedStyle(slot).pointerEvents === "none");
+    // Writes are guarded: each one is a mutation the page observer sees.
+    const pointerEvents = blocked || this.heldPointers.size > 0 ? "none" : "auto";
+    if (container.style.pointerEvents !== pointerEvents) container.style.pointerEvents = pointerEvents;
+    if (blocked !== container.hasAttribute("inert")) container.toggleAttribute("inert", blocked);
+    if (blocked && this.frame !== null && document.activeElement === this.frame) this.frame.blur();
   }
 
   private createFrame(document: Document): void {
@@ -241,186 +395,71 @@ export class MossFrameHost {
       pointerEvents: "none",
       zIndex: "0",
     });
+    container.setAttribute("inert", "");
     const frame = document.createElement("iframe");
     frame.title = "Moss";
     frame.setAttribute("allow", FRAME_ALLOW);
-    Object.assign(frame.style, {
-      display: "block",
-      width: "100%",
-      height: "100%",
-      border: "0",
-      background: "transparent",
-    });
+    frame.setAttribute("sandbox", FRAME_SANDBOX);
+    Object.assign(frame.style, { display: "block", width: "100%", height: "100%", border: "0", background: "transparent" });
     frame.addEventListener("load", () => {
       if (this.frame !== frame || this.status === "loaded" || showsBlankPage(frame)) return;
-      this.clearLoadTimer();
+      this.clearSlowTimer();
       this.status = "loaded";
-      this.sync();
+      this.publish();
     });
-    this.container = container;
-    this.frame = frame;
+    this.status = "loading";
+    this.slowTimer = setTimeout(() => {
+      this.slowTimer = null;
+      if (this.frame !== frame || this.status !== "loading") return;
+      this.status = "slow";
+      this.publish();
+    }, SLOW_LOAD_MS);
     // Set the address before the frame is attached so it never reports a
     // load for the blank page it would otherwise start on.
-    this.navigate();
+    frame.src = `${this.origin}/`;
     container.append(frame);
     document.body.append(container);
-  }
-
-  private navigate(): void {
-    const frame = this.frame;
-    if (frame === null || this.origin === null) return;
-    this.status = "loading";
-    this.clearLoadTimer();
-    this.loadTimer = setTimeout(() => {
-      this.loadTimer = null;
-      if (this.frame !== frame || this.status !== "loading") return;
-      this.status = "failed";
-      this.sync();
-    }, LOAD_TIMEOUT_MS);
-    frame.src = this.frameUrl();
+    this.container = container;
+    this.frame = frame;
+    this.placementKey = "";
   }
 
   private removeFrame(): void {
-    this.clearLoadTimer();
+    this.clearSlowTimer();
+    this.cancelAnimation();
     this.container?.remove();
     this.container = null;
     this.frame = null;
-    this.placement = "";
+    this.placementKey = "";
     this.status = "idle";
   }
 
-  private clearLoadTimer(): void {
-    if (this.loadTimer !== null) clearTimeout(this.loadTimer);
-    this.loadTimer = null;
+  private clearSlowTimer(): void {
+    if (this.slowTimer !== null) clearTimeout(this.slowTimer);
+    this.slowTimer = null;
+  }
+
+  private hide(): void {
+    const container = this.container;
+    if (container === null || this.placementKey === "") return;
+    this.placementKey = "";
+    // Keep the size: Moss should not relayout just because it is out of view.
+    container.style.visibility = "hidden";
+    this.applyInteractivity();
   }
 
   private publish(): void {
     const next: FrameHostSnapshot = {
       origin: this.origin,
       status: this.status,
-      activeSlotId: this.activeSlot()?.id ?? null,
+      shownSlotId: this.shown?.id ?? null,
     };
     const previous = this.snapshot;
-    if (
-      previous.origin === next.origin &&
-      previous.status === next.status &&
-      previous.activeSlotId === next.activeSlotId
-    ) {
+    if (previous.origin === next.origin && previous.status === next.status && previous.shownSlotId === next.shownSlotId) {
       return;
     }
     this.snapshot = next;
     for (const listener of this.listeners) listener();
-  }
-
-  private setPointerHeld(held: boolean): void {
-    if (this.pointerHeld === held) return;
-    this.pointerHeld = held;
-    if (this.container !== null && this.placement !== "") {
-      this.container.style.pointerEvents = held ? "none" : "auto";
-    }
-  }
-
-  private scheduleAnimation(): void {
-    const view = this.document?.defaultView;
-    if (this.animationFrame !== 0 || view == null) return;
-    this.frameCount = 0;
-    this.animationFrame = view.requestAnimationFrame(this.tick);
-  }
-
-  private cancelAnimation(): void {
-    const view = this.document?.defaultView;
-    if (this.animationFrame !== 0 && view != null) view.cancelAnimationFrame(this.animationFrame);
-    this.animationFrame = 0;
-  }
-
-  private readonly tick = (): void => {
-    this.animationFrame = 0;
-    const slot = this.activeSlot();
-    const view = this.document?.defaultView;
-    if (slot === null || this.container === null || view == null) {
-      this.hide();
-      return;
-    }
-    if (this.frameCount % ANCESTOR_REFRESH_FRAMES === 0) this.readAncestors(slot.element, view);
-    this.frameCount += 1;
-    this.place(slot.element, view);
-    this.animationFrame = view.requestAnimationFrame(this.tick);
-  };
-
-  private readAncestors(element: HTMLElement, view: Window): void {
-    const clips: Element[] = [];
-    let outermostZ: number | null = null;
-    const root = element.ownerDocument.documentElement;
-    for (let node = element.parentElement; node !== null && node !== root; node = node.parentElement) {
-      const style = view.getComputedStyle(node);
-      if (clipsContent(style)) clips.push(node);
-      if (createsStackingContext(style)) {
-        const z = Number.parseInt(style.zIndex, 10);
-        outermostZ = Number.isFinite(z) ? z : 0;
-      }
-    }
-    this.clipAncestors = clips;
-    // The container sits at the root of the page's stacking order, so it
-    // goes one level above the slot's outermost layer, such as the drawer
-    // that holds the panel on a phone. bb's menus and dialogs sit above that.
-    this.zIndex = Math.max(0, outermostZ ?? 0) + 1;
-  }
-
-  private place(element: HTMLElement, view: Window): void {
-    const container = this.container;
-    if (container === null) return;
-    const rect = element.getBoundingClientRect();
-    let visible =
-      this.status !== "failed" &&
-      element.isConnected &&
-      rect.width >= 1 &&
-      rect.height >= 1 &&
-      isRendered(element);
-    let clip: Box = intersect(
-      { top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom },
-      { top: 0, left: 0, right: view.innerWidth, bottom: view.innerHeight },
-    );
-    for (const ancestor of this.clipAncestors) {
-      if (!visible) break;
-      clip = intersect(clip, ancestor.getBoundingClientRect());
-    }
-    if (clip.right - clip.left < 1 || clip.bottom - clip.top < 1) visible = false;
-    if (!visible) {
-      this.hide();
-      return;
-    }
-    const round = (value: number) => Math.round(value * 100) / 100;
-    const inset = [
-      clip.top - rect.top,
-      rect.right - clip.right,
-      rect.bottom - clip.bottom,
-      clip.left - rect.left,
-    ].map((value) => `${round(Math.max(0, value))}px`);
-    const placement = [rect.left, rect.top, rect.width, rect.height].map(round).join(",") +
-      `|${inset.join(" ")}|${this.zIndex}`;
-    if (placement === this.placement) return;
-    this.placement = placement;
-    Object.assign(container.style, {
-      left: `${round(rect.left)}px`,
-      top: `${round(rect.top)}px`,
-      width: `${round(rect.width)}px`,
-      height: `${round(rect.height)}px`,
-      clipPath: inset.every((value) => value === "0px") ? "" : `inset(${inset.join(" ")})`,
-      zIndex: String(this.zIndex),
-      visibility: "visible",
-      pointerEvents: this.pointerHeld ? "none" : "auto",
-    });
-  }
-
-  private hide(): void {
-    this.cancelAnimation();
-    const container = this.container;
-    if (container === null || (this.placement === "" && container.style.visibility === "hidden")) return;
-    this.placement = "";
-    // Keep the size: Moss should not relayout just because it is out of view.
-    container.style.visibility = "hidden";
-    container.style.pointerEvents = "none";
-    if (this.frame !== null && this.document?.activeElement === this.frame) this.frame.blur();
   }
 }
 
