@@ -9,14 +9,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { LEVELS, SkillsOrganizer, type Category, type Level, type Library, type Skill } from "../contract";
-import { childrenOf, projectOf } from "../library";
-import { message, useLibrary, useRoute } from "./actions";
+import { SkillsOrganizer, type Category, type Level, type Skill } from "../contract";
+import { message, useLibrary, useRoute, useTitle } from "./actions";
 import { FOCUS } from "./parts";
-import { PANEL, crumbsFor, type Crumb, type Page } from "./routes";
-import { setClosed, setUi, useIsPhone, useUi } from "./store";
+import { PANEL, crumbsFor, pagePath, type Crumb } from "./routes";
+import { setUi, useIsPhone } from "./store";
 
-export const ICON_BUTTON = "size-8 text-muted-foreground hover:text-foreground max-md:size-10";
+const ICON_BUTTON = "size-8 text-muted-foreground hover:text-foreground max-md:size-10";
 
 let pen: CanvasRenderingContext2D | null = null;
 function textWidth(text: string): number {
@@ -26,60 +25,54 @@ function textWidth(text: string): number {
   return pen.measureText(text).width;
 }
 
-/** On a phone, the first crumbs become one "…" when all of them don't fit beside the buttons. */
+/** On a phone, the first crumbs become one "…" when all of them don't fit beside the buttons. The way out stays readable. */
 function fit(crumbs: Crumb[], buttons: number): Crumb[] {
   const room = window.innerWidth - 40 - buttons * 40;
   const width = (shown: readonly Crumb[]) => shown.reduce((sum, { label }) => sum + textWidth(label), 0) + (shown.length - 1) * 22;
-  for (let cut = 0; ; cut++) {
+  for (let cut = 0; cut <= crumbs.length - 2; cut++) {
     const shown = cut === 0 ? crumbs : [{ ...crumbs[cut - 1]!, label: "…" }, ...crumbs.slice(cut)];
-    if (cut >= crumbs.length - 1 || width(shown) <= room) return shown;
+    if (width(shown) <= room) return shown;
   }
+  return crumbs.slice(-2);
 }
 
 export function Crumbs({ subPath }: NavPanelProps) {
   const library = useLibrary().data;
   const phone = useIsPhone();
-  const all = crumbsFor(useRoute(subPath, library), library);
-  const crumbs = phone ? fit(all, 3) : all;
+  const all = crumbsFor(useRoute(subPath, library), library, useTitle(library));
+  const crumbs = phone ? fit(all, 2) : all;
   return (
     <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
       <ol className="flex min-w-0 items-center text-sm max-md:text-base">
-        {crumbs.map(({ label, href, here }, index) => (
-          <li key={href} className={cn("flex items-center", here ? "min-w-10 shrink" : "min-w-0 shrink-[2]")}>
-            {index > 0 ? <Icon name="ChevronRight" className="mx-1 size-3.5 shrink-0 text-muted-foreground/70" /> : null}
-            <UrlLink
-              href={href}
-              aria-current={here ? "page" : undefined}
-              className={cn(
-                "truncate py-1.5 no-underline",
-                here ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground",
-                FOCUS,
-              )}
-            >
-              {label}
-            </UrlLink>
-          </li>
-        ))}
+        {crumbs.map(({ label, href }, index) => {
+          const here = index === crumbs.length - 1;
+          return (
+            <li key={href} className={cn("flex items-center", here ? "min-w-10 shrink" : "min-w-0 shrink-[2]")}>
+              {index > 0 ? (
+                <span aria-hidden className="mx-2 shrink-0 text-muted-foreground/60">
+                  /
+                </span>
+              ) : null}
+              <UrlLink
+                href={href}
+                aria-current={here ? "page" : undefined}
+                className={cn(
+                  "truncate py-1.5 no-underline",
+                  here ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground",
+                  FOCUS,
+                )}
+              >
+                {label}
+              </UrlLink>
+            </li>
+          );
+        })}
       </ol>
     </nav>
   );
 }
 
-/** What can be closed on the page you are on. */
-function foldsOn(page: Page, library: Library, phone: boolean): string[] {
-  const levels = (scope: string) => LEVELS.map((level) => scope + ":" + level);
-  if (page.kind === "library") return phone ? levels("library") : [...levels("library"), ...levels("all")];
-  const category = library.categories.find(({ id }) => id === page.id);
-  const project = category === undefined ? null : projectOf(library.categories, category.id);
-  const groups = [
-    ...childrenOf(library.categories, "core"),
-    ...childrenOf(library.categories, "discipline"),
-    ...(project === null ? [] : [project, ...childrenOf(library.categories, "project", project.id)]),
-  ].map(({ id }) => "in:" + id);
-  return phone ? groups : [...levels("library"), ...(project === null ? groups : levels("project"))];
-}
-
-function CategoryMenu({ category, hasGroups }: { category: Category; hasGroups: boolean }) {
+function CategoryMenu({ category }: { category: Category }) {
   const organizer = useService(SkillsOrganizer);
   const navigate = useService(Navigate);
   const shift = useMutation(organizer.shiftCategory);
@@ -97,9 +90,6 @@ function CategoryMenu({ category, hasGroups }: { category: Category; hasGroups: 
       <DropdownMenuContent align="end">
         {category.level === "project" && category.parentId === null ? (
           <>
-            {hasGroups ? (
-              <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "groups", categoryId: category.id } })}>Groups</DropdownMenuItem>
-            ) : null}
             <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "new-group", categoryId: category.id } })}>New group</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "bb-projects", categoryId: category.id } })}>Connect bb projects</DropdownMenuItem>
           </>
@@ -123,7 +113,7 @@ const editPrompt = ({ name, id, filePath, projectId, inCode }: Skill) =>
   (inCode ? " --project " + projectId : "") + " and pass that revision to bb skill update when saving. I want to ";
 
 /** `page` is where to go when the skill is deleted. */
-export function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string; level: Level | undefined; page: string }) {
+function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string; level: Level | undefined; page: string }) {
   const organizer = useService(SkillsOrganizer);
   const composer = useService(Composer);
   const navigate = useService(Navigate);
@@ -199,21 +189,14 @@ export function SkillMenu({ skill, title, level, page }: { skill: Skill; title: 
 export function Tools({ subPath }: NavPanelProps) {
   const library = useLibrary().data;
   const phone = useIsPhone();
-  const closed = useUi((ui) => ui.closed);
   const route = useRoute(subPath, library);
+  const title = useTitle(library);
   if (library === undefined) return null;
-  const folds = foldsOn(route, library, phone);
-  const open = folds.some((key) => !closed.includes(key));
   const category = route.kind === "category" ? library.categories.find(({ id }) => id === route.id) : undefined;
+  const skill = library.skills.find(({ key }) => key === route.open?.key);
+  const level = library.categories.find(({ id }) => id === skill?.categoryId)?.level;
   return (
     <div className="flex shrink-0 items-center">
-      {folds.length > 0 ? (
-        <Button variant="ghost" size="icon" className={ICON_BUTTON} aria-label={open ? "Close all" : "Open all"} onClick={() => setClosed(folds, open)}>
-          <svg viewBox="0 0 22 22" aria-hidden className="size-4 fill-none stroke-current stroke-[1.8]">
-            <path d={open ? "M6 3.5l5 5 5-5M6 18.5l5-5 5 5" : "M6 8l5-5 5 5M6 14l5 5 5-5"} />
-          </svg>
-        </Button>
-      ) : null}
       <Button variant="ghost" size="icon" data-opener="search" className={ICON_BUTTON} aria-label="Search" onClick={() => setUi({ dialog: { kind: "search" } })}>
         <Icon name="Search" className="size-4" />
       </Button>
@@ -230,7 +213,11 @@ export function Tools({ subPath }: NavPanelProps) {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {category !== undefined ? <CategoryMenu category={category} hasGroups={childrenOf(library.categories, "project", category.id).length > 0} /> : null}
+      {skill !== undefined ? (
+        <SkillMenu skill={skill} title={title(skill)} level={level} page={pagePath(route)} />
+      ) : category !== undefined ? (
+        <CategoryMenu category={category} />
+      ) : null}
     </div>
   );
 }

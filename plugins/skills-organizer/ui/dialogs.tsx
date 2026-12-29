@@ -9,10 +9,10 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { LEVELS, SkillsOrganizer, type Category, type Level, type Library, type Skill } from "../contract";
-import { LEVEL_TITLES, childrenOf, pathOf, projectOf } from "../library";
+import { LEVEL_TITLES, childrenOf, pathOf } from "../library";
 import { message, useActions } from "./actions";
-import { FOCUS, Twisty } from "./parts";
-import { PANEL, categoryHref, skillHref } from "./routes";
+import { FOCUS } from "./parts";
+import { PANEL, skillHref } from "./routes";
 import { setUi, useUi } from "./store";
 
 const close = () => setUi({ dialog: null });
@@ -54,7 +54,6 @@ function Option({
   chosen,
   start,
   onPick,
-  children,
 }: {
   label: string;
   /** The category that a skill dropped here goes to. */
@@ -64,14 +63,13 @@ function Option({
   /** Where the keyboard starts. */
   start: boolean;
   onPick: () => void;
-  children?: ReactNode;
 }) {
   const over = useUi((ui) => target !== undefined && ui.over === target);
   return (
     <div
       data-skill-target={target}
       className={cn(
-        "-mx-2 flex items-center rounded-md hover:bg-accent",
+        "-mx-2 rounded-md hover:bg-accent",
         inset && "ml-2",
         over && "bg-foreground text-background hover:bg-foreground",
       )}
@@ -82,60 +80,31 @@ function Option({
         tabIndex={start ? 0 : -1}
         aria-pressed={chosen}
         onClick={onPick}
-        className={cn("flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 px-2 text-left text-sm max-md:min-h-9 max-md:text-base", FOCUS)}
+        className={cn("flex min-h-8 w-full min-w-0 cursor-pointer items-center gap-2 px-2 text-left text-sm max-md:min-h-9 max-md:text-base", FOCUS)}
       >
         <span className="truncate">{label}</span>
         {chosen === true ? <Icon name="Check" className="ml-auto size-4 shrink-0" /> : null}
       </button>
-      {children}
     </div>
   );
 }
 
 /** The library again, to choose a category from. */
 function Picker({ library, current, onPick }: { library: Library; current?: string | undefined; onPick: (category: Category) => void }) {
-  const home = current === undefined ? null : projectOf(library.categories, current);
-  const [opened, setOpened] = useState<readonly string[]>(home === null ? [] : [home.id]);
   const start = current ?? childrenOf(library.categories, "core")[0]?.id;
-  const row = (category: Category) => {
-    const groups = category.parentId === null ? childrenOf(library.categories, "project", category.id) : [];
-    const open = opened.includes(category.id);
-    const toggle = () => setOpened(open ? opened.filter((id) => id !== category.id) : [...opened, category.id]);
-    return (
-      <li
-        key={category.id}
-        onKeyDown={(event) => {
-          if (groups.length === 0 || event.key !== (open ? "ArrowLeft" : "ArrowRight")) return;
-          event.preventDefault();
-          toggle();
-          event.currentTarget.querySelector<HTMLElement>("[data-option]")?.focus();
-        }}
-      >
-        <Option
-          label={category.name}
-          target={category.id}
-          inset={category.parentId !== null}
-          chosen={current === undefined ? undefined : category.id === current}
-          start={category.id === start}
-          onPick={() => onPick(category)}
-        >
-          {groups.length > 0 ? (
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-expanded={open}
-              aria-label={"Groups in " + category.name}
-              onClick={toggle}
-              className={cn("flex size-8 shrink-0 cursor-pointer items-center justify-center max-md:size-9", FOCUS)}
-            >
-              <Twisty open={open} />
-            </button>
-          ) : null}
-        </Option>
-        {open && groups.length > 0 ? <ul>{groups.map(row)}</ul> : null}
-      </li>
-    );
-  };
+  const row = (category: Category) => (
+    <li key={category.id}>
+      <Option
+        label={category.name}
+        target={category.id}
+        inset={category.parentId !== null}
+        chosen={current === undefined ? undefined : category.id === current}
+        start={category.id === start}
+        onPick={() => onPick(category)}
+      />
+      {category.parentId === null ? <ul>{childrenOf(library.categories, category.level, category.id).map(row)}</ul> : null}
+    </li>
+  );
   return (
     <div onKeyDown={onArrows} className="-mx-3 max-h-[70vh] divide-y divide-border overflow-y-auto px-3 pb-1">
       {LEVELS.map((level) => (
@@ -204,27 +173,6 @@ function BbProjectsDialog({ library, project }: { library: Library; project: Cat
             .catch((error: unknown) => toast.error(message(error)))
         }
       />
-    </Frame>
-  );
-}
-
-/** An empty group has no skill that leads to it, so this does. */
-function GroupsDialog({ library, project }: { library: Library; project: Category }) {
-  return (
-    <Frame title={"Groups in " + project.name}>
-      <ul className="-mx-3 max-h-[70vh] overflow-y-auto px-3 py-1">
-        {childrenOf(library.categories, "project", project.id).map(({ id, name }) => (
-          <li key={id}>
-            <UrlLink
-              href={categoryHref(id)}
-              onClick={close}
-              className={cn("-mx-2 flex min-h-8 items-center rounded-md px-2 text-sm no-underline hover:bg-accent max-md:min-h-9 max-md:text-base", FOCUS)}
-            >
-              <span className="truncate">{name}</span>
-            </UrlLink>
-          </li>
-        ))}
-      </ul>
     </Frame>
   );
 }
@@ -383,7 +331,7 @@ function SearchDialog({ library, title }: { library: Library; title: (skill: Ski
               className={cn("-mx-2 flex min-h-9 items-center justify-between gap-4 rounded-md px-2 text-sm no-underline hover:bg-accent max-md:min-h-11 max-md:text-base", FOCUS)}
             >
               <span className="truncate">{title(skill)}</span>
-              <span className="shrink-0 text-muted-foreground max-md:hidden">{place(skill).join(" › ")}</span>
+              <span className="shrink-0 text-muted-foreground max-md:hidden">{place(skill).join(" / ")}</span>
               <span className="shrink-0 text-muted-foreground md:hidden">{place(skill)[1]}</span>
             </UrlLink>
           </li>
@@ -411,7 +359,6 @@ export function Dialogs({ library, title }: { library: Library; title: (skill: S
   if (!("categoryId" in dialog)) return null;
   const category = library.categories.find(({ id }) => id === dialog.categoryId);
   if (category === undefined) return null;
-  if (dialog.kind === "groups") return <GroupsDialog library={library} project={category} />;
   if (dialog.kind === "bb-projects") return <BbProjectsDialog library={library} project={category} />;
   return dialog.kind === "rename" ? (
     <NameForm title={"Rename " + category.name} start={category.name} action="Save" onSave={(name) => rename.run(category.id, { name })} />

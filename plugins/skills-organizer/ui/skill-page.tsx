@@ -1,14 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useService } from "@get-bb/plugin/app";
 import { Skills } from "@get-bb/plugin/experimental";
 import { SourceCode } from "@get-bb/plugin/experimental-ui";
 import { Markdown, UrlLink } from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import { SkillsOrganizer, type Skill } from "../contract";
 import { message } from "./actions";
 import { FOCUS } from "./parts";
-import { skillHref } from "./routes";
+import { skillHref, type Page } from "./routes";
 
 const MAIN = "SKILL.md";
 const date = new Intl.DateTimeFormat(undefined, {
@@ -63,13 +62,11 @@ interface Reading {
   skill: Skill;
   title: string;
   file: string | null;
-  /** The category whose page it is open in. */
-  category: string | null;
-  /** What goes beside the title. Without it, the list shows the title. */
-  tools: ReactNode | null;
+  /** The page it is open in. */
+  page: Page;
 }
 
-export function SkillPage({ skill, title, file, category, tools }: Reading) {
+export function SkillPage({ skill, title, file, page }: Reading) {
   const skills = useService(Skills);
   const organizer = useService(SkillsOrganizer);
   const path = file ?? MAIN;
@@ -84,20 +81,8 @@ export function SkillPage({ skill, title, file, category, tools }: Reading) {
   const ready = content.data !== undefined && (files.data !== undefined || files.error !== undefined);
   return (
     <article aria-label={title} className="max-w-3xl">
-      {file !== null ? (
-        <UrlLink href={skillHref(skill.key, category)} className={"-ml-1 inline-flex items-center gap-0.5 py-1 text-sm text-muted-foreground no-underline hover:text-foreground max-md:text-base " + FOCUS}>
-          <Icon name="ChevronLeft" className="size-4" />
-          {title}
-        </UrlLink>
-      ) : null}
-      {tools !== null || file !== null ? (
-        <div className="flex items-start gap-1">
-          <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">{file ?? title}</h1>
-          {tools}
-        </div>
-      ) : null}
       {file === null && (dated.length + others.length > 0 || files.error !== undefined) ? (
-        <dl className="mt-3 grid grid-cols-[6rem_minmax(0,1fr)] gap-y-1.5 border-y border-border py-3 text-sm max-md:text-base">
+        <dl className="mb-5 grid grid-cols-[6rem_minmax(0,1fr)] gap-y-1.5 border-b border-border pb-4 text-sm max-md:text-base">
           {dated.map(([label, value]) => (
             <div key={label} className="contents">
               <dt className="font-semibold">{label}</dt>
@@ -113,7 +98,7 @@ export function SkillPage({ skill, title, file, category, tools }: Reading) {
                 <ul className="space-y-1">
                   {others.map((name) => (
                     <li key={name} className="min-w-0 truncate">
-                      <UrlLink href={skillHref(skill.key, category, name)} className={"text-foreground/80 underline-offset-2 hover:underline " + FOCUS}>
+                      <UrlLink href={skillHref(skill.key, page, name)} className={"text-foreground/80 underline-offset-2 hover:underline " + FOCUS}>
                         {name}
                       </UrlLink>
                     </li>
@@ -126,7 +111,7 @@ export function SkillPage({ skill, title, file, category, tools }: Reading) {
           ) : null}
         </dl>
       ) : null}
-      <div className="mt-5 text-sm max-md:text-base">
+      <div className="text-sm max-md:text-base">
         {file === null && skill.description !== "" ? <p className="mb-5 leading-relaxed text-foreground/80">{skill.description}</p> : null}
         {content.error !== undefined ? (
           <Failed text={content.error} onRetry={content.retry} />

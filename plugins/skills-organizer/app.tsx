@@ -1,57 +1,68 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Composer, Navigate, Shell } from "@get-bb/plugin";
 import { definePlugin, useRefresh, useService } from "@get-bb/plugin/app";
 import { Skills } from "@get-bb/plugin/experimental";
-import { UrlLink, type NavPanelProps } from "@get-bb/plugin/ui";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import type { NavPanelProps } from "@get-bb/plugin/ui";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import { LEVELS, SkillsOrganizer, type Category, type Level, type Library, type Skill } from "./contract";
 import { LEVEL_TITLES, childrenOf, projectOf, usedBy } from "./library";
 import { sectionsOf, useActions, useLibrary, useRoute, useTitle } from "./ui/actions";
-import { Crumbs, ICON_BUTTON, HeaderTitle, HeaderTools, SkillMenu, Tools } from "./ui/bar";
+import { Crumbs, HeaderTitle, HeaderTools, Tools } from "./ui/bar";
 import { Dialogs } from "./ui/dialogs";
 import { setDropHandler } from "./ui/drag";
-import { FOCUS, Fold, InCategory, LibraryList, Opened, SkillGrid } from "./ui/parts";
-import { PANEL, pageHref, pagePath, type Page } from "./ui/routes";
+import { FOCUS, LibraryList, Opened, Scroll, Section, SkillGrid, SkillHref, THREE } from "./ui/parts";
+import { PANEL, categoryHref, levelHref, pageHref, pagePath, pageWith, skillHref, type Page } from "./ui/routes";
 import { SkillPage } from "./ui/skill-page";
-import { getUi, setClosed, setUi, useIsPhone, useUi } from "./ui/store";
+import { getUi, setUi, useIsPhone, useUi } from "./ui/store";
 
 type Title = (skill: Skill) => string;
 const labels = (width: string) => ({ "--label": width }) as CSSProperties;
+const LINE = "border-t border-border py-1.5 first:border-t-0";
+const SIDES = "px-4 md:px-8 group-data-[beside=true]/list:px-6";
+const LEVEL = "border-t border-border pt-4 first:border-t-0";
 
-/** Categories of one level, each with its skills. A project's own skills come before its groups. */
-function Categories({ library, categories, skills, title, line }: { library: Library; categories: readonly Category[]; skills: readonly Skill[]; title: Title; line?: boolean }) {
+/** The parts of a project, each with its skills. Its own skills come before its groups, and only those lead further in. */
+function Parts({ library, categories, skills, title, here, line }: { library: Library; categories: readonly Category[]; skills: readonly Skill[]; title: Title; here: string; line: boolean }) {
   return categories.map((category) => {
-    const here = skills.filter((skill) => skill.categoryId === category.id);
+    const inside = skills.filter((skill) => skill.categoryId === category.id);
     const isProject = category.level === "project" && category.parentId === null;
     const hasGroups = childrenOf(library.categories, "project", category.id).length > 0;
-    if (here.length === 0 && (category.level === "discipline" || (isProject && hasGroups))) return null;
+    if (inside.length === 0 && (category.level === "discipline" || (isProject && hasGroups))) return null;
     return (
-      <Fold key={category.id} id={"in:" + category.id} label={category.name} target={category.id} className={line ? "border-t border-border py-1.5" : "pb-3"}>
-        <SkillGrid skills={here} title={title} />
-      </Fold>
+      <Section
+        key={category.id}
+        label={category.name}
+        href={category.parentId === null ? undefined : categoryHref(category.id)}
+        here={category.id === here}
+        target={category.id}
+        className={line ? LINE : "pb-3"}
+      >
+        <SkillGrid skills={inside} title={title} />
+      </Section>
     );
   });
 }
 
-/** Everything, on a wide screen. */
-function AllSkills({ library, title }: { library: Library; title: Title }) {
-  return LEVELS.map((level) => (
-    <Fold key={level} id={"all:" + level} label={LEVEL_TITLES[level]} size="level" className="border-t border-border py-4 first:border-t-0">
-      {childrenOf(library.categories, level).map((category) => {
-        const inside = sectionsOf(library.categories, category).map(({ id }) => id);
-        const skills = inside.flatMap((id) => library.skills.filter((skill) => skill.categoryId === id));
-        return (
-          <Fold key={category.id} id={"all:" + category.id} label={category.name} target={category.id} className="pb-3">
-            <SkillGrid skills={skills} title={title} />
-          </Fold>
-        );
-      })}
-    </Fold>
-  ));
+/** Every category of one level, with its skills. */
+function LevelParts({ library, level, title, here, line }: { library: Library; level: Level; title: Title; here: string | null; line: boolean }) {
+  return childrenOf(library.categories, level).map((category) => {
+    const inside = sectionsOf(library.categories, category).map(({ id }) => id);
+    const skills = inside.flatMap((id) => library.skills.filter((skill) => skill.categoryId === id));
+    return (
+      <Section
+        key={category.id}
+        label={category.name}
+        href={categoryHref(category.id)}
+        here={category.id === here}
+        target={category.id}
+        className={line ? LINE : "pb-3"}
+      >
+        <SkillGrid skills={skills} title={title} />
+      </Section>
+    );
+  });
 }
 
 const EMPTY: Record<Level, string> = {
@@ -60,70 +71,120 @@ const EMPTY: Record<Level, string> = {
   project: "No skills of its own yet.",
 };
 
-function ProjectPage({ library, project, title, phone }: { library: Library; project: Category; title: Title; phone: boolean }) {
+interface Showing {
+  library: Library;
+  title: Title;
+  phone: boolean;
+  /** The name of its scroll positions. */
+  place: string;
+  /** Whether a skill is open in it. */
+  reading: boolean;
+}
+
+function ProjectPage({ library, project, title, here, phone, place, reading }: Showing & { project: Category; here: string }) {
   const tab = useUi((ui) => ui.tabs[project.id] ?? "project");
   const used = usedBy(library.categories, library.skills, project.id);
   const inside = (level: Level): ReactNode => {
     if (used[level].length === 0 && (level !== "project" || childrenOf(library.categories, "project", project.id).length === 0))
       return <p className="py-1 text-sm text-muted-foreground max-md:py-4 max-md:text-base">{EMPTY[level]}</p>;
     const categories = level === "project" ? sectionsOf(library.categories, project) : childrenOf(library.categories, level);
-    return <Categories library={library} categories={categories} skills={used[level]} title={title} line={phone} />;
+    return <Parts library={library} categories={categories} skills={used[level]} title={title} here={here} line={phone} />;
   };
   if (!phone)
-    return LEVELS.map((level) => (
-      <Fold key={level} id={"project:" + level} label={LEVEL_TITLES[level]} size="level" className="border-t border-border py-4 first:border-t-0">
-        {inside(level)}
-      </Fold>
-    ));
-  const select = (level: Level) => setUi({ tabs: { ...getUi().tabs, [project.id]: level } });
-  return (
-    <>
-      <div role="tablist" aria-label={project.name} className="mb-3 grid grid-cols-3 rounded-xl bg-muted p-1">
-        {LEVELS.map((level, index) => (
-          <button
-            key={level}
-            type="button"
-            role="tab"
-            id={"tab-" + level}
-            aria-selected={tab === level}
-            aria-controls="skills-tab"
-            tabIndex={tab === level ? 0 : -1}
-            onClick={() => select(level)}
-            onKeyDown={(event) => {
-              const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-              if (by === 0) return;
-              const next = LEVELS[(index + by + LEVELS.length) % LEVELS.length]!;
-              select(next);
-              document.getElementById("tab-" + next)?.focus();
-            }}
-            className={cn(
-              "min-h-10 cursor-pointer rounded-lg text-base text-muted-foreground",
-              tab === level && "bg-background font-semibold text-foreground shadow-sm",
-              FOCUS,
-            )}
-          >
-            {LEVEL_TITLES[level]}
-          </button>
+    return (
+      <div className={cn(THREE, SIDES, "md:max-w-6xl")}>
+        {LEVELS.map((level) => (
+          <Section key={level} label={LEVEL_TITLES[level]} size="level" scroll={place + " " + level} className={LEVEL}>
+            {inside(level)}
+          </Section>
         ))}
       </div>
-      <div role="tabpanel" id="skills-tab" aria-labelledby={"tab-" + tab}>
-        {inside(tab)}
-      </div>
+    );
+  const select = (level: Level) => setUi({ tabs: { ...getUi().tabs, [project.id]: level } });
+  const tabs = (
+    <div role="tablist" aria-label={project.name} className={cn("mb-1.5 grid shrink-0 grid-cols-3 rounded-xl bg-muted p-1", !reading && "mx-4")}>
+      {LEVELS.map((level, index) => (
+        <button
+          key={level}
+          type="button"
+          role="tab"
+          id={"tab-" + level}
+          aria-selected={tab === level}
+          aria-controls="skills-tab"
+          tabIndex={tab === level ? 0 : -1}
+          onClick={() => select(level)}
+          onKeyDown={(event) => {
+            const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+            if (by === 0) return;
+            const next = LEVELS[(index + by + LEVELS.length) % LEVELS.length]!;
+            select(next);
+            document.getElementById("tab-" + next)?.focus();
+          }}
+          className={cn(
+            "min-h-10 cursor-pointer rounded-lg text-base text-muted-foreground",
+            tab === level && "bg-background font-semibold text-foreground shadow-sm",
+            FOCUS,
+          )}
+        >
+          {LEVEL_TITLES[level]}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <>
+      {reading ? null : tabs}
+      <Scroll key={tab} id={place + " " + tab} page className={SIDES}>
+        {reading ? tabs : null}
+        <div role="tabpanel" id="skills-tab" aria-labelledby={"tab-" + tab} className="pb-10">
+          {inside(tab)}
+        </div>
+      </Scroll>
     </>
   );
 }
 
 const GONE = <p className="py-8 text-center text-sm text-muted-foreground">That isn't in your library any more.</p>;
 
-function Body({ library, page, title, phone }: { library: Library; page: Page; title: Title; phone: boolean }) {
-  if (page.kind === "library") return phone ? <LibraryList library={library} /> : <AllSkills library={library} title={title} />;
-  const category = library.categories.find(({ id }) => id === page.id);
-  if (category === undefined) return GONE;
-  const project = projectOf(library.categories, category.id);
-  if (project !== null) return <ProjectPage library={library} project={project} title={title} phone={phone} />;
-  const skills = library.skills.filter((skill) => skill.categoryId === category.id);
-  if (skills.length > 0) return <Categories library={library} categories={[category]} skills={skills} title={title} line={phone} />;
-  return <p className="py-3 text-sm text-muted-foreground max-md:text-base">No skills in {category.name} yet.</p>;
+function Body({ page, ...showing }: Showing & { page: Page }) {
+  const { library, title, phone, place } = showing;
+  const category = page.kind === "category" ? library.categories.find(({ id }) => id === page.id) : undefined;
+  if (page.kind === "category" && category === undefined) return GONE;
+  const here = category?.id ?? null;
+  const project = here === null ? null : projectOf(library.categories, here);
+  if (project !== null) return <ProjectPage {...showing} project={project} here={here!} />;
+  // A category shows with the others of its level, so that you keep sight of them.
+  const level = category?.level ?? (page.kind === "library" ? page.level : null);
+  if (level === null && phone)
+    return (
+      <div className={cn("flex min-h-0 flex-1 flex-col", SIDES)}>
+        <LibraryList library={library} />
+      </div>
+    );
+  if (level === null)
+    return (
+      <div className={cn(THREE, SIDES, "md:max-w-6xl")}>
+        {LEVELS.map((each) => (
+          <Section key={each} label={LEVEL_TITLES[each]} href={levelHref(each)} size="level" scroll={place + " " + each} className={LEVEL}>
+            <LevelParts library={library} level={each} title={title} here={null} line={false} />
+          </Section>
+        ))}
+      </div>
+    );
+  const parts = <LevelParts library={library} level={level} title={title} here={here} line={phone} />;
+  return (
+    <Scroll id={place} page className={SIDES}>
+      <div className="pb-10 md:max-w-6xl">
+        {phone ? (
+          parts
+        ) : (
+          <Section label={LEVEL_TITLES[level]} size="level" className="py-4">
+            {parts}
+          </Section>
+        )}
+      </div>
+    </Scroll>
+  );
 }
 
 /** The name of the skill being dragged, by the pointer. */
@@ -144,9 +205,6 @@ function Dragged({ library, title }: { library: Library; title: Title }) {
   );
 }
 
-/** Where each list was scrolled to, so that Back returns there. */
-const scrolled = new Map<string, number>();
-
 /** The width at which a skill fits beside the list. */
 const BESIDE = 800;
 
@@ -161,16 +219,20 @@ function OrganizerPage({ subPath }: NavPanelProps) {
   const { open, ...page } = useRoute(subPath, library);
   const skill = library?.skills.find(({ key }) => key === open?.key);
   const home = library?.categories.find(({ id }) => id === skill?.categoryId);
-  const level = page.kind === "library" && open === null ? page.level : null;
-  const part = page.kind === "category" ? library?.categories.find(({ id }) => id === (page.part ?? page.id)) : undefined;
-  const project = library === undefined || page.kind !== "category" ? undefined : projectOf(library.categories, page.id)?.id;
+  const category = page.kind === "category" ? library?.categories.find(({ id }) => id === page.id) : undefined;
+  const project = library === undefined || category === undefined ? undefined : projectOf(library.categories, category.id)?.id;
+  /** What the page lists. Categories of the same level share a list. */
+  const listed = project ?? category?.level ?? pagePath(page);
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const beside = open !== null && !phone && (width === 0 || width >= BESIDE);
-  const scroller = useRef<HTMLDivElement>(null);
+  /** Where there is no room for both, only the skill shows. */
+  const alone = open !== null && !phone && !beside;
+  const list = useRef<HTMLDivElement>(null);
   /** The skill that was clicked, and where it was on the screen. */
   const clicked = useRef<{ row: Element; top: number } | null>(null);
-  const place = [pagePath(page), beside].join(" ");
+  const place = [listed, beside, phone && open !== null ? open.key : ""].join(" ");
+  const tabs = useUi((ui) => ui.tabs);
   const ready = library !== undefined;
 
   useLayoutEffect(() => {
@@ -197,51 +259,27 @@ function OrganizerPage({ subPath }: NavPanelProps) {
   }, [drop]);
   useEffect(() => () => setUi({ dialog: null, drag: null, over: null }), []);
 
-  // A level or a group in the breadcrumb leads to its part of the page.
-  useEffect(() => {
-    if (level !== null) setClosed(["library:" + level, "all:" + level], false);
-  }, [level]);
-  useEffect(() => {
-    if (part === undefined || part.id === project) return;
-    setClosed(["in:" + part.id, "project:" + part.level], false);
-    if (project !== undefined) setUi({ tabs: { ...getUi().tabs, [project]: part.level } });
-  }, [part?.id, project]);
-  // An open skill is in sight in the list.
-  useEffect(() => {
-    if (home === undefined) return;
-    const all = projectOf(library!.categories, home.id)?.id ?? home.id;
-    setClosed(["all:" + home.level, "all:" + all, "in:" + home.id, "project:" + home.level], false);
-    if (project !== undefined) setUi({ tabs: { ...getUi().tabs, [project]: home.level } });
-  }, [open?.key, home?.id, project]);
+  // The tab that has the group or the skill you went in to.
+  const tab = home?.level ?? (page.kind === "category" && project !== page.id ? "project" : undefined);
+  useLayoutEffect(() => {
+    if (project !== undefined && tab !== undefined) setUi({ tabs: { ...getUi().tabs, [project]: tab } });
+  }, [open?.key, page.kind === "category" ? page.id : null, project, tab]);
 
   useLayoutEffect(() => {
-    const node = scroller.current;
+    const node = list.current;
     if (node === null || !ready) return;
-    const section = level !== null ? node.querySelector('[aria-label="' + LEVEL_TITLES[level] + '"]') : null;
-    if (section !== null) section.scrollIntoView?.({ block: "start" });
-    else node.scrollTop = scrolled.get(place) ?? 0;
-    // Opening and closing a skill moves the rows around it. The one you clicked stays where it was.
     const from = clicked.current;
     clicked.current = null;
-    if (from !== null && node.contains(from.row)) node.scrollTop += from.row.getBoundingClientRect().top - from.top;
-    else if (open !== null) node.querySelector('a[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
-  }, [place, open?.key, ready, level]);
+    // On a phone, a skill opens as a page. The rest of the list is above and below it.
+    if (open !== null && phone) return node.querySelector("article")?.scrollIntoView?.({ block: "start" });
+    // Opening and closing a skill moves the rows around it. The one you clicked stays where it was.
+    const scroller = from !== null && node.contains(from.row) ? from.row.closest("[data-scroll]") : null;
+    if (scroller !== null) scroller.scrollTop += from!.row.getBoundingClientRect().top - from!.top;
+    node.querySelector(open === null ? 'section:has(> * > a[aria-current="true"])' : 'a[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [place, open?.key, open?.file, ready, category?.id, tabs]);
 
-  const tools =
-    skill === undefined ? null : (
-      <div className="-mr-2 flex shrink-0 items-center">
-        <SkillMenu skill={skill} title={title(skill)} level={home?.level} page={pagePath(page)} />
-        <Button asChild variant="ghost" size="icon" className={ICON_BUTTON}>
-          <UrlLink href={pageHref(page)} aria-label={"Close " + title(skill)}>
-            <Icon name="X" className="size-4" />
-          </UrlLink>
-        </Button>
-      </div>
-    );
-  const reader = (tools: ReactNode | null) =>
-    skill === undefined || open === null ? null : (
-      <SkillPage skill={skill} title={title(skill)} file={open.file} category={page.kind === "category" ? page.id : null} tools={tools} />
-    );
+  const reader =
+    skill === undefined || open === null ? null : <SkillPage skill={skill} title={title(skill)} file={open.file} page={page} />;
 
   return (
     <div ref={root} className="flex h-full min-h-0 flex-1 flex-col">
@@ -255,42 +293,35 @@ function OrganizerPage({ subPath }: NavPanelProps) {
       ) : null}
       <div className="flex min-h-0 flex-1">
         <div
-          ref={scroller}
+          ref={list}
           data-beside={beside}
-          onScroll={(event) => scrolled.set(place, event.currentTarget.scrollTop)}
           onClickCapture={(event) => {
             const row = (event.target as Element).closest("a")?.closest("[data-skill]")?.firstElementChild;
             clicked.current = row == null ? null : { row, top: row.getBoundingClientRect().top };
           }}
-          className={cn("group/list min-h-0 overflow-y-auto", beside ? "w-[23rem] shrink-0 border-r border-border" : "min-w-0 flex-1")}
+          style={labels(beside ? "8rem" : phone ? "min(9rem, 45vw)" : "9rem")}
+          className={cn("group/list flex min-h-0 flex-col", alone && "hidden", beside ? "w-[23rem] shrink-0 border-r border-border" : "min-w-0 flex-1")}
         >
-          <div
-            style={labels(beside ? "8.25rem" : phone ? "min(9.5rem, 45vw)" : "9.5rem")}
-            className={cn("box-border w-full px-4 pb-10 md:pt-3", beside ? "md:px-6" : "md:max-w-6xl md:px-8")}
-          >
-            {library !== undefined ? (
-              <InCategory value={page.kind === "category" ? page.id : null}>
-                <Opened value={open === null ? null : { key: open.key, href: pageHref(page), inside: beside ? null : { tools, text: reader(null) } }}>
-                  {open !== null && skill === undefined && !beside ? GONE : null}
-                  <Body library={library} page={page} title={title} phone={phone} />
-                </Opened>
-              </InCategory>
-            ) : state.status === "error" ? (
-              <p role="alert" className="py-8 text-center text-sm text-destructive">
-                {state.error.message}
-              </p>
-            ) : (
-              <p role="status" className="py-8 text-center text-sm text-muted-foreground">
-                Loading your skills…
-              </p>
-            )}
-          </div>
+          {library !== undefined ? (
+            <SkillHref value={(skill) => skillHref(skill.key, pageWith(page, skill, library, phone))}>
+              <Opened value={open === null ? null : { key: open.key, href: pageHref(page), text: phone ? reader : null }}>
+                {open !== null && skill === undefined && phone ? GONE : null}
+                <Body library={library} page={page} title={title} phone={phone} place={place} reading={phone && skill !== undefined} />
+              </Opened>
+            </SkillHref>
+          ) : state.status === "error" ? (
+            <p role="alert" className="py-8 text-center text-sm text-destructive">
+              {state.error.message}
+            </p>
+          ) : (
+            <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+              Loading your skills…
+            </p>
+          )}
         </div>
-        {beside && library !== undefined ? (
+        {(beside || alone) && library !== undefined ? (
           <div key={open.key + " " + open.file} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-8 pb-10 pt-5">
-            {skill === undefined
-              ? GONE
-              : reader(tools)}
+            {skill === undefined ? GONE : reader}
           </div>
         ) : null}
       </div>
@@ -304,13 +335,32 @@ function OrganizerPage({ subPath }: NavPanelProps) {
   );
 }
 
+/** Keeps something as tall as the part of bb's sidebar that it is in, so that its lists scroll and not the sidebar. */
+function useRoom() {
+  return useCallback((node: HTMLDivElement | null) => {
+    let around = node?.parentElement ?? null;
+    while (around !== null && !/auto|scroll/u.test(getComputedStyle(around).overflowY)) around = around.parentElement;
+    if (node === null || around === null || typeof ResizeObserver === "undefined") return;
+    const bar = around;
+    const fit = () => {
+      const top = node.getBoundingClientRect().top - bar.getBoundingClientRect().top + bar.scrollTop;
+      node.style.height = Math.max(0, bar.clientHeight - top - 12) + "px";
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+}
+
 function OrganizerSidebar({ subPath }: NavPanelProps) {
   const library = useLibrary().data;
   const page = useRoute(subPath, library);
+  const room = useRoom();
   if (library === undefined) return null;
-  const current = page.kind === "category" ? (projectOf(library.categories, page.id)?.id ?? page.id) : null;
+  const current = page.kind === "category" ? (projectOf(library.categories, page.id)?.id ?? page.id) : page.level;
   return (
-    <div style={labels("6.25rem")} className="px-3 pb-6">
+    <div ref={room} style={labels("5.75rem")} className="flex flex-col px-3">
       <LibraryList library={library} current={current} />
     </div>
   );

@@ -40,8 +40,11 @@ bb plugin use agent-skills default
 
 - **Open a project** to see everything it uses: all of Core, its disciplines and
   its own skills. On a phone, each level is a tab.
-- **Read a skill:** it opens beside the list, or under its name on a phone. The rest
-  of the page stays where it is.
+- **Go in and out:** choose any name to go in. The path at the top leads back out.
+- **Read a skill:** it opens beside the list on a computer, and fills the page on a
+  phone.
+- **Long lists:** Core, Discipline and Project stay on the screen together. A long one
+  scrolls on its own, and fades out where there is more.
 - **Move a skill:** drag it to a category, or hold it on a phone. **•••**, then
   **Move**, does the same.
 - **Share a discipline skill:** drop it on a project, or choose **Share with

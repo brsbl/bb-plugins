@@ -52,8 +52,7 @@ const fakes = () => [
 
 afterEach(() => {
   cleanup();
-  localStorage.clear();
-  setUi({ closed: [], tabs: {}, dialog: null, drag: null, over: null });
+  setUi({ tabs: {}, dialog: null, drag: null, over: null });
 });
 
 /** The page gets what was found last time, and then what is new. */
@@ -209,14 +208,14 @@ it("opens a skill beside the list that it was opened in", async () => {
   const { bb, page, organizer } = await open((library) => "in/" + library.categories.find(({ name }) => name === "Moss")!.id + "/skill/build");
   const moss = (await organizer.library()).categories.find(({ name }) => name === "Moss")!;
   const reader = within(await page.findByRole("article", { name: "Build" }));
-  await reader.findByRole("heading", { name: "Build" });
   await reader.findByText(/Text of SKILL.md/u);
   expect(page.queryByText(/name: x/u)).toBeNull();
   expect(reader.getByRole("link", { name: "references/more.md" }).getAttribute("href")).toContain("/in/" + moss.id + "/skill/build/");
   for (const level of ["Core", "Discipline", "Project"]) page.getByRole("region", { name: level });
-  expect(page.getByRole("link", { name: "Build" }).getAttribute("aria-current")).toBe("page");
+  const row = page.getByRole("link", { name: "Build" });
+  expect(row.getAttribute("aria-current")).toBe("page");
   expect(page.getByRole("link", { name: "Release" }).getAttribute("href")).toContain("/in/" + moss.id + "/skill/");
-  expect(page.getByRole("link", { name: "Close Build" }).getAttribute("href")).toMatch(new RegExp("/in/" + moss.id + "$", "u"));
+  expect(row.getAttribute("href")).toMatch(new RegExp("/in/" + moss.id + "$", "u"));
   await bb.stop();
 });
 
@@ -225,11 +224,12 @@ it("opens a skill under its name on a phone, and keeps the tabs and the other sk
   await page.findByText(/Text of SKILL.md/u);
   expect(page.getByRole("tab", { name: "Core" }).getAttribute("aria-selected")).toBe("true");
   page.getByRole("link", { name: "Drum notes" });
-  const name = page.getByRole("link", { name: "Build" });
+  const name = within(page.getByRole("tabpanel")).getByRole("link", { name: "Build" });
   expect(name.closest("li")!.textContent).toContain("Text of SKILL.md");
-  for (const close of [name, page.getByRole("link", { name: "Close Build" })]) expect(close.getAttribute("href")).toMatch(/\/in\/[^/]+$/u);
+  expect(name.getAttribute("href")).toMatch(/\/in\/[^/]+$/u);
+  expect(page.getAllByRole("button", { name: /^Options for/u }).map((button) => button.getAttribute("aria-label"))).toEqual(["Options for Build"]);
   const crumbs = within(page.getByRole("navigation", { name: "Breadcrumb" })).getAllByRole("link");
-  expect(crumbs.map((link) => link.textContent)).toEqual(["Skills", "Project", "Moss"]);
+  expect(crumbs.map((link) => link.textContent)).toEqual(["Skills", "Project", "Moss", "Build"]);
   await bb.stop();
 });
 
@@ -240,11 +240,28 @@ it("opens a skill in its own category when the page doesn't list it", async () =
   await bb.stop();
 });
 
-it("closes a category and remembers it", async () => {
-  const { bb, page } = await open(() => "");
-  fireEvent.click(await page.findByRole("button", { name: "General" }));
-  expect(page.queryByRole("link", { name: "Build" })).toBeNull();
-  expect(localStorage.getItem("skills-organizer.closed")).toContain("all:");
+it("goes in to a category and out again, and keeps the ones beside it", async () => {
+  const idOf = (library: Library, name: string) => library.categories.find((category) => category.name === name)!.id;
+  const { bb, page, organizer } = await open((library) => "in/" + idOf(library, "General") + "/skill/build", true);
+  const design = await organizer.addCategory({ name: "Design", level: "core", parentId: null });
+  await organizer.moveSkills({ skills: ["drum-notes"], categoryId: design.id });
+  const general = "/in/" + idOf(await organizer.library(), "General");
+  const other = within(await page.findByRole("region", { name: "Design" }));
+  expect(other.getByRole("link", { name: "Drum notes" }).getAttribute("href")).toContain("/in/" + design.id + "/skill/");
+  expect(page.getByRole("link", { name: "General", current: true }).closest("section")!.textContent).toContain("Build");
+  const out = within(page.getByRole("navigation", { name: "Breadcrumb" })).getAllByRole("link");
+  expect(out.map((link) => link.textContent)).toEqual(["Skills", "Core", "General", "Build"]);
+  expect(out.slice(0, 3).map((link) => link.getAttribute("href")!.split("/library")[1])).toEqual(["", "/core", general]);
+  await bb.stop();
+});
+
+it("shows one level on its own", async () => {
+  const { bb, page } = await open(() => "core");
+  await page.findByRole("link", { name: "Build" });
+  page.getByRole("region", { name: "Core" });
+  expect(page.queryByRole("region", { name: "Project" })).toBeNull();
+  expect(page.queryByRole("link", { name: "Release" })).toBeNull();
+  expect(page.getByRole("link", { name: "Build" }).getAttribute("href")).toContain("/core/skill/build");
   await bb.stop();
 });
 
@@ -264,9 +281,7 @@ it("leads to a group that has no skills yet", async () => {
   const { bb, page, organizer } = await open((library) => "in/" + library.categories.find(({ name }) => name === "Moss")!.id);
   const moss = (await organizer.library()).categories.find(({ name }) => name === "Moss")!;
   const group = await organizer.addCategory({ name: "Later", level: "project", parentId: moss.id });
-  await page.findByRole("region", { name: "Later" });
-  act(() => setUi({ dialog: { kind: "groups", categoryId: moss.id } }));
-  const link = within(await page.findByRole("dialog", { name: "Groups in Moss" })).getByRole("link", { name: "Later" });
+  const link = within(await page.findByRole("region", { name: "Later" })).getByRole("link", { name: "Later" });
   expect(link.getAttribute("href")).toContain("/in/" + group.id);
   await bb.stop();
 });
