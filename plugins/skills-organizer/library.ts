@@ -100,12 +100,17 @@ export function usedBy<S extends Placed>(
   skills: readonly S[],
   projectId: string,
 ): Record<Level, S[]> {
-  const level = (skill: S) => categories.find((category) => category.id === skill.categoryId)?.level;
-  return {
-    core: skills.filter((skill) => level(skill) === "core"),
-    discipline: skills.filter((skill) => level(skill) === "discipline" && skill.projects.includes(projectId)),
-    project: skills.filter((skill) => projectOf(categories, skill.categoryId)?.id === projectId),
-  };
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const used: Record<Level, S[]> = { core: [], discipline: [], project: [] };
+  for (const skill of skills) {
+    const category = byId.get(skill.categoryId);
+    if (category === undefined) continue;
+    if (category.level === "core") used.core.push(skill);
+    else if (category.level === "discipline") {
+      if (skill.projects.includes(projectId)) used.discipline.push(skill);
+    } else if ((category.parentId ?? category.id) === projectId && byId.get(projectId)?.parentId === null) used.project.push(skill);
+  }
+  return used;
 }
 
 /** Whether text names a project: "Garden" is in "Gardens plan", "art" is not in "Start". */
@@ -186,51 +191,79 @@ function words(text: Named): Map<string, number> {
 }
 
 /**
- * Where a skill goes when nobody said: the project its text names, or else the
- * category whose skills share the most of its words. Core is the last resort,
- * because every project gets what is there.
+ * Files skills one after another. It counts the words of the skills that are
+ * placed once, and again only for each skill it adds, instead of for every
+ * category and word.
  */
-export function closestCategory(
-  categories: readonly Category[],
-  placed: readonly (Named & Placed)[],
-  skill: Named,
-): Category | null {
-  const named = namedIn(tellingNames(categories), skill.name.replaceAll("-", " ") + " " + skill.description);
-  const inside = named.length === 1 ? named[0]! : null;
-  const options = categories.filter((category) =>
-    inside === null ? category.level !== "core" : projectOf(categories, category.id)?.id === inside.id,
-  );
-  if (options.length === 0) return inside ?? childrenOf(categories, "core")[0] ?? null;
-  const text = words(skill);
-  const all = placed.map((other) => ({ categoryId: other.categoryId, words: words(other) }));
-  const score = (category: Category) => {
-    const about = words({ name: category.name, description: "" });
-    const own = all.filter((other) => other.categoryId === category.id);
-    let total = 0;
-    for (const [word, weight] of text) {
-      const everywhere = all.filter((other) => other.words.has(word)).length;
-      const here = own.filter((other) => other.words.has(word)).length;
-      total += (weight * here) / Math.max(1, everywhere) / Math.sqrt(Math.max(1, own.length));
-      if (about.has(word)) total += weight;
+export function createFiler(placed: readonly (Named & Placed)[]) {
+  /** How many placed skills have each word. */
+  const everywhere = new Map<string, number>();
+  /** How many skills each category has, and how many of them have each word. */
+  const inside = new Map<string, { size: number; words: Map<string, number> }>();
+  const add = (skill: Named & Placed) => {
+    let here = inside.get(skill.categoryId);
+    if (here === undefined) inside.set(skill.categoryId, (here = { size: 0, words: new Map() }));
+    here.size += 1;
+    for (const word of words(skill).keys()) {
+      everywhere.set(word, (everywhere.get(word) ?? 0) + 1);
+      here.words.set(word, (here.words.get(word) ?? 0) + 1);
     }
-    return total;
   };
-  const best = options.map((category) => ({ category, score: score(category) })).sort((a, b) => b.score - a.score)[0];
-  if (best !== undefined && best.score > 0) return best.category;
-  return inside ?? childrenOf(categories, "core")[0] ?? null;
+  for (const skill of placed) add(skill);
+
+  /**
+   * Where a skill goes when nobody said: the project its text names, or else the
+   * category whose skills share the most of its words. Core is the last resort,
+   * because every project gets what is there.
+   */
+  function closest(categories: readonly Category[], skill: Named): Category | null {
+    const named = namedIn(tellingNames(categories), skill.name.replaceAll("-", " ") + " " + skill.description);
+    const project = named.length === 1 ? named[0]! : null;
+    const options = categories.filter((category) =>
+      project === null ? category.level !== "core" : projectOf(categories, category.id)?.id === project.id,
+    );
+    if (options.length === 0) return project ?? childrenOf(categories, "core")[0] ?? null;
+    const text = words(skill);
+    const score = (category: Category) => {
+      const about = words({ name: category.name, description: "" });
+      const own = inside.get(category.id);
+      let total = 0;
+      for (const [word, weight] of text) {
+        const all = everywhere.get(word) ?? 0;
+        const here = own?.words.get(word) ?? 0;
+        total += (weight * here) / Math.max(1, all) / Math.sqrt(Math.max(1, own?.size ?? 0));
+        if (about.has(word)) total += weight;
+      }
+      return total;
+    };
+    const best = options.map((category) => ({ category, score: score(category) })).sort((a, b) => b.score - a.score)[0];
+    if (best !== undefined && best.score > 0) return best.category;
+    return project ?? childrenOf(categories, "core")[0] ?? null;
+  }
+  return { add, closest };
 }
+
+export const closestCategory = (categories: readonly Category[], placed: readonly (Named & Placed)[], skill: Named) =>
+  createFiler(placed).closest(categories, skill);
 
 const SPELLINGS: Record<string, string> = {
   ai: "AI", api: "API", bb: "bb", cli: "CLI", e2e: "E2E", github: "GitHub", ios: "iOS", macos: "macOS",
   maplibre: "MapLibre", posthog: "PostHog", qa: "QA", ui: "UI", ux: "UX",
 };
 
-/** A skill's name in plain words, without what its place in the library already says. */
-export function titleOf(name: string, around: readonly string[] = [], neighbours: readonly string[] = []): string {
+/** What a skill's name starts with, which four or more beside it share to go without. */
+export const startOf = (name: string) => name.split(/[-_]+/u).filter(Boolean).slice(0, 2).join("-") + "-";
+
+/**
+ * A skill's name in plain words, without what its place in the library already
+ * says. sharing says how many names beside it start as it does.
+ */
+export function titleOf(name: string, around: readonly string[] = [], neighbours: readonly string[] | ((start: string) => number) = []): string {
   let parts = name.split(/[-_]+/u).filter(Boolean);
-  const start = parts.slice(0, 2).join("-") + "-";
+  const start = startOf(name);
   const says = new Set(around.flatMap((text) => text.toLowerCase().split(/\s+/u)));
-  if (parts.length > 2 && neighbours.filter((other) => other.startsWith(start)).length >= 4) parts = parts.slice(2);
+  const sharing = typeof neighbours === "function" ? neighbours(start) : neighbours.filter((other) => other.startsWith(start)).length;
+  if (parts.length > 2 && sharing >= 4) parts = parts.slice(2);
   else if (parts.length > 1 && says.has(parts[0]!.toLowerCase())) parts = parts.slice(1);
   const text = parts
     .map((part) => own(SPELLINGS, part.toLowerCase()) ?? (/^[a-z]+$/u.test(part) && !/[aeiouy]/u.test(part) ? part.toUpperCase() : part))
@@ -301,7 +334,8 @@ export function instructionsFor(
     const its = [...used.project.map((skill) => told(skill, { level: "project" })), ...used.discipline.map((skill) => told(skill, { level: "discipline" }))];
     if (its.length > 0) lines.push("Skills it uses:", ...its);
   }
-  const core = safe.filter(({ categoryId }) => categories.find(({ id }) => id === categoryId)?.level === "core");
+  const levels = new Map(categories.map(({ id, level }) => [id, level]));
+  const core = safe.filter(({ categoryId }) => levels.get(categoryId) === "core");
   if (core.length > 0) lines.push("Every project uses the core skills:", ...core.map((skill) => told(skill)));
   if (lines.length > 0) lines.push("Read the skills that fit the task.");
   const known = childrenOf(categories, "project");

@@ -2,5 +2,9 @@
   "0.6.37": {
     "registryTarball": "https://registry.npmjs.org/@get-bb/plugin-sdk/-/plugin-sdk-0.6.37.tgz",
     "registryIntegrity": "sha512-fltzoFz2DTSDo35tSMaDR/nlQeTE/WFO1BLUMD0LoJ+dbKsJBCloaK+Kl1BYXP+lABPBH7dgAAfKKKSIgCBzHA=="
+  },
+  "0.6.344": {
+    "registryTarball": "https://registry.npmjs.org/@get-bb/plugin-sdk/-/plugin-sdk-0.6.344.tgz",
+    "registryIntegrity": "sha512-RSLVrh658qfA59mCMBdOkT6f5/sW7vZrfCb6zRysAlHE0cYSgs/58bUrjWUB+gbTBz7rv7MgEPIfranJdcn1gQ=="
   }
 }

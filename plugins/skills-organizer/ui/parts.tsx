@@ -17,8 +17,15 @@ export const FOCUS = "rounded-md focus-visible:outline-2 focus-visible:outline-o
 /** What a skill is held over. */
 const OVER = "bg-foreground font-medium text-background hover:bg-foreground hover:text-background";
 
-/** Where each list was scrolled to, so that Back returns there. */
+/** Where each of the last lists was scrolled to, so that Back returns there. */
 const scrolled = new Map<string, number>();
+export const SCROLLS_KEPT = 100;
+export const scrolledCount = () => scrolled.size;
+function keepScroll(id: string, top: number) {
+  scrolled.delete(id);
+  scrolled.set(id, top);
+  if (scrolled.size > SCROLLS_KEPT) scrolled.delete(scrolled.keys().next().value!);
+}
 const FADE = 44;
 
 /** A list that scrolls on its own, and fades out where there is more of it. */
@@ -46,7 +53,7 @@ export function Scroll({ id, page = false, className, children }: { id: string; 
       ref={outer}
       data-scroll
       onScroll={(event) => {
-        scrolled.set(id, event.currentTarget.scrollTop);
+        keepScroll(id, event.currentTarget.scrollTop);
         shade();
       }}
       className={cn(
@@ -96,7 +103,8 @@ export function Section({
       aria-label={label}
       data-skill-target={target}
       className={cn(
-        "grid grid-cols-[var(--label)_minmax(0,1fr)] items-start",
+        "grid items-start",
+        size === "level" ? "grid-cols-[var(--level)_minmax(0,1fr)]" : "grid-cols-[var(--label)_minmax(0,1fr)]",
         // Beside an open skill there is room for two columns, not three.
         size === "level" && "group-data-[beside=true]/list:grid-cols-1",
         scroll !== undefined && "min-h-0 grid-rows-[minmax(0,1fr)]",
@@ -161,7 +169,7 @@ export function SkillLink({ skill, title }: { skill: Skill; title: string }) {
 
 export function SkillGrid({ skills, title }: { skills: readonly Skill[]; title: (skill: Skill) => string }) {
   return (
-    <ul className="grid gap-x-4 md:grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))]">
+    <ul className="grid gap-x-2 md:grid-cols-[repeat(auto-fill,minmax(0,11.75rem))]">
       {skills.map((skill) => (
         <SkillLink key={skill.key} skill={skill} title={title(skill)} />
       ))}

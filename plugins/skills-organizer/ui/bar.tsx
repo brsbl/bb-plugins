@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Composer, Navigate } from "@get-bb/plugin";
 import { useMutation, useService } from "@get-bb/plugin/app";
-import { Skills } from "@get-bb/plugin/experimental";
 import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
 import { UrlLink, type NavPanelProps } from "@get-bb/plugin/ui";
 import { toast } from "sonner";
@@ -10,11 +9,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { SkillsOrganizer, type Category, type Level, type Skill } from "../contract";
+import { SkillsOrganizer, mainRevision, type Category, type Level, type Skill } from "../contract";
 import { message, useLibrary, useRoute, useTitle } from "./actions";
 import { FOCUS } from "./parts";
 import { PANEL, crumbsFor, pagePath, type Crumb } from "./routes";
-import { readAgain, seenRevision } from "./skill-page";
+import { readAgain, useSeen } from "./skill-page";
 import { setUi, useIsPhone } from "./store";
 
 const ICON_BUTTON = "size-8 text-muted-foreground hover:text-foreground max-md:size-10";
@@ -125,24 +124,33 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
   const organizer = useService(SkillsOrganizer);
   const composer = useService(Composer);
   const navigate = useService(Navigate);
-  const skills = useService(Skills);
   const remove = useMutation(organizer.deleteSkill);
   const [asking, setAsking] = useState(false);
-  /** What the person saw of it: the revision of its SKILL.md. */
-  const [revision, setRevision] = useState<string | null>(null);
+  const shown = useSeen(skill.key);
+  /** All its files, listed when the dialog opens, where the page doesn't list them. */
+  const [listed, setListed] = useState<{ revision: string | null } | null>(null);
   const busy = remove.pending.length > 0;
+  // What the person saw: the text on the page, and its files as they were listed. Both are waited for, also when they load again.
+  const waiting = shown !== undefined ? shown.text.loading || shown.files.loading : listed === null;
+  const whole = shown !== undefined ? shown.files.data : listed?.revision;
+  const failed = shown?.files.error;
+  const changed = shown?.text.data !== undefined && typeof whole === "string" && mainRevision(whole) !== shown.text.data;
   function ask() {
     setAsking(true);
-    const known = seenRevision(skill.key);
-    setRevision(known ?? null);
-    if (known === undefined)
-      void skills.getContent({ projectId: skill.projectId, environmentId: null, skillId: skill.id, path: "SKILL.md" }).then(
-        (content) => setRevision(content.revision),
+    setListed(null);
+    if (shown === undefined)
+      void organizer.files({ skill: skill.key }).then(
+        ({ revision }) => setListed({ revision }),
         (error: unknown) => {
           setAsking(false);
           toast.error(message(error));
         },
       );
+  }
+  function refuse() {
+    setAsking(false);
+    toast.error(title + " changed since you opened it, so it wasn't deleted. Read it again first.");
+    readAgain();
   }
   return (
     <>
@@ -182,7 +190,13 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{"Delete " + title + "?"}</DialogTitle>
-            <DialogDescription>This deletes the skill's files. You can't undo it.</DialogDescription>
+            <DialogDescription>
+              {!waiting && whole === null
+                ? "Some of its files can't be checked from here. Delete it from its folder instead."
+                : !waiting && failed !== undefined
+                  ? "Its files couldn't be read: " + failed
+                  : "This deletes the skill's files. You can't undo it."}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setAsking(false)}>
@@ -190,9 +204,11 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
             </Button>
             <Button
               variant="destructive"
-              disabled={busy || revision === null}
+              disabled={busy || waiting || typeof whole !== "string"}
               onClick={() =>
-                void remove.run({ skill: skill.key, id: skill.id, revision: revision! }).then(
+                changed
+                  ? refuse()
+                  : void remove.run({ skill: skill.key, id: skill.id, revision: whole! }).then(
                   () => navigate.toPluginPanel(PANEL, { subPath: page, replace: true }),
                   (error: unknown) => {
                     setAsking(false);

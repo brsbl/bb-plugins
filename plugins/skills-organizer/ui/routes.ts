@@ -1,5 +1,53 @@
-import { LEVELS, type Level, type Library, type Skill } from "../contract";
+import { LEVELS, type Category, type Level, type Library, type Skill } from "../contract";
 import { LEVEL_TITLES, projectOf, usedBy } from "../library";
+
+export interface Index {
+  category: (id: string) => Category | undefined;
+  /** The project a category is, or is in. */
+  project: (id: string) => Category | null;
+  /** The skills in each category. */
+  inside: (id: string) => readonly Skill[];
+  /** What a project uses, worked out once. */
+  used: (projectId: string) => Record<Level, Skill[]>;
+  uses: (projectId: string, skill: Skill) => boolean;
+}
+
+const indexes = new WeakMap<Library, Index>();
+
+/** What the page looks up again and again, once for each library. */
+export function indexOf(library: Library): Index {
+  const known = indexes.get(library);
+  if (known !== undefined) return known;
+  const byId = new Map(library.categories.map((category) => [category.id, category]));
+  const byCategory = new Map<string, Skill[]>();
+  for (const skill of library.skills) {
+    const here = byCategory.get(skill.categoryId);
+    if (here === undefined) byCategory.set(skill.categoryId, [skill]);
+    else here.push(skill);
+  }
+  const used = new Map<string, { levels: Record<Level, Skill[]>; all: Set<Skill> }>();
+  const usedFor = (projectId: string) => {
+    let found = used.get(projectId);
+    if (found === undefined) {
+      const levels = usedBy(library.categories, library.skills, projectId);
+      used.set(projectId, (found = { levels, all: new Set(Object.values(levels).flat()) }));
+    }
+    return found;
+  };
+  const index: Index = {
+    category: (id) => byId.get(id),
+    project: (id) => {
+      const category = byId.get(id);
+      if (category?.level !== "project") return null;
+      return category.parentId === null ? category : (byId.get(category.parentId) ?? null);
+    },
+    inside: (id) => byCategory.get(id) ?? [],
+    used: (projectId) => usedFor(projectId).levels,
+    uses: (projectId, skill) => usedFor(projectId).all.has(skill),
+  };
+  indexes.set(library, index);
+  return index;
+}
 
 export const PANEL = "library";
 const ROOT = "/plugins/skills-organizer/" + PANEL;
@@ -44,18 +92,18 @@ export const skillHref = (key: string, page: Page = LIBRARY, file?: string) =>
   href(...partsOf(page), "skill", key, ...(file?.split("/") ?? []));
 
 /** The page that a skill opens in: this one when it lists the skill, or else the skill's own. */
-export function pageWith(page: Page, skill: Skill, { categories, skills }: Library, phone: boolean): Page {
-  const own: Page = { kind: "category", id: projectOf(categories, skill.categoryId)?.id ?? skill.categoryId };
+export function pageWith(page: Page, skill: Skill, library: Library, phone: boolean): Page {
+  const index = indexOf(library);
+  const own: Page = { kind: "category", id: index.project(skill.categoryId)?.id ?? skill.categoryId };
   if (page.kind === "library") {
     // On a phone, the library lists only categories.
     if (page.level === null) return phone ? own : page;
-    return categories.find(({ id }) => id === skill.categoryId)?.level === page.level ? page : own;
+    return index.category(skill.categoryId)?.level === page.level ? page : own;
   }
   if (page.id === skill.categoryId) return page;
-  const project = projectOf(categories, page.id);
+  const project = index.project(page.id);
   if (project === null) return own;
-  const used = Object.values(usedBy(categories, skills, project.id));
-  return used.some((some) => some.includes(skill)) ? { kind: "category", id: project.id } : own;
+  return index.uses(project.id, skill) ? { kind: "category", id: project.id } : own;
 }
 
 export interface Crumb {

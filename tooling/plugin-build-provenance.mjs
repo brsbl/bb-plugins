@@ -8,15 +8,24 @@ function compareVersions(left, right) {
   return left.map((part, index) => part - right[index]).find((delta) => delta !== 0) ?? 0;
 }
 
-/** The vendored builders in a directory, oldest first. */
+/**
+ * The vendored builders in a directory, oldest first. `record` is each one's
+ * provenance file as it is, for release records. A builder stamps its own SDK
+ * version into artifacts: its record names it, or else it is the repository's
+ * SDK pin, which the first builder was vendored with.
+ */
 export async function readPluginBuilders(directory) {
+  const pin = JSON.parse(await readFile(new URL("sdk-provenance.json", directory), "utf8"));
+  const pinnedVersion = /^@get-bb\/plugin-sdk@(\d+\.\d+\.\d+)$/.exec(pin.package)?.[1];
   const builders = [];
   for (const file of await readdir(directory)) {
     if (!/^plugin-build-(?:.+-)?provenance\.json$/.test(file)) continue;
     const record = JSON.parse(await readFile(new URL(file, directory), "utf8"));
     const bbVersion = /^bb plugin build@(\d+\.\d+\.\d+)$/.exec(record.builder)?.[1];
     if (bbVersion === undefined) throw new Error(`${file}: vendored plugin builder has no concrete BB version`);
-    builders.push({ ...record, bbVersion });
+    const pluginSdkVersion = record.pluginSdkVersion ?? pinnedVersion;
+    if (pluginSdkVersion === undefined) throw new Error(`${file}: vendored plugin builder has no SDK version`);
+    builders.push({ record, bundle: record.bundle, sha256: record.sha256, bbVersion, pluginSdkVersion });
   }
   if (builders.length === 0) throw new Error("no vendored plugin builder");
   return builders.sort((left, right) => compareVersions(versionOf(left.bbVersion), versionOf(right.bbVersion)));

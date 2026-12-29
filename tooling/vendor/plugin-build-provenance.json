@@ -1,6 +1,5 @@
 {
   "builder": "bb plugin build@0.43.4",
-  "pluginSdkVersion": "0.5.9",
   "sourceRepository": "https://github.com/get-bb/bb",
   "sourceCommit": "9b8c1d3457b00359af206e3fd423fe50520182c2",
   "sourcePath": "packages/plugin-build",
