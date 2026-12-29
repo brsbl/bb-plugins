@@ -3,11 +3,15 @@ import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip";
 
 export const HEADER_ICON_BUTTON_CLASS = [
-  "inline-flex shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:bg-state-hover hover:text-foreground",
-  "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50",
-  "aria-pressed:bg-state-active aria-pressed:text-foreground",
-  "size-7 rounded p-0 [&_[data-icon-root]]:size-4",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center text-[var(--moss-faint)] transition-colors",
+  "hover:bg-[var(--moss-hover)]/40 hover:text-[var(--moss-muted)] data-[state=open]:text-[var(--moss-muted)]",
+  "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-30",
+  "aria-pressed:bg-state-active aria-pressed:text-[var(--moss-ink)]",
+  "size-7 rounded p-0",
 ].join(" ");
+/** Moss draws the panel and history controls at 16px, and the note's actions at 14px. */
+const ICON_SIZE = "[&_svg]:size-3.5 [&_[data-icon-root]]:size-3.5";
+const LARGE_ICON_SIZE = "[&_svg]:size-4 [&_[data-icon-root]]:size-4";
 
 // The SDK's minimum supported icon set has neither the link nor upload glyph.
 export function LinkIcon() {
@@ -26,11 +30,12 @@ export function ShareIcon() {
   );
 }
 
-export function HeaderButton({ icon, label, disabled, pressed, buttonRef, onClick }: {
+export function HeaderButton({ icon, label, disabled, pressed, large, buttonRef, onClick }: {
   icon: string | ReactElement;
   label: string;
   disabled?: boolean;
   pressed?: boolean;
+  large?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
   onClick: () => void;
 }) {
@@ -46,7 +51,7 @@ export function HeaderButton({ icon, label, disabled, pressed, buttonRef, onClic
           // Keep the note selection for Share with Agent.
           onMouseDown={(event) => event.preventDefault()}
           onClick={onClick}
-          className={HEADER_ICON_BUTTON_CLASS}
+          className={HEADER_ICON_BUTTON_CLASS + " " + (large ? LARGE_ICON_SIZE : ICON_SIZE)}
         >
           {typeof icon === "string" ? <Icon name={icon} fallback="MoreHorizontal" className="size-4" aria-hidden /> : icon}
         </button>

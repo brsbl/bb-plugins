@@ -166,6 +166,8 @@ async function noteEntry(directory: string, names: readonly string[], root: stri
   const title = Reflect.get(meta, "title");
   const folderPath = Reflect.get(meta, "folderPath");
   const updatedAt = Reflect.get(meta, "updatedAt");
+  const pinnedAt = Reflect.get(meta, "pinnedAt");
+  const pinned = typeof pinnedAt === "number" && Number.isFinite(pinnedAt) ? pinnedAt : Reflect.get(meta, "pinned") === true ? 0 : undefined;
   if (typeof id !== "string" || id.length === 0 || id.length > 200) return null;
   const path = await noteFileIn(directory, names, id);
   if (path === null) return null;
@@ -176,6 +178,7 @@ async function noteEntry(directory: string, names: readonly string[], root: stri
     path,
     folderPath: typeof folderPath === "string" ? folderPath : parent ? `Notes/${parent}` : "Notes",
     ...(typeof updatedAt === "number" && Number.isFinite(updatedAt) ? { updatedAt } : {}),
+    ...(pinned === undefined ? {} : { pinnedAt: pinned }),
   };
 }
 

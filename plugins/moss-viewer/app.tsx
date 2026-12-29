@@ -32,6 +32,7 @@ import { HeaderButton, HEADER_ICON_BUTTON_CLASS, ShareIcon } from "./header-butt
 import { NoteFind, useNoteFind } from "./note-find";
 import { CopyNoteLink } from "./note-link";
 import { NoteShelf, type NoteListing } from "./note-shelf";
+import { mossColors, MossIcon } from "./moss-style";
 import { formatHomePathForDisplay } from "./lib/utils";
 import {
   assetHref,
@@ -140,30 +141,30 @@ function NoteHeader({ panel, shelf, note, onBack, onForward, status, onShare, pr
   return (
     <TooltipProvider delayDuration={300}>
       <div ref={ref} role="group" aria-label="Note controls"
-        className={"relative flex h-11 shrink-0 items-center whitespace-nowrap border-b border-border bg-[var(--canvas)] text-foreground " +
-          (compact ? "gap-0 px-1" : "gap-1.5 px-3")}>
+        className={"relative flex h-[45px] shrink-0 items-center whitespace-nowrap border-b border-[var(--moss-line)]/30 bg-[var(--canvas)] pb-1 pt-2 text-foreground " +
+          (compact ? "gap-0 px-1" : "gap-1.5 px-4")}>
         {!searchOnly && <>
           {shelf}
-          <div className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg bg-surface-raised-solid px-0.5">
-            <HeaderButton icon="ArrowLeft" label="Go back" disabled={!onBack} onClick={() => onBack?.()} />
-            <HeaderButton icon="ArrowRight" label="Go forward" disabled={!onForward} onClick={() => onForward?.()} />
+          <div className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg bg-[var(--moss-control)]/50 px-0.5">
+            <HeaderButton large icon="ArrowLeft" label="Go back" disabled={!onBack} onClick={() => onBack?.()} />
+            <HeaderButton large icon="ArrowRight" label="Go forward" disabled={!onForward} onClick={() => onForward?.()} />
           </div>
           <nav aria-label="Note location" title={formatHomePathForDisplay(note.path)}
-            className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden px-1 text-xs text-muted-foreground">
-            {folders.length > 0 && showFolders && (
-              <span className="flex min-w-0 max-w-[50%] items-center gap-0.5">
-                <span className="truncate">{folders.join(" › ")}</span>
-                <Icon name="ChevronRight" className="size-3 shrink-0" aria-hidden />
+            className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden px-1 text-xs text-[var(--moss-faint)]">
+            {showFolders && folders.map((folder, index) => (
+              <span key={index} className="flex min-w-0 max-w-40 items-center gap-0.5">
+                <span className="truncate px-0.5 opacity-50">{folder}</span>
+                <MossIcon name="chevronRight" stroke={2} className="size-3 opacity-30" />
               </span>
-            )}
-            <span className="min-w-0 truncate">{title}</span>
+            ))}
+            <span className="min-w-0 truncate opacity-50">{title}</span>
           </nav>
         </>}
         <EditorStatus status={status} />
         {search}
         {!searchOnly && <>
           {!search && <HeaderButton buttonRef={searchButton} icon="Search" label="Search in note" onClick={() => find.setOpen(true)} />}
-          <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border" />
+          <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-[var(--moss-line)]" />
           <CopyNoteLink note={{ title, path: note.path, noteId: note.noteId }} build={build} hostId={note.hostId} />
           <HeaderButton icon={<ShareIcon />} label="Share with Agent" disabled={!onShare} onClick={() => onShare?.()} />
           {preview}
@@ -173,7 +174,7 @@ function NoteHeader({ panel, shelf, note, onBack, onForward, status, onShare, pr
               <TooltipTrigger asChild>
                 <DropdownMenuTrigger asChild>
                   <button type="button" aria-label="More actions" className={HEADER_ICON_BUTTON_CLASS}>
-                    <Icon name="MoreHorizontal" className="size-4 rotate-90" aria-hidden />
+                    <Icon name="MoreHorizontal" className="size-3.5 rotate-90" aria-hidden />
                   </button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
@@ -325,6 +326,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   const navigateRef = useRef(bbNavigate);
   navigateRef.current = bbNavigate;
   const theme = useCodeTheme().mode;
+  const colors = mossColors(theme);
   const notesCache = useRef(new Map<string, { at: number; listed: Promise<NoteListing> }>());
   const [stack, setStack] = useState<{ note: MossNote | null; back: Place[]; forward: Place[] }>({ note: null, back: [], forward: [] });
   const canShare = props.sourceThreadId === undefined || (composer.scope.kind === "thread" && composer.scope.threadId === props.sourceThreadId);
@@ -796,9 +798,9 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   );
 
   return (
-    <div ref={panelRef} className="relative flex h-full min-h-0 flex-1 overflow-hidden">
+    <div ref={panelRef} style={colors} className="relative flex h-full min-h-0 flex-1 overflow-hidden">
       <NoteShelf hostId={note.hostId} activePath={here.path} load={(fresh) => listNotes(note.hostId, fresh)}
-        disabled={reporting} onPick={(entry) => {
+        colors={colors} disabled={reporting} onPick={(entry) => {
           if (entry.path !== here.path) void travel("open", { path: entry.path, noteId: entry.id });
         }}>
         {(shelf) => preview.enabled && note.preview ? (

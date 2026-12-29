@@ -434,7 +434,7 @@ it("encodes a native note marker and escapes the title and pointer", async () =>
   });
 });
 
-interface ShelfNote { id: string; title: string; folderPath: string; path: string; updatedAt?: number }
+interface ShelfNote { id: string; title: string; folderPath: string; path: string; updatedAt?: number; pinnedAt?: number }
 
 async function shelfPanel(width: number, options: { notes?: ShelfNote[]; truncated?: boolean } = {}) {
   const observers: ((entries: unknown[]) => void)[] = [];
@@ -476,7 +476,7 @@ it("slides the note list over a narrow panel and tucks it away once a note is pi
   // The open note's folder starts open; the rest wait, most recently changed first.
   expect(slot.getByRole("button", { name: "Alpha" }).getAttribute("aria-current")).toBe("page");
   expect(slot.queryByRole("button", { name: "Beta" })).toBeNull();
-  expect(Array.from(shelf()!.querySelectorAll("[aria-expanded]"), (el) => el.textContent)).toEqual(["Work1", "Ideas1"]);
+  expect(Array.from(shelf()!.querySelectorAll("[aria-expanded]"), (el) => el.textContent)).toEqual(["Ideas1", "Work1"]);
   await click(/^Work/);
   await click(/^Plans/);
   await click("Beta");
@@ -584,4 +584,40 @@ it("drops a note still being read when a report is started", async () => {
   fireEvent.change(slot.getByRole("textbox"), { target: { value: "Keep me" } });
   await act(async () => { slow.open(); await slow.done; });
   expect((slot.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Keep me");
+});
+
+it("lists pinned notes first, sorts like Moss, and finds a note by its title", async () => {
+  const { slot, click, shelf } = await shelfPanel(1100, { notes: [
+    { id: "A", title: "Alpha", folderPath: "Notes/Ideas", path: "/Moss/Notes/Ideas/Alpha/Alpha.md", updatedAt: 3 },
+    { id: "B", title: "Beta", folderPath: "Notes", path: "/Moss/Notes/Beta/Beta.md", updatedAt: 9, pinnedAt: 1 },
+    { id: "C", title: "Gamma", folderPath: "Notes", path: "/Moss/Notes/Gamma/Gamma.md", updatedAt: 1 },
+    { id: "D", title: "Delta", folderPath: "Notes", path: "/Moss/Notes/Delta/Delta.md", updatedAt: 5 },
+  ] });
+  await click("Show notes");
+  const rows = () => Array.from(shelf()!.querySelectorAll("button[title]"), (el) => el.getAttribute("title"));
+  expect(rows()).toEqual(["Beta", "Ideas", "Alpha", "Delta", "Gamma"]);
+  await click(/^Pinned/);
+  await click(/^Ideas folder/);
+  expect(rows()).toEqual(["Ideas", "Delta", "Gamma"]);
+  await click("Search notes");
+  fireEvent.change(slot.getByRole("textbox", { name: "Search notes" }), { target: { value: "ta" } });
+  expect(rows()).toEqual(["Beta", "Delta"]);
+  fireEvent.keyDown(slot.getByRole("textbox", { name: "Search notes" }), { key: "ArrowDown" });
+  await act(async () => { fireEvent.keyDown(slot.getByRole("textbox", { name: "Search notes" }), { key: "Enter" }); });
+  expect(slot.getByRole("navigation").textContent).toBe("Delta");
+  expect(slot.queryByRole("textbox", { name: "Search notes" })).toBeNull();
+});
+
+it("orders notes and folders by name or by change, and words the time as Moss does", async () => {
+  const { noteTree, changedAgo } = await import("./note-shelf");
+  const at = (title: string, folderPath: string, updatedAt: number) => ({ id: title, title, path: "/" + title, folderPath, updatedAt });
+  const notes = [at("b", "Notes", 1), at("a", "Notes", 2), at("c", "Notes/Old", 1), at("d", "Notes/New/Deep", 9), at("e", "Notes/New", 5)];
+  const names = (tree: ReturnType<typeof noteTree>) => [...tree.folders.map((folder) => folder.name), ...tree.notes.map((note) => note.title)];
+  expect(names(noteTree(notes))).toEqual(["New", "Old", "a", "b"]);
+  expect(names(noteTree(notes, { by: "recent", order: "desc" }))).toEqual(["Old", "New", "b", "a"]);
+  expect(names(noteTree(notes, { by: "az", order: "desc" }))).toEqual(["Old", "New", "b", "a"]);
+  expect(noteTree(notes).folders[0]!.count).toBe(2);
+  const now = 1_800_000_000;
+  expect([5, 60, 3600, 7200, 86400, 45 * 86400, 362 * 86400, 800 * 86400].map((ago) => changedAgo(now - ago, now * 1000)))
+    .toEqual(["Just now", "1 min ago", "1 hour ago", "2 hours ago", "1 day ago", "1 month ago", "1 year ago", "2 years ago"]);
 });

@@ -124,6 +124,8 @@ const note = z.object({
   path: filePath,
   folderPath: z.string(),
   updatedAt: z.number().optional(),
+  /** Set while the note is pinned in Moss, and orders the pinned ones. */
+  pinnedAt: z.number().optional(),
 });
 export type MossNoteEntry = z.infer<typeof note>;
 

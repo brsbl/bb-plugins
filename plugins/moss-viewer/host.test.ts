@@ -109,7 +109,7 @@ it("lists the Markdown file Moss opens when a folder holds more than one, and re
 
 it("lists notes for wiki links by id and title, skipping asset folders and folders without an id", async () => {
   await note("Marketing Calendar", "# Marketing Calendar\n", { id: "cal", title: "Marketing Calendar", folderPath: "Notes", updatedAt: 1790000000 });
-  await note("Archive/Old Post", "# Old Post\n", { id: "old", title: "Old Post" });
+  await note("Archive/Old Post", "# Old Post\n", { id: "old", title: "Old Post", pinned: true, pinnedAt: 1780000000 });
   const decoy = await note("Decoy", "# Decoy\n", { title: "No id" });
   await writeFile(join(decoy.directory, "assets", "meta.json"), JSON.stringify({ id: "asset", title: "Asset" }));
 
@@ -117,7 +117,7 @@ it("lists notes for wiki links by id and title, skipping asset folders and folde
   expect(listed.truncated).toBe(false);
   expect([...listed.notes].sort((left, right) => left.id.localeCompare(right.id))).toEqual([
     { id: "cal", title: "Marketing Calendar", path: join(notes(), "Marketing Calendar", "Marketing Calendar.md"), folderPath: "Notes", updatedAt: 1790000000 },
-    { id: "old", title: "Old Post", path: join(notes(), "Archive", "Old Post", "Old Post.md"), folderPath: "Notes/Archive" },
+    { id: "old", title: "Old Post", path: join(notes(), "Archive", "Old Post", "Old Post.md"), folderPath: "Notes/Archive", pinnedAt: 1780000000 },
   ]);
 });
 
