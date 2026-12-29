@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { experimental_Icon as Icon } from "@get-bb/plugin-sdk/app";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { useIsCompactViewport } from "./components/ui/hooks/use-compact-viewport";
@@ -106,6 +106,7 @@ function NoteList({ load, activePath, disabled, onPick }: {
     return () => { live = false; };
   }, [activePath, attempt]);
 
+  const tree = useMemo(() => noteTree(notes ?? []), [notes]);
   const active = notes?.find((entry) => entry.path === activePath);
   const within = "/" + (active?.folderPath ?? "").replace(/^Notes(?:\/|$)/, "") + "/";
   const isOpen = (path: string) => chosen.get(path) ?? within.startsWith(path + "/");
@@ -124,7 +125,7 @@ function NoteList({ load, activePath, disabled, onPick }: {
   if (notes.length === 0) return <p className="p-3 text-xs text-muted-foreground">No notes yet.</p>;
   return (
     <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-4">
-      <Level folder={noteTree(notes)} activePath={activePath} isOpen={isOpen} disabled={disabled} onPick={onPick}
+      <Level folder={tree} activePath={activePath} isOpen={isOpen} disabled={disabled} onPick={onPick}
         toggle={(path) => setChosen((current) => new Map(current).set(path, !isOpen(path)))} />
     </div>
   );
