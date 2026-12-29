@@ -1,0 +1,48 @@
+{
+  "name": "bb-plugin-moss",
+  "version": "0.1.0",
+  "description": "Open your multiplayer Moss site inside bb, as a page or beside a thread.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": [
+    "dist",
+    "assets",
+    "docs",
+    "skills",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../tooling/build-plugin.mjs",
+    "check": "npm run typecheck && npm run build && npm test",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "bb": ">=0.0.34",
+    "bbPluginSdk": ">=0.6.344"
+  },
+  "bb": {
+    "name": "Moss",
+    "description": "Open your multiplayer Moss site inside bb, as a page or beside a thread.",
+    "branding": {
+      "icon": "EditFile",
+      "logo": {
+        "light": "./assets/moss-sprout.png"
+      }
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx",
+    "skills": [
+      "skills"
+    ]
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "file:./vendor/get-bb-plugin-sdk-0.6.344.tgz",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "jsdom": "^29.1.1",
+    "react": "^19.2.7",
+    "typescript": "^5.7.0",
+    "vitest": "^4.1.8"
+  }
+}

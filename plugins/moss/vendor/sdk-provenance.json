@@ -1,0 +1,10 @@
+{
+  "package": "@get-bb/plugin-sdk@0.6.344",
+  "registryTarball": "https://registry.npmjs.org/@get-bb/plugin-sdk/-/plugin-sdk-0.6.344.tgz",
+  "registryIntegrity": "sha512-RSLVrh658qfA59mCMBdOkT6f5/sW7vZrfCb6zRysAlHE0cYSgs/58bUrjWUB+gbTBz7rv7MgEPIfranJdcn1gQ==",
+  "registryShasum": "aa42aa6ceb837d7c3308a92d1a5972aaf357ecb2",
+  "sourceRepository": "https://github.com/get-bb/bb",
+  "sourcePath": "packages/plugin-sdk",
+  "archive": "get-bb-plugin-sdk-0.6.344.tgz",
+  "sha256": "842d475d3ecd5bb99860c0c94effc922ba8b5b2397b4c7eaae5936c541b8b419"
+}
