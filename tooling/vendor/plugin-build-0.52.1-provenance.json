@@ -1,0 +1,10 @@
+{
+  "builder": "bb plugin build@0.52.1",
+  "pluginSdkVersion": "0.6.343",
+  "sourceRepository": "https://github.com/get-bb/bb",
+  "sourceCommit": "8b6398322aae9072ed6bb0588a75f37e46856880",
+  "sourcePath": "packages/plugin-build",
+  "buildCommand": "(cd packages/process-utils && node scripts/generate-profile-worker.mjs) && (cd packages/plugin-build && npm run generate) && pnpm exec esbuild packages/plugin-build/src/index.ts --bundle --platform=node --format=esm --define:import.meta.resolve=undefined '--banner:js=import { createRequire as __createRequire } from \"node:module\"; const require = __createRequire(import.meta.url);'",
+  "bundle": "bb-plugin-build-0.52.1.mjs",
+  "sha256": "34eed5febdb3bae925955b4784ae1eacf45cfe28ee7296068a8073c429e3431b"
+}

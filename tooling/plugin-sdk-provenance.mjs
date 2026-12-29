@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { pluginBuilderFor } from "./plugin-build-provenance.mjs";
+
 const provenance = JSON.parse(
   await readFile(
     new URL("./vendor/sdk-provenance.json", import.meta.url),
@@ -29,14 +31,16 @@ export const allowedPluginSdkPins = JSON.parse(
 );
 
 // A plugin that needs a newer SDK than the repository pin carries its own
-// archive and provenance under vendor/; every other plugin uses the shared pin.
+// archive and provenance under vendor/; every other plugin uses its builder's.
 export async function pluginSdkFor(pluginDirectory) {
   const record = await readFile(
     resolve(pluginDirectory, "vendor/sdk-provenance.json"),
     "utf8",
   ).then(JSON.parse, () => null);
   if (record === null) {
-    return { version: pluginSdkVersion, archive: pluginSdkArchive, pinned: null };
+    const manifest = JSON.parse(await readFile(resolve(pluginDirectory, "package.json"), "utf8"));
+    const version = pluginBuilderFor(manifest).pluginSdkVersion;
+    return { version, archive: version === pluginSdkVersion ? pluginSdkArchive : null, pinned: null };
   }
   const version = /^@get-bb\/plugin-sdk@(\d+\.\d+\.\d+)$/.exec(
     record.package,

@@ -5,12 +5,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { readPluginWorkspaces } from "./plugin-workspaces.mjs";
-import { pluginBuildBbVersion } from "./plugin-build-provenance.mjs";
-import {
-  pluginSdkFor,
-  pluginSdkVersion,
-  sdkRangeIncludesVersion,
-} from "./plugin-sdk-provenance.mjs";
+import { pluginBuilderFor } from "./plugin-build-provenance.mjs";
+import { pluginSdkFor, sdkRangeIncludesVersion } from "./plugin-sdk-provenance.mjs";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -32,7 +28,7 @@ function expectedPluginId(packageName) {
   return packageName.slice("bb-plugin-".length);
 }
 
-async function validateMetadata(path, manifest, id, bbVersion) {
+async function validateMetadata(path, manifest, id, { bbVersion, pluginSdkVersion }) {
   const metadata = await readJson(path);
   const expected = {
     artifactFormatVersion: 1,
@@ -215,7 +211,7 @@ export async function validatePluginArtifacts(pluginDirectory, options = {}) {
   const directory = resolve(pluginDirectory);
   const manifest = await readJson(resolve(directory, "package.json"));
   const id = expectedPluginId(manifest.name);
-  const buildBbVersion = options.buildBbVersion ?? pluginBuildBbVersion;
+  const builder = pluginBuilderFor(manifest);
 
   if (options.expectedId && id !== options.expectedId) {
     throw new Error(`${directory}: expected plugin id ${options.expectedId}`);
@@ -237,7 +233,7 @@ export async function validatePluginArtifacts(pluginDirectory, options = {}) {
     resolve(directory, "dist/server.meta.json"),
     manifest,
     id,
-    buildBbVersion,
+    builder,
   );
 
   if (manifest.bb.app) {
@@ -246,7 +242,7 @@ export async function validatePluginArtifacts(pluginDirectory, options = {}) {
       resolve(directory, "dist/app.meta.json"),
       manifest,
       id,
-      buildBbVersion,
+      builder,
     );
     if (normalizePackagePath(manifest.bb.app) === "dist/install-app.mjs") {
       const [entry, builtCss, releaseCss] = await Promise.all([
@@ -266,7 +262,7 @@ export async function validatePluginArtifacts(pluginDirectory, options = {}) {
 
   if (manifest.bb.host) {
     await requireNonEmpty(resolve(directory, "dist/host.js"));
-    await validateMetadata(resolve(directory, "dist/host.meta.json"), manifest, id, buildBbVersion);
+    await validateMetadata(resolve(directory, "dist/host.meta.json"), manifest, id, builder);
   }
 
   const files = packedFiles(directory);
