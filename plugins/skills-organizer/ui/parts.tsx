@@ -8,8 +8,17 @@ import { useSkillDrag } from "./drag";
 import { categoryHref, skillHref } from "./routes";
 import { setClosed, useUi } from "./store";
 
-/** The project whose page this is, so that a skill opened from it leads back to it. */
-export const FromProject = createContext<string | null>(null);
+/** The category whose page this is, so that a skill opens in it. */
+export const InCategory = createContext<string | null>(null);
+
+/** The skill that is open in this page. */
+export const Opened = createContext<{
+  key: string;
+  /** The page without it. */
+  href: string;
+  /** What to show under its name, when there is no room beside the list. */
+  inside: { tools: ReactNode; text: ReactNode } | null;
+} | null>(null);
 
 export const FOCUS = "rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring";
 /** What a skill is held over. */
@@ -53,14 +62,20 @@ export function Fold({
     <section
       aria-label={label}
       data-skill-target={target}
-      className={cn("grid grid-cols-[var(--label)_minmax(0,1fr)] items-start", className, over && "-mx-2 rounded-md bg-accent px-2")}
+      className={cn(
+        "grid grid-cols-[var(--label)_minmax(0,1fr)] items-start",
+        // Beside an open skill there is room for two columns, not three.
+        size === "level" && "group-data-[beside=true]/list:grid-cols-1",
+        className,
+        over && "-mx-2 rounded-md bg-accent px-2",
+      )}
     >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setClosed([id], open)}
         className={cn(
-          "flex min-h-7 min-w-0 cursor-pointer items-center gap-1.5 text-left font-semibold max-md:min-h-[2.625rem]",
+          "relative z-20 flex min-h-7 min-w-0 cursor-pointer items-center gap-1.5 text-left font-semibold max-md:min-h-[2.625rem]",
           size === "level" ? "text-base" : "text-sm max-md:text-base",
           FOCUS,
         )}
@@ -74,28 +89,45 @@ export function Fold({
 }
 
 export function SkillLink({ skill, title }: { skill: Skill; title: string }) {
-  const drag = useSkillDrag<HTMLLIElement>(skill.key);
-  const from = useContext(FromProject);
+  const drag = useSkillDrag<HTMLDivElement>(skill.key);
+  const category = useContext(InCategory);
+  const opened = useContext(Opened);
   const lifted = useUi((ui) => ui.drag?.key === skill.key);
+  const here = opened?.key === skill.key;
+  const inside = here ? opened.inside : null;
   return (
-    <li ref={drag} className={cn("min-w-0 select-none [-webkit-touch-callout:none]", lifted && "opacity-30")}>
-      <UrlLink
-        href={skillHref(skill.key, from)}
-        draggable={false}
-        className={cn(
-          "flex min-h-7 items-center text-sm text-foreground/80 no-underline hover:text-foreground max-md:min-h-[2.625rem] max-md:text-base",
-          FOCUS,
-        )}
-      >
-        <span className="min-w-0 [overflow-wrap:anywhere] max-md:leading-snug">{title}</span>
-      </UrlLink>
+    <li data-skill className={cn("min-w-0", inside !== null && "col-span-full")}>
+      {/* The name stays in sight while you read, to close the skill from anywhere. */}
+      <div className={cn(
+          "flex items-center",
+          inside !== null && "sticky top-0 z-10 -ml-[calc(var(--label)+0.5rem)] -mr-2 rounded-md bg-accent pl-[calc(var(--label)+0.5rem)] pr-2",
+        )}>
+        <div ref={drag} className={cn("min-w-0 flex-1 select-none [-webkit-touch-callout:none]", lifted && "opacity-30")}>
+          <UrlLink
+            href={inside === null ? skillHref(skill.key, category) : opened!.href}
+            draggable={false}
+            aria-current={here ? "page" : undefined}
+            aria-expanded={inside === null ? undefined : true}
+            className={cn(
+              "flex min-h-7 items-center text-sm text-foreground/80 no-underline hover:text-foreground max-md:min-h-[2.625rem] max-md:text-base",
+              here && "font-semibold text-foreground",
+              here && inside === null && "-mx-2 bg-accent px-2",
+              FOCUS,
+            )}
+          >
+            <span className="min-w-0 [overflow-wrap:anywhere] max-md:leading-snug">{title}</span>
+          </UrlLink>
+        </div>
+        {inside !== null ? <div className="-my-1">{inside.tools}</div> : null}
+      </div>
+      {inside !== null ? <div className="-ml-[var(--label)] mb-2 border-b border-border pb-6">{inside.text}</div> : null}
     </li>
   );
 }
 
 export function SkillGrid({ skills, title }: { skills: readonly Skill[]; title: (skill: Skill) => string }) {
   return (
-    <ul className="grid gap-x-4 md:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]">
+    <ul className="grid gap-x-4 md:grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))]">
       {skills.map((skill) => (
         <SkillLink key={skill.key} skill={skill} title={title(skill)} />
       ))}

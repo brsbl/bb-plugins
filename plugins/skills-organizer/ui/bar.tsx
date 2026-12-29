@@ -11,12 +11,12 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { LEVELS, SkillsOrganizer, type Category, type Level, type Library, type Skill } from "../contract";
 import { childrenOf, projectOf } from "../library";
-import { message, useLibrary, useTitle } from "./actions";
+import { message, useLibrary, useRoute } from "./actions";
 import { FOCUS } from "./parts";
-import { PANEL, crumbsFor, parseRoute, type Crumb, type Route } from "./routes";
+import { PANEL, crumbsFor, type Crumb, type Page } from "./routes";
 import { setClosed, setUi, useIsPhone, useUi } from "./store";
 
-const ICON_BUTTON = "size-8 text-muted-foreground hover:text-foreground max-md:size-10";
+export const ICON_BUTTON = "size-8 text-muted-foreground hover:text-foreground max-md:size-10";
 
 let pen: CanvasRenderingContext2D | null = null;
 function textWidth(text: string): number {
@@ -38,11 +38,9 @@ function fit(crumbs: Crumb[], buttons: number): Crumb[] {
 
 export function Crumbs({ subPath }: NavPanelProps) {
   const library = useLibrary().data;
-  const title = useTitle(library);
   const phone = useIsPhone();
-  const route = parseRoute(subPath);
-  const all = crumbsFor(route, library, title);
-  const crumbs = phone ? fit(all, route.kind === "skill" ? 1 : 3) : all;
+  const all = crumbsFor(useRoute(subPath, library), library);
+  const crumbs = phone ? fit(all, 3) : all;
   return (
     <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
       <ol className="flex min-w-0 items-center text-sm max-md:text-base">
@@ -68,11 +66,10 @@ export function Crumbs({ subPath }: NavPanelProps) {
 }
 
 /** What can be closed on the page you are on. */
-function foldsOn(route: Route, library: Library, phone: boolean): string[] {
+function foldsOn(page: Page, library: Library, phone: boolean): string[] {
   const levels = (scope: string) => LEVELS.map((level) => scope + ":" + level);
-  if (route.kind === "library") return phone ? levels("library") : [...levels("library"), ...levels("all")];
-  if (route.kind === "skill") return phone ? [] : levels("library");
-  const category = library.categories.find(({ id }) => id === route.id);
+  if (page.kind === "library") return phone ? levels("library") : [...levels("library"), ...levels("all")];
+  const category = library.categories.find(({ id }) => id === page.id);
   const project = category === undefined ? null : projectOf(library.categories, category.id);
   const groups = [
     ...childrenOf(library.categories, "core"),
@@ -125,7 +122,8 @@ const editPrompt = ({ name, id, filePath, projectId, inCode }: Skill) =>
   "Edit the bb skill " + JSON.stringify(name) + " (ID " + id + ") at " + filePath + ". Inspect it with bb skill show " + id + " --json" +
   (inCode ? " --project " + projectId : "") + " and pass that revision to bb skill update when saving. I want to ";
 
-function SkillMenu({ skill, title, level, from }: { skill: Skill; title: string; level: Level | undefined; from: string | null }) {
+/** `page` is where to go when the skill is deleted. */
+export function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string; level: Level | undefined; page: string }) {
   const organizer = useService(SkillsOrganizer);
   const composer = useService(Composer);
   const navigate = useService(Navigate);
@@ -181,7 +179,7 @@ function SkillMenu({ skill, title, level, from }: { skill: Skill; title: string;
               disabled={busy}
               onClick={() =>
                 void remove.run({ skill: skill.key, id: skill.id }).then(
-                  () => navigate.toPluginPanel(PANEL, { subPath: "in/" + (from ?? skill.categoryId), replace: true }),
+                  () => navigate.toPluginPanel(PANEL, { subPath: page, replace: true }),
                   (error: unknown) => {
                     setAsking(false);
                     toast.error(message(error));
@@ -200,15 +198,13 @@ function SkillMenu({ skill, title, level, from }: { skill: Skill; title: string;
 
 export function Tools({ subPath }: NavPanelProps) {
   const library = useLibrary().data;
-  const title = useTitle(library);
   const phone = useIsPhone();
   const closed = useUi((ui) => ui.closed);
+  const route = useRoute(subPath, library);
   if (library === undefined) return null;
-  const route = parseRoute(subPath);
   const folds = foldsOn(route, library, phone);
   const open = folds.some((key) => !closed.includes(key));
   const category = route.kind === "category" ? library.categories.find(({ id }) => id === route.id) : undefined;
-  const skill = route.kind === "skill" ? library.skills.find(({ key }) => key === route.key) : undefined;
   return (
     <div className="flex shrink-0 items-center">
       {folds.length > 0 ? (
@@ -218,11 +214,9 @@ export function Tools({ subPath }: NavPanelProps) {
           </svg>
         </Button>
       ) : null}
-      {phone && skill !== undefined ? null : (
-        <Button variant="ghost" size="icon" data-opener="search" className={ICON_BUTTON} aria-label="Search" onClick={() => setUi({ dialog: { kind: "search" } })}>
-          <Icon name="Search" className="size-4" />
-        </Button>
-      )}
+      <Button variant="ghost" size="icon" data-opener="search" className={ICON_BUTTON} aria-label="Search" onClick={() => setUi({ dialog: { kind: "search" } })}>
+        <Icon name="Search" className="size-4" />
+      </Button>
       {phone && route.kind !== "library" ? null : (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -237,14 +231,6 @@ export function Tools({ subPath }: NavPanelProps) {
         </DropdownMenu>
       )}
       {category !== undefined ? <CategoryMenu category={category} hasGroups={childrenOf(library.categories, "project", category.id).length > 0} /> : null}
-      {skill !== undefined && route.kind === "skill" ? (
-        <SkillMenu
-          skill={skill}
-          title={title(skill)}
-          level={library.categories.find(({ id }) => id === skill.categoryId)?.level}
-          from={route.from}
-        />
-      ) : null}
     </div>
   );
 }

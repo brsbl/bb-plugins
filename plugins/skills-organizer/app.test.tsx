@@ -205,22 +205,38 @@ async function open(subPath: (library: Library) => string, phone = false) {
   return { ...started, page };
 }
 
-it("reads a skill and its other files", async () => {
-  const { bb, page } = await open(() => "skill/drum-notes");
-  await page.findByRole("heading", { name: "Drum notes" });
-  await page.findByText(/Text of SKILL.md/u);
+it("opens a skill beside the list that it was opened in", async () => {
+  const { bb, page, organizer } = await open((library) => "in/" + library.categories.find(({ name }) => name === "Moss")!.id + "/skill/build");
+  const moss = (await organizer.library()).categories.find(({ name }) => name === "Moss")!;
+  const reader = within(await page.findByRole("article", { name: "Build" }));
+  await reader.findByRole("heading", { name: "Build" });
+  await reader.findByText(/Text of SKILL.md/u);
   expect(page.queryByText(/name: x/u)).toBeNull();
-  await page.findByRole("link", { name: "references/more.md" });
+  expect(reader.getByRole("link", { name: "references/more.md" }).getAttribute("href")).toContain("/in/" + moss.id + "/skill/build/");
+  for (const level of ["Core", "Discipline", "Project"]) page.getByRole("region", { name: level });
+  expect(page.getByRole("link", { name: "Build" }).getAttribute("aria-current")).toBe("page");
+  expect(page.getByRole("link", { name: "Release" }).getAttribute("href")).toContain("/in/" + moss.id + "/skill/");
+  expect(page.getByRole("link", { name: "Close Build" }).getAttribute("href")).toMatch(new RegExp("/in/" + moss.id + "$", "u"));
   await bb.stop();
 });
 
-it("leads back to the project that a skill was opened in", async () => {
-  const { bb, page, organizer } = await open((library) => "in/" + library.categories.find(({ name }) => name === "Moss")!.id + "/skill/build", true);
-  await page.findByRole("heading", { name: "Build" });
-  const moss = (await organizer.library()).categories.find(({ name }) => name === "Moss")!;
+it("opens a skill under its name on a phone, and keeps the tabs and the other skills", async () => {
+  const { bb, page } = await open((library) => "in/" + library.categories.find(({ name }) => name === "Moss")!.id + "/skill/build", true);
+  await page.findByText(/Text of SKILL.md/u);
+  expect(page.getByRole("tab", { name: "Core" }).getAttribute("aria-selected")).toBe("true");
+  page.getByRole("link", { name: "Drum notes" });
+  const name = page.getByRole("link", { name: "Build" });
+  expect(name.closest("li")!.textContent).toContain("Text of SKILL.md");
+  for (const close of [name, page.getByRole("link", { name: "Close Build" })]) expect(close.getAttribute("href")).toMatch(/\/in\/[^/]+$/u);
   const crumbs = within(page.getByRole("navigation", { name: "Breadcrumb" })).getAllByRole("link");
-  expect(crumbs.map((link) => link.textContent)).toEqual(["Skills", "Project", "Moss", "General"]);
-  expect(crumbs[2]!.getAttribute("href")).toContain("/in/" + moss.id);
+  expect(crumbs.map((link) => link.textContent)).toEqual(["Skills", "Project", "Moss"]);
+  await bb.stop();
+});
+
+it("opens a skill in its own category when the page doesn't list it", async () => {
+  const { bb, page } = await open(() => "skill/release@moss", true);
+  await page.findByText(/Text of SKILL.md/u);
+  expect(page.getByRole("tab", { name: "Project" }).getAttribute("aria-selected")).toBe("true");
   await bb.stop();
 });
 
@@ -257,7 +273,7 @@ it("leads to a group that has no skills yet", async () => {
 
 it("moves a held skill only when the finger goes to a category", async () => {
   const { bb, page, now } = await open((library) => "in/" + library.categories.find(({ name }) => name === "Moss")!.id, true);
-  const row = (await page.findByRole("link", { name: "Release" })).closest("li")!;
+  const row = await page.findByRole("link", { name: "Release" });
   let under: Element | null = null;
   document.elementFromPoint = () => under;
   const at = (x: number) => ({ touches: [{ clientX: x, clientY: 0 }] });

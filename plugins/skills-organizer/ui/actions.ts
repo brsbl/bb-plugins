@@ -2,7 +2,9 @@ import { useCallback } from "react";
 import { useMutation, useObserve, useService } from "@get-bb/plugin/app";
 import { toast } from "sonner";
 import { SkillsOrganizer, type Category, type Library, type Skill } from "../contract";
-import { childrenOf, placeSkills, projectOf, setUse, titleOf } from "../library";
+import { childrenOf, placeSkills, projectOf, setUse, titleOf, usedBy } from "../library";
+import { parseRoute, type Route } from "./routes";
+import { useIsPhone } from "./store";
 
 export function useLibrary() {
   return useObserve(useService(SkillsOrganizer).library());
@@ -34,6 +36,24 @@ function titlesIn(library: Library): Map<string, string> {
 export function useTitle(library: Library | undefined): (skill: Skill) => string {
   const titles = library === undefined ? undefined : titlesIn(library);
   return useCallback((skill) => titles?.get(skill.key) ?? skill.name, [titles]);
+}
+
+/** What to show. A skill always opens in a page that lists it, so another page gives way to the skill's own category. */
+export function useRoute(subPath: string, library: Library | undefined): Route {
+  const phone = useIsPhone();
+  const route = parseRoute(subPath);
+  const skill = library?.skills.find(({ key }) => key === route.open?.key);
+  if (library === undefined || skill === undefined) return route;
+  const { categories, skills } = library;
+  const projectId = (id: string) => projectOf(categories, id)?.id;
+  // On a phone, the library lists only categories.
+  if (route.kind === "library" && !phone) return route;
+  if (route.kind === "category") {
+    const project = projectId(route.id);
+    const listed = project === undefined ? [skill.categoryId === route.id] : Object.values(usedBy(categories, skills, project)).map((used) => used.includes(skill));
+    if (listed.includes(true)) return route;
+  }
+  return { kind: "category", id: projectId(skill.categoryId) ?? skill.categoryId, part: null, open: route.open };
 }
 
 /** Show a change at once; the server's answer replaces it. */
