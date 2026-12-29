@@ -152,12 +152,14 @@ export function NoteShelf({ panel, hostId, activePath, load, disabled, onPick, c
     try { return window.localStorage.getItem(OPEN_KEY) === "1"; } catch { return false; }
   });
   const [over, setOver] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   const open = !phone && (docked ? kept : over);
 
   useLayoutEffect(() => {
-    const element = panel.current;
+    // The panel's own ref is not attached yet when this first runs.
+    const element = body.current?.parentElement;
     if (!element) return;
     const measure = (width: number) => {
       setDocked(width >= DOCK_WIDTH);
@@ -167,7 +169,7 @@ export function NoteShelf({ panel, hostId, activePath, load, disabled, onPick, c
     const observer = new ResizeObserver(([entry]) => { if (entry) measure(entry.contentRect.width); });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [panel]);
+  }, []);
 
   const set = (next: boolean) => {
     refocus.current = true;
@@ -204,7 +206,7 @@ export function NoteShelf({ panel, hostId, activePath, load, disabled, onPick, c
         }} />
       </aside>
     )}
-    <div key="note" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+    <div key="note" ref={body} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       {children(open || phone ? null : <HeaderButton buttonRef={button} icon="PanelLeft" label="Show notes" onClick={() => set(true)} />)}
     </div>
   </>;
