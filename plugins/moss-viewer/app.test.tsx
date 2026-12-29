@@ -476,7 +476,7 @@ it("slides the note list over a narrow panel and tucks it away once a note is pi
   // The open note's folder starts open; the rest wait, most recently changed first.
   expect(slot.getByRole("button", { name: "Alpha" }).getAttribute("aria-current")).toBe("page");
   expect(slot.queryByRole("button", { name: "Beta" })).toBeNull();
-  expect(Array.from(shelf()!.querySelectorAll("[aria-expanded]"), (el) => el.textContent)).toEqual(["Ideas1", "Work1"]);
+  expect(Array.from(shelf()!.querySelectorAll("[aria-expanded]:not([aria-haspopup])"), (el) => el.textContent)).toEqual(["Ideas1", "Work1"]);
   await click(/^Work/);
   await click(/^Plans/);
   await click("Beta");
