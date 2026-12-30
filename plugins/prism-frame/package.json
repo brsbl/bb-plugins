@@ -21,6 +21,7 @@
   "devDependencies": {
     "@get-bb/plugin-sdk": "file:./vendor/get-bb-plugin-sdk-0.6.37.tgz",
     "@types/react": "^19.0.0",
+    "jsdom": "^29.0.1",
     "react": "^19.0.0",
     "typescript": "^5.7.0"
   },
@@ -36,7 +37,7 @@
   "scripts": {
     "build": "node ../../tooling/build-plugin.mjs",
     "check": "npm run typecheck && npm run build && npm test",
-    "test": "node --experimental-strip-types --test colors.test.mjs",
+    "test": "node --experimental-strip-types --test colors.test.mjs surfaces.test.mjs",
     "typecheck": "tsc --noEmit"
   }
 }

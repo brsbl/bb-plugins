@@ -1,13 +1,8 @@
 import { css, derive, themeReader, type Derived } from "./colors.js";
 import { createRenderer } from "./renderer.js";
+import { findSurfaces, FRAME, SURFACE_HOOKS } from "./surfaces.js";
 
 export interface Options { pills: boolean; speed: number; strength: number }
-const FRAME = '.group\\/sidebar-wrapper';
-const RAIL = '[data-testid="app-nav-rail"]';
-// The framed shell is already behind the rail, Settings cell and rounded cards.
-// Without a frame (phones and browser windows), Settings sits in its own cell below the rail, so it needs a surface too.
-const SETTINGS_CELL = `[data-testid="sidebar-navigation-rail"]:has(${RAIL}):not([data-framed] *) ~ .bg-surface-recessed`;
-const SURFACES = `${FRAME}[data-framed], ${RAIL}:not([data-framed] *), ${SETTINGS_CELL}`;
 const gradient = (colors: Derived["palette"]) => `linear-gradient(120deg, ${colors.map(css).join(", ")})`;
 
 export function mountFrame(options: Options) {
@@ -35,7 +30,6 @@ export function mountFrame(options: Options) {
     if (!last || now - last >= 1000 / 30) {
       if (last && !reduced.matches) elapsed += Math.min(0.1, (now - last) / 1000) * options.speed;
       last = now;
-      // The rail's layer fills its taller parent, so measure the layer to keep neighbouring surfaces continuous.
       const bounds = shown.map(([, surface]) => ({ surface, rect: surface.layer.getBoundingClientRect() }));
       const area = bounds.reduce((sum, { rect }) => sum + rect.width * rect.height, 0);
       const scale = Math.min(devicePixelRatio || 1, 1, Math.sqrt(900000 / Math.max(1, area)));
@@ -49,15 +43,16 @@ export function mountFrame(options: Options) {
   const schedule = () => { stop(); if (!disposed && !document.hidden) raf = requestAnimationFrame(draw); };
   const resize = new ResizeObserver(schedule);
   const attach = () => {
+    const found = findSurfaces(document);
     for (const [target, surface] of surfaces) {
-      if (!target.isConnected || !surface.layer.isConnected || !target.matches(SURFACES)) {
+      if (!target.isConnected || !surface.layer.isConnected || target.dataset.prismFrame !== found.get(target)) {
         surface.dispose();
         surfaces.delete(target);
       }
     }
-    for (const target of document.querySelectorAll(SURFACES)) {
+    for (const [target, kind] of found) {
       if (!(target instanceof HTMLElement) || surfaces.has(target)) continue;
-      target.setAttribute("data-prism-frame", "");
+      target.dataset.prismFrame = kind;
       const layer = document.createElement("div");
       layer.dataset.prismFrameLayer = "";
       layer.setAttribute("aria-hidden", "true");
@@ -118,10 +113,15 @@ export function mountFrame(options: Options) {
     ` : "";
     const next = `
       html body [data-prism-frame] { isolation: isolate; background: transparent; }
-      html body ${FRAME}[data-prism-frame], html body .bg-surface-recessed[data-prism-frame] { position: relative; }
+      html body ${FRAME}[data-prism-frame], html body [data-prism-frame="column"] { position: relative; }
+      html body [data-prism-frame="column"] > .bg-surface-recessed { background: transparent; }
       [data-prism-frame-layer] {
         position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; overflow: hidden;
         background: ${gradient(theme.palette)};
+      }
+      /* The grid's first column, both rows; the rail and Settings reach past the grid into the safe areas. */
+      [data-prism-frame="column"] > [data-prism-frame-layer] {
+        grid-area: 1 / 1 / -1 / 2; inset-block: calc(-1 * env(safe-area-inset-top)) calc(-1 * env(safe-area-inset-bottom));
       }
       [data-prism-frame-canvas] { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       ${pillStyles}
@@ -139,7 +139,7 @@ export function mountFrame(options: Options) {
   colorsObserver.observe(document.head,{ childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:["href","media","disabled"] });
   const layoutObserver = new MutationObserver(records => {
     if (records.some(record => record.type === "attributes" || [...record.addedNodes, ...record.removedNodes].some(node =>
-      node instanceof Element && (node.matches(SURFACES) || node.querySelector(SURFACES) || node.hasAttribute("data-prism-frame-layer"))
+      node instanceof Element && (node.matches(SURFACE_HOOKS) || node.querySelector(SURFACE_HOOKS) || node.hasAttribute("data-prism-frame-layer"))
     ))) refresh();
   });
   const root = document.getElementById("root") ?? document.body;
