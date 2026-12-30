@@ -13,11 +13,8 @@ folder, and the folder says which projects use it.
 
 ## Install
 
-From this repository:
-
 ```bash
-npm ci
-bb plugin install "path:$PWD/plugins/skills-organizer" --yes
+bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/skills-organizer --yes
 ```
 
 Both this plugin and bb's own Skills plugin can stay on. To use only this one, let

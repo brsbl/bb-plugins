@@ -24,6 +24,10 @@
       "source": "./plugins/open-in-moss"
     },
     {
+      "name": "skills-organizer",
+      "source": "./plugins/skills-organizer"
+    },
+    {
       "name": "url-pills",
       "source": "./plugins/url-pills"
     }
