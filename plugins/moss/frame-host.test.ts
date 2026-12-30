@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FRAME_ALLOW, FRAME_SANDBOX, MossFrameHost, SLOW_LOAD_MS } from "./frame-host";
+import { FRAME_ALLOW, FRAME_SANDBOX, keyboardCover, MossFrameHost, SLOW_LOAD_MS } from "./frame-host";
 
 let frames: FrameRequestCallback[] = [];
 const originalRequestAnimationFrame = window.requestAnimationFrame;
@@ -352,5 +352,143 @@ describe("MossFrameHost", () => {
     host.stop();
     expect(document.querySelector("iframe")).toBeNull();
     expect(document.querySelector("[data-moss-frame]")).toBeNull();
+  });
+});
+
+/** bb's visual viewport, which the test moves as a phone keyboard opens, pans, closes or the phone turns. */
+class FakeViewport extends EventTarget {
+  height = 800;
+  offsetTop = 0;
+  scale = 1;
+  set(next: { height?: number; offsetTop?: number; scale?: number }, type: "resize" | "scroll" = "resize"): void {
+    Object.assign(this, next);
+    this.dispatchEvent(new Event(type));
+  }
+}
+
+describe("MossFrameHost with a phone keyboard", () => {
+  let host: MossFrameHost;
+  let visual: FakeViewport;
+  const layout = (height: number) => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+    Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: height });
+  };
+
+  beforeEach(() => {
+    frames = [];
+    window.requestAnimationFrame = (callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    };
+    window.cancelAnimationFrame = () => {
+      frames = [];
+    };
+    visual = new FakeViewport();
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: visual });
+    layout(800);
+    host = new MossFrameHost();
+    host.setOrigin("https://moss.test");
+  });
+
+  afterEach(() => {
+    host.stop();
+    document.body.replaceChildren();
+    window.requestAnimationFrame = originalRequestAnimationFrame;
+    window.cancelAnimationFrame = originalCancelAnimationFrame;
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: undefined });
+  });
+
+  it("measures the keyboard below the visual viewport, and holds it through a pinch zoom", () => {
+    expect(keyboardCover(window)).toBe(0);
+    visual.height = 500;
+    expect(keyboardCover(window)).toBe(300);
+    visual.offsetTop = 100;
+    expect(keyboardCover(window)).toBe(200);
+    Object.assign(visual, { scale: 2, height: 250 });
+    expect(keyboardCover(window, 300)).toBe(300);
+    expect(keyboardCover(window)).toBe(0);
+  });
+
+  it("stops the frame's bottom above the keyboard, follows a pan, and restores it on dismissal, never reloading", () => {
+    host.registerSlot(slot({ left: 0, top: 50, width: 390, height: 750 }));
+    runFrames();
+    const frame = host.frameElement;
+    const src = frame?.src;
+    expect(container().style.height).toBe("750px");
+    visual.set({ height: 500 });
+    runFrames();
+    expect(container().style.top).toBe("50px");
+    expect(container().style.height).toBe("450px");
+    visual.set({ offsetTop: 100 }, "scroll");
+    runFrames();
+    expect(container().style.height).toBe("550px");
+    visual.set({ height: 800, offsetTop: 0 });
+    runFrames();
+    expect(container().style.height).toBe("750px");
+    expect(host.frameElement).toBe(frame);
+    expect(frame?.src).toBe(src);
+    expect(document.querySelectorAll("iframe")).toHaveLength(1);
+  });
+
+  it("follows a turn of the phone with the keyboard up, and back", () => {
+    const rect = { left: 0, top: 0, width: 390, height: 800 };
+    host.registerSlot(slot(rect));
+    runFrames();
+    visual.set({ height: 500 });
+    runFrames();
+    expect(container().style.height).toBe("500px");
+    layout(390);
+    Object.assign(rect, { width: 800, height: 390 });
+    visual.set({ height: 190 });
+    runFrames();
+    expect(container().style.width).toBe("800px");
+    expect(container().style.height).toBe("190px");
+    layout(800);
+    Object.assign(rect, { width: 390, height: 800 });
+    visual.set({ height: 800 });
+    runFrames();
+    expect(container().style.height).toBe("800px");
+  });
+
+  it("keeps the frame's bottom above the keyboard through a pinch zoom", () => {
+    host.registerSlot(slot({ left: 0, top: 0, width: 390, height: 800 }));
+    runFrames();
+    visual.set({ height: 500 });
+    runFrames();
+    visual.set({ height: 250, scale: 2 });
+    runFrames();
+    expect(container().style.height).toBe("500px");
+  });
+
+  it("leaves a frame that ends above the keyboard as it is", () => {
+    host.registerSlot(slot({ left: 0, top: 0, width: 390, height: 300 }));
+    runFrames();
+    visual.set({ height: 500 });
+    runFrames();
+    expect(container().style.height).toBe("300px");
+  });
+
+  it("is full height again in a tab that mounts after the keyboard went away", () => {
+    const first = host.registerSlot(slot({ left: 0, top: 0, width: 390, height: 800 }));
+    runFrames();
+    visual.set({ height: 500 });
+    runFrames();
+    host.unregisterSlot(first);
+    runFrames(30);
+    visual.set({ height: 800 });
+    host.registerSlot(slot({ left: 0, top: 0, width: 390, height: 800 }));
+    runFrames();
+    expect(container().style.visibility).toBe("visible");
+    expect(container().style.height).toBe("800px");
+  });
+
+  it("stops listening to the keyboard when the host stops", () => {
+    const removed = vi.spyOn(visual, "removeEventListener");
+    host.registerSlot(slot({ left: 0, top: 0, width: 390, height: 800 }));
+    runFrames(30);
+    host.stop();
+    expect(removed.mock.calls.map(([type]) => type).sort()).toEqual(["resize", "scroll"]);
+    visual.set({ height: 500 });
+    expect(host.measuring).toBe(false);
   });
 });

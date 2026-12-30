@@ -12,6 +12,11 @@
  * mounting, a resize, a scroll, a transition, or a style or attribute change
  * in the page. Each of those starts a short burst of animation frames that
  * stops once the slot holds still.
+ *
+ * Inside a frame, the visual viewport is the frame's own, so Moss can't see a
+ * phone's on-screen keyboard covering it. While the keyboard covers the
+ * bottom of bb's page, the frame's bottom stops above it, so Moss lays itself
+ * out in what is visible; the frame is resized, never reloaded.
  */
 
 export type FrameStatus = "idle" | "loading" | "loaded" | "slow";
@@ -91,6 +96,22 @@ function createsStackingContext(style: CSSStyleDeclaration): boolean {
   );
 }
 
+/**
+ * What the on-screen keyboard covers of the window's bottom, in CSS px: the
+ * layout viewport the visual one no longer shows, below it. A pinch zoom also
+ * shrinks the visual viewport without any keyboard, and does not move one, so
+ * while zoomed it stays what it was (`held`).
+ */
+export function keyboardCover(view: Window, held = 0): number {
+  const visual = view.visualViewport;
+  if (visual == null) return 0;
+  if (Math.abs(visual.scale - 1) > 0.01) return held;
+  return Math.max(0, Math.round(layoutHeight(view) - visual.height - visual.offsetTop));
+}
+
+/** The layout viewport's height without a scrollbar, as the visual viewport measures it. */
+const layoutHeight = (view: Window): number => view.document.documentElement.clientHeight || view.innerHeight;
+
 function isRendered(element: Element): boolean {
   if (!element.isConnected) return false;
   if (typeof element.checkVisibility !== "function") return true;
@@ -134,6 +155,7 @@ export class MossFrameHost {
   private readonly heldPointers = new Set<number>();
   private resizeObserver: ResizeObserver | null = null;
   private detach: (() => void) | null = null;
+  private keyboard = 0;
   readonly containerId = `bb-moss-frame-${Math.random().toString(36).slice(2, 10)}`;
 
   subscribe = (listener: () => void): (() => void) => {
@@ -191,7 +213,13 @@ export class MossFrameHost {
     view.addEventListener("blur", releaseAll);
     view.addEventListener("resize", invalidate);
     for (const type of motion) document.addEventListener(type, invalidate, true);
+    // The phone keyboard opening, closing or panned over.
+    const visual = view.visualViewport;
+    visual?.addEventListener("resize", invalidate);
+    visual?.addEventListener("scroll", invalidate);
     this.detach = () => {
+      visual?.removeEventListener("resize", invalidate);
+      visual?.removeEventListener("scroll", invalidate);
       mutations.disconnect();
       this.resizeObserver?.disconnect();
       this.resizeObserver = null;
@@ -212,6 +240,7 @@ export class MossFrameHost {
     this.heldPointers.clear();
     this.cancelAnimation();
     this.removeFrame();
+    this.keyboard = 0;
     this.document = null;
     this.shown = null;
     this.publish();
@@ -296,7 +325,12 @@ export class MossFrameHost {
     const element = slot.element;
     if (!isRendered(element)) return null;
     const bounds = element.getBoundingClientRect();
-    const rect = { top: bounds.top, left: bounds.left, right: bounds.right, bottom: bounds.bottom };
+    // The frame's bottom stops above the phone keyboard, and comes back down
+    // when it goes away.
+    this.keyboard = keyboardCover(view, this.keyboard);
+    const visibleBottom = layoutHeight(view) - this.keyboard;
+    const bottom = this.keyboard > 0 ? Math.min(bounds.bottom, visibleBottom) : bounds.bottom;
+    const rect = { top: bounds.top, left: bounds.left, right: bounds.right, bottom };
     if (isEmpty(rect)) return null;
     let clip = intersect(rect, { top: 0, left: 0, right: view.innerWidth, bottom: view.innerHeight });
     let outermostZ = 0;
