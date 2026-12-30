@@ -3,12 +3,12 @@
 One library of your skills that you and your agents share. Every skill is in one
 folder, and the folder says which projects use it.
 
-![Skills Organizer, with Core, Discipline and Project side by side](docs/screenshot.png)
+![Skills Organizer, with Core, Specialty and Project side by side](docs/screenshot.png)
 
 | Level | Who uses the skills in it |
 | --- | --- |
 | **Core** | Every project |
-| **Discipline** | The projects that share a kind of work, such as code or games |
+| **Specialty** | The projects that share a kind of work, such as code or games |
 | **Project** | One project, which can have groups inside it |
 
 ## Install
@@ -43,23 +43,23 @@ in that project, and the rest are in one folder, **General**.
 
 To sort them, choose **+**, then **Organize with an agent**. It reads your skills, plans
 folders that fit your work, and shows you the plan before it changes anything. Core,
-Discipline and Project stay as they are, and every folder inside them is yours to name.
+Specialty and Project stay as they are, and every folder inside them is yours to name.
 
 ## Use
 
-- **Open a project** to see everything it uses: all of Core, its disciplines and
+- **Open a project** to see everything it uses: all of Core, its specialties and
   its own skills. On a phone, each level is a tab.
 - **Go in and out:** choose any name to go in. The path at the top leads back out.
 - **Read a skill:** it opens beside the list on a computer, and fills the page on a
   phone.
-- **Long lists:** Core, Discipline and Project stay on the screen together. A long one
+- **Long lists:** Core, Specialty and Project stay on the screen together. A long one
   scrolls on its own, and fades out where there is more.
 - **Move a skill:** drag it to another folder, or hold it on a phone. **•••**, then
   **Move**, does the same.
 - **Rename a folder:** open it, then choose **•••**, then **Rename**. It keeps its skills
   and its color.
-- **Share a discipline skill:** drop it on a project, or choose **Share with
-  projects**. It stays in its discipline.
+- **Share a specialty skill:** drop it on a project, or choose **Share with
+  projects**. It stays in its specialty.
 - **Connect bb projects:** a project can have none, one or several. New ones
   connect by name.
 - **New** and **Edit** start a thread, so an agent writes the skill with you.

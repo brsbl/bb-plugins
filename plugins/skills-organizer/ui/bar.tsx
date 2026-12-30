@@ -16,6 +16,7 @@ import { FOCUS } from "./parts";
 import { PANEL, crumbsFor, pagePath, type Crumb } from "./routes";
 import { folderOf, readAgain, seenRevision, useSkillHost } from "./skill-page";
 import { setUi, useIsPhone } from "./store";
+import { write } from "./write";
 
 const ICON_BUTTON = "size-8 text-muted-foreground hover:text-foreground max-md:size-10";
 
@@ -173,7 +174,7 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
             <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "share", key: skill.key } })}>Share with projects</DropdownMenuItem>
           ) : null}
           {skill.canEdit ? (
-            <DropdownMenuItem onSelect={() => composer.open({ focusPrompt: true, replacePrompt: true, initialPrompt: editPrompt(skill) })}>
+            <DropdownMenuItem onSelect={() => write(composer, editPrompt(skill))}>
               Edit
             </DropdownMenuItem>
           ) : null}
@@ -251,7 +252,7 @@ export function Tools({ subPath }: NavPanelProps) {
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "new-skill" } })}>New skill</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "new-category" } })}>New folder</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => composer.open({ focusPrompt: true, replacePrompt: true, initialPrompt: ORGANIZE })}>
+            <DropdownMenuItem onSelect={() => write(composer, ORGANIZE)}>
               Organize with an agent
             </DropdownMenuItem>
           </DropdownMenuContent>

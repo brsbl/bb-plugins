@@ -5,7 +5,6 @@ import { Refusal, definePlugin, type AgentToolResult } from "@get-bb/plugin/serv
 import { z } from "zod";
 import {
   SkillsOrganizer,
-  levelSchema,
   nameSchema,
   savedSchema,
   type Category,
@@ -27,6 +26,7 @@ import {
   findCategory,
   homeOf,
   inOrder,
+  levelNamed,
   instructionsFor,
   own,
   pathOf,
@@ -49,7 +49,7 @@ const toolInput = z.object({
   category: z
     .string()
     .optional()
-    .describe('A category\'s path, such as "Core/Writing", "Discipline/Code", "Project/Website" or "Website/Pages", or its id. For list, shows only that one'),
+    .describe('A category\'s path, such as "Core/Writing", "Specialty/Code", "Project/Website" or "Website/Pages", or its id. For list, shows only that one'),
   project: z.string().optional().describe("use, stop_using, connect_bb_project: the project, by name or id"),
   details: z.boolean().optional().describe("list: the whole library, with each skill's description, the projects that use it, and where each bb project is connected"),
   name: z.string().optional().describe("rename_category: the new name. connect_bb_project: the bb project's name"),
@@ -391,7 +391,7 @@ export default definePlugin({
           return placement === undefined || byId(placement.categoryId).level !== "discipline";
         });
         if (other.length > 0)
-          throw refuse("invalid", "Only a discipline skill can be shared like this. Move these to a discipline first: " + other.join(", ") + ".");
+          throw refuse("invalid", "Only a specialty skill can be shared like this. Move these to a specialty first: " + other.join(", ") + ".");
         await save(setUse(saved, keys, projectId, use));
       }, signal);
     }
@@ -524,7 +524,7 @@ export default definePlugin({
     ctx.agents.tool({
       name: TOOL_NAME,
       description:
-        "Find the user's skills by category, or change where they are. The user sees each category as a folder, so call it that with them. list shows the whole library, or only what a project uses or a category holds. place puts skills in a category. use and stop_using say whether a project uses a discipline skill. Every skill needs a category: place each skill you make. Skill files are never moved or changed.",
+        "Find the user's skills by category, or change where they are. The user sees each category as a folder, so call it that with them. list shows the whole library, or only what a project uses or a category holds. place puts skills in a category. use and stop_using say whether a project uses a specialty skill. Every skill needs a category: place each skill you make. Skill files are never moved or changed.",
       input: toolInput,
       async execute({ action, skills, category, project, details, name }, { signal }): Promise<AgentToolResult> {
         const need = <T,>(value: T | undefined, what: string): T => {
@@ -548,12 +548,12 @@ export default definePlugin({
             await useSkills({ skills: need(skills, "skills"), projectId: changed, use: action === "use" }, signal, true);
           } else if (action === "add_category") {
             const [first = "", ...rest] = need(category, "category").split("/");
-            const level = levelSchema.safeParse(first.trim().toLowerCase());
-            if (!level.success || rest.length === 0)
-              throw refuse("invalid", 'Give the whole path, such as "Discipline/Writing" or "Project/Website/Pages".');
+            const level = levelNamed(first);
+            if (level === undefined || rest.length === 0)
+              throw refuse("invalid", 'Give the whole path, such as "Specialty/Writing" or "Project/Website/Pages".');
             // Only a project has groups. Any other slash is part of the name.
-            const parent = level.data === "project" && rest.length > 1 ? projectAt(rest.shift()!) : null;
-            changed = (await addCategory({ name: rest.join("/"), level: level.data, parentId: parent?.id ?? null })).id;
+            const parent = level === "project" && rest.length > 1 ? projectAt(rest.shift()!) : null;
+            changed = (await addCategory({ name: rest.join("/"), level, parentId: parent?.id ?? null })).id;
           } else if (action === "rename_category") {
             changed = byPath(need(category, "category")).id;
             await renameCategory(changed, { name: need(name, "name") });

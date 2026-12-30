@@ -70,7 +70,7 @@ function LevelParts({ library, level, title, here }: { library: Library; level: 
 
 const EMPTY: Record<Level, string> = {
   core: "No Core skills yet.",
-  discipline: "No discipline skills yet.",
+  discipline: "No specialty skills yet.",
   project: "No skills of its own yet.",
 };
 

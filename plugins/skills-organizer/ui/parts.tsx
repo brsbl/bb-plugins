@@ -60,9 +60,9 @@ export function Scroll({ id, page = false, className, children }: { id: string; 
   );
 }
 
-/** Core, Discipline and Project share the height, so that all three stay in sight. A short one leaves its room to the others. */
+/** Core, Specialty and Project share the height, so that all three stay in sight. A short one leaves its room to the others. */
 export const THREE = "grid min-h-0 flex-1 grid-rows-[repeat(3,minmax(0,max-content))] content-start";
-/** Core, Discipline and Project side by side. What is left goes to Project, which has the most. */
+/** Core, Specialty and Project side by side. What is left goes to Project, which has the most. */
 export const COLUMNS = "grid min-h-0 flex-1 grid-cols-[repeat(2,min(13.5rem,33.33%))_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]";
 /** Categories in as many columns as fit, each kept whole. */
 export const FLOW = "md:columns-[11.25rem] md:gap-x-7";

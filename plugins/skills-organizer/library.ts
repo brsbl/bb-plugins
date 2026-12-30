@@ -1,7 +1,10 @@
 // The rules, without bb: where skills are, what a project uses, and which project a thread is for.
 import { LEVELS, type BbProject, type Category, type Level, type Placement, type Saved } from "./contract";
 
-export const LEVEL_TITLES: Record<Level, string> = { core: "Core", discipline: "Discipline", project: "Project" };
+export const LEVEL_TITLES: Record<Level, string> = { core: "Core", discipline: "Specialty", project: "Project" };
+
+/** A level by the name people see, or the one it is saved under. Specialty was called Discipline before, and still is there. */
+export const levelNamed = (text: string): Level | undefined => LEVELS.find((level) => [level, LEVEL_TITLES[level].toLowerCase()].includes(text.trim().toLowerCase()));
 
 type Placed = Pick<Placement, "categoryId" | "projects">;
 type Named = { readonly name: string; readonly description: string };
@@ -39,6 +42,7 @@ export function findCategory(categories: readonly Category[], path: string): Cat
     categories.filter((category) => plain(pathOf(categories, category).slice(start).join("/")) === wanted);
   const exact = [...ending(0), ...ending(1)];
   if (exact.length > 0) return exact;
+  if (wanted.startsWith("discipline/")) return findCategory(categories, wanted.replace("discipline", "specialty"));
   return categories.filter(({ name, parentId }) => parentId !== null && plain(name) === wanted);
 }
 
@@ -110,7 +114,7 @@ export function shiftCategory(categories: readonly Category[], id: string, by: -
   return next;
 }
 
-/** Every skill that a project uses: all of Core, its discipline skills, and its own. */
+/** Every skill that a project uses: all of Core, its specialty skills, and its own. */
 export function usedBy<S extends Placed>(
   categories: readonly Category[],
   skills: readonly S[],
@@ -315,7 +319,7 @@ export function instructionsFor(
   for (const project of projects) {
     const used = usedBy(categories, safe, project.id);
     lines.push("This thread is for this project:", record({ project: project.name }));
-    const its = [...used.project.map((skill) => told(skill, { level: "project" })), ...used.discipline.map((skill) => told(skill, { level: "discipline" }))];
+    const its = [...used.project.map((skill) => told(skill, { level: "project" })), ...used.discipline.map((skill) => told(skill, { level: "specialty" }))];
     if (its.length > 0) lines.push("Skills it uses:", ...its);
   }
   const core = safe.filter(({ categoryId }) => categories.find(({ id }) => id === categoryId)?.level === "core");
@@ -329,7 +333,7 @@ export function instructionsFor(
       "If the work belongs to one, use skills_organizer with action list and that project as the category, and read the skills that fit.",
     );
   return [
-    "The user keeps every skill in a category: Core, a discipline or a project. When they ask about their skills, use the skills_organizer tool. " +
+    "The user keeps every skill in a category: Core, a specialty or a project. When they ask about their skills, use the skills_organizer tool. " +
       (guide === null
         ? "Before you write, edit or move a skill, read the write-skills skill."
         : "Before you write, edit or move a skill, read Skills Organizer's write-skills from this file, not by its name: " + JSON.stringify(guide) + ".") +

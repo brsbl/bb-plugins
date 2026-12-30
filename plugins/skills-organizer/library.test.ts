@@ -49,6 +49,7 @@ describe("categories", () => {
     expect(names("Atlas")).toEqual(["Project/Atlas"]);
     expect(names("Nothing")).toEqual([]);
     const design = category("UX/UI", "discipline");
+    expect(findCategory([...categories, design], "Specialty/UX/UI")).toEqual([design]);
     expect(findCategory([...categories, design], "Discipline/UX/UI")).toEqual([design]);
     expect(findCategory([...categories, design], "ux/ui")).toEqual([design]);
   });
@@ -65,12 +66,12 @@ describe("moving a skill", () => {
     expect(next.skills.tiles).toEqual(at("Visual", ["Atlas"]));
     expect(usedBy(categories, skills(next), "Atlas").discipline.map(({ name }) => name)).toEqual(["tiles"]);
   });
-  it("keeps its projects between disciplines, and drops them elsewhere", () => {
+  it("keeps its projects between specialties, and drops them elsewhere", () => {
     expect(placeSkills(saved, ["build"], "Visual").skills.build!.projects).toEqual(["Drums"]);
     expect(placeSkills(saved, ["build"], "Making").skills.build!.projects).toEqual([]);
     expect(placeSkills(saved, ["build"], "Code", ["Atlas"]).skills.build!.projects).toEqual(["Atlas"]);
   });
-  it("shares a discipline skill", () => {
+  it("shares a specialty skill", () => {
     const next = setUse(saved, ["build", "draw"], "Atlas", true);
     expect(usedBy(categories, skills(next), "Atlas")).toMatchObject({
       core: [{ name: "design" }],
@@ -162,7 +163,7 @@ describe("what a thread is told", () => {
     expect(records(text)).toEqual([
       { project: "Drums" },
       { skill: "beat", level: "project" },
-      { skill: "build", level: "discipline" },
+      { skill: "build", level: "specialty" },
       { skill: "design" },
     ]);
     expect(text).toContain("Every project uses the core skills:");
