@@ -1,8 +1,7 @@
-Sort your bb skills by the projects that use them, in one library that you and your
-agents share.
+Sort your bb skills into folders that you and your agents share.
 
 - **Three levels:** Core is for every project, Specialty is for a kind of work, and
-  Project is for one project.
+  Project is for one thing you're making. It can cover several bb projects, or none.
 - **Your own folders:** name the folders inside each level to fit your work.
 - **One view of a project:** open it to see everything it uses, in one place.
 - **Move skills by dragging**, on a computer or a phone.

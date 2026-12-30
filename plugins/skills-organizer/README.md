@@ -1,7 +1,7 @@
 # Skills Organizer
 
-One library of your bb skills that you and your agents share. Every skill is in one
-folder, and the folder says which projects use it.
+Sort your bb skills into folders that you and your agents share. Each skill is in one
+folder, and the folder says where it's used.
 
 ![Skills Organizer, with Core, Specialty and Project side by side](docs/screenshot.png)
 
@@ -9,7 +9,7 @@ folder, and the folder says which projects use it.
 | --- | --- |
 | **Core** | Every project |
 | **Specialty** | The projects that share a kind of work, such as code or games |
-| **Project** | One project, which can have groups inside it |
+| **Project** | One thing you're making, which can cover several bb projects or none. It can have groups inside it |
 
 ## Install
 
