@@ -1,6 +1,8 @@
 import { css, derive, themeReader, type Derived } from "./colors.js";
 import { createRenderer } from "./renderer.js";
-import { findSurfaces, FRAME, SURFACE_HOOKS } from "./surfaces.js";
+import { findSurfaces, FRAME, inPhoneSidebar, PAGE, sidebarCovered, SURFACE_HOOKS } from "./surfaces.js";
+
+const LAYOUT_HOOKS = `${SURFACE_HOOKS}, ${PAGE}`;
 
 export interface Options { pills: boolean; speed: number; strength: number }
 const gradient = (colors: Derived["palette"]) => `linear-gradient(120deg, ${colors.map(css).join(", ")})`;
@@ -18,14 +20,16 @@ export function mountFrame(options: Options) {
   }>();
   let raf = 0, pending = 0, last = 0, elapsed = 0;
   let disposed = false;
+  let page: HTMLElement | null = null, covered = false;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const scheme = matchMedia("(prefers-color-scheme: dark)");
   const stop = () => { cancelAnimationFrame(raf); raf = 0; last = 0; };
   const draw = (now: number) => {
     raf = 0;
     // A layer another stylesheet hides (Ambient does) has no boxes; drawing it would only spend GPU time.
-    const shown = [...surfaces].filter(([, surface]) => surface.renderer && surface.layer.getClientRects().length > 0);
-    // Stopping is safe: a stylesheet change or resize reschedules the loop.
+    const shown = [...surfaces].filter(([target, surface]) =>
+      surface.renderer && surface.layer.getClientRects().length > 0 && !(covered && inPhoneSidebar(target)));
+    // Stopping is safe: a stylesheet change, a resize or the phone sidebar opening reschedules the loop.
     if (disposed || document.hidden || shown.length === 0) { last = 0; return; }
     if (!last || now - last >= 1000 / 30) {
       if (last && !reduced.matches) elapsed += Math.min(0.1, (now - last) / 1000) * options.speed;
@@ -42,7 +46,21 @@ export function mountFrame(options: Options) {
   };
   const schedule = () => { stop(); if (!disposed && !document.hidden) raf = requestAnimationFrame(draw); };
   const resize = new ResizeObserver(schedule);
+  // The page's style changes on every frame of a drag, so only a change in coverage restarts drawing.
+  const pageObserver = new MutationObserver(() => {
+    const next = sidebarCovered(page);
+    if (next === covered) return;
+    covered = next;
+    schedule();
+  });
   const attach = () => {
+    const current = document.querySelector<HTMLElement>(PAGE);
+    if (current !== page) {
+      page = current;
+      pageObserver.disconnect();
+      if (page) pageObserver.observe(page, { attributes: true, attributeFilter: ["data-sidebar-shelf", "style"] });
+    }
+    covered = sidebarCovered(page);
     const found = findSurfaces(document);
     for (const [target, surface] of surfaces) {
       if (!target.isConnected || !surface.layer.isConnected || target.dataset.prismFrame !== found.get(target)) {
@@ -140,7 +158,7 @@ export function mountFrame(options: Options) {
   colorsObserver.observe(document.head,{ childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:["href","media","disabled"] });
   const layoutObserver = new MutationObserver(records => {
     if (records.some(record => record.type === "attributes" || [...record.addedNodes, ...record.removedNodes].some(node =>
-      node instanceof Element && (node.matches(SURFACE_HOOKS) || node.querySelector(SURFACE_HOOKS) || node.hasAttribute("data-prism-frame-layer"))
+      node instanceof Element && (node.matches(LAYOUT_HOOKS) || node.querySelector(LAYOUT_HOOKS) || node.hasAttribute("data-prism-frame-layer"))
     ))) refresh();
   });
   const root = document.getElementById("root") ?? document.body;
@@ -156,6 +174,7 @@ export function mountFrame(options: Options) {
     cancelAnimationFrame(pending);
     colorsObserver.disconnect();
     layoutObserver.disconnect();
+    pageObserver.disconnect();
     document.removeEventListener("visibilitychange",schedule);
     document.head.removeEventListener("load",refresh,true);
     window.removeEventListener("resize",schedule);
