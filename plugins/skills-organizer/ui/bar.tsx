@@ -16,6 +16,7 @@ import { FOCUS } from "./parts";
 import { PANEL, crumbsFor, pagePath, type Crumb } from "./routes";
 import { folderOf, readAgain, seenRevision, useSkillHost } from "./skill-page";
 import { setUi, useIsPhone } from "./store";
+import { write } from "./write";
 
 const ICON_BUTTON = "size-8 text-muted-foreground hover:text-foreground max-md:size-10";
 
@@ -173,7 +174,7 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
             <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "share", key: skill.key } })}>Share with projects</DropdownMenuItem>
           ) : null}
           {skill.canEdit ? (
-            <DropdownMenuItem onSelect={() => composer.open({ focusPrompt: true, replacePrompt: true, initialPrompt: editPrompt(skill) })}>
+            <DropdownMenuItem onSelect={() => write(composer, editPrompt(skill))}>
               Edit
             </DropdownMenuItem>
           ) : null}
@@ -221,7 +222,13 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
   );
 }
 
+const ORGANIZE = [
+  { from: 0, to: 0, kind: "command", trigger: "/", name: "organize-skills", source: "skill", origin: "user", argumentHint: null, label: "organize-skills" },
+  " Sort my skills into folders that fit my work. Show me the plan before you change anything.",
+] as const;
+
 export function Tools({ subPath }: NavPanelProps) {
+  const composer = useService(Composer);
   const library = useLibrary().data;
   const phone = useIsPhone();
   const route = useRoute(subPath, library);
@@ -244,7 +251,10 @@ export function Tools({ subPath }: NavPanelProps) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "new-skill" } })}>New skill</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "new-category" } })}>New category</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "new-category" } })}>New folder</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => write(composer, ORGANIZE)}>
+              Organize with an agent
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )}

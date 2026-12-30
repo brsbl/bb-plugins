@@ -11,13 +11,8 @@ import { FOCUS } from "./parts";
 import { skillHref, type Page } from "./routes";
 
 const MAIN = "SKILL.md";
-const date = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
+const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const exact = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** The revision of each skill's SKILL.md that the person last saw, so that Delete deletes only that. */
 const seen = new Map<string, string>();
@@ -117,34 +112,33 @@ export function SkillPage({ skill, title, file, page }: Reading) {
   return (
     <article aria-label={title} className="max-w-3xl">
       {file === null && (dated.length + others.length > 0 || details.error !== undefined) ? (
-        <dl className="mb-5 grid grid-cols-[6rem_minmax(0,1fr)] gap-y-1.5 border-b border-border pb-4 text-sm max-md:text-base">
-          {dated.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="font-semibold">{label}</dt>
-              <dd className="text-foreground/80">
-                {value === "" ? "\u00a0" : <time dateTime={value}>{date.format(new Date(value))}</time>}
-              </dd>
-            </div>
-          ))}
-          {others.length > 0 || details.error !== undefined ? (
-            <div className="contents">
-              <dt className="font-semibold">Files</dt>
-              <dd className="min-w-0">
-                <ul className="space-y-1">
-                  {others.map((name) => (
-                    <li key={name} className="min-w-0 truncate">
-                      <UrlLink href={skillHref(skill.key, page, name)} className={"text-foreground/80 underline-offset-2 hover:underline " + FOCUS}>
-                        {name}
-                      </UrlLink>
-                    </li>
-                  ))}
-                  {details.data?.truncated ? <li className="text-muted-foreground">This skill has more files than bb can list.</li> : null}
-                </ul>
-                {details.error !== undefined ? <Failed text={details.error} onRetry={details.retry} /> : null}
-              </dd>
-            </div>
-          ) : null}
-        </dl>
+        <div className="mb-3 text-xs text-muted-foreground max-md:text-sm">
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
+            {dated.map(([label, value]) => (
+              <li key={label}>
+                {label}{" "}
+                {value === "" ? (
+                  <span aria-hidden className="invisible">
+                    {date.format(new Date())}
+                  </span>
+                ) : (
+                  <time dateTime={value} title={exact.format(new Date(value))} className="text-foreground/80">
+                    {date.format(new Date(value))}
+                  </time>
+                )}
+              </li>
+            ))}
+            {others.map((name) => (
+              <li key={name} className="min-w-0 truncate">
+                <UrlLink href={skillHref(skill.key, page, name)} className={"text-foreground/80 underline-offset-2 hover:underline " + FOCUS}>
+                  {name}
+                </UrlLink>
+              </li>
+            ))}
+            {details.data?.truncated ? <li>This skill has more files than bb can list.</li> : null}
+          </ul>
+          {details.error !== undefined ? <Failed text={details.error} onRetry={details.retry} /> : null}
+        </div>
       ) : null}
       <div className="text-sm max-md:text-base">
         {file === null && skill.description !== "" ? <p className="mb-5 leading-relaxed text-foreground/80">{skill.description}</p> : null}

@@ -14,6 +14,7 @@ import { message, useActions } from "./actions";
 import { FOCUS } from "./parts";
 import { PANEL, skillHref } from "./routes";
 import { setUi, useUi } from "./store";
+import { write } from "./write";
 
 const close = () => setUi({ dialog: null });
 
@@ -195,26 +196,26 @@ function BbProjectsDialog({ library, project }: { library: Library; project: Cat
 
 function NewSkillDialog({ library }: { library: Library }) {
   const composer = useService(Composer);
-  const write = (initialPrompt: string) => composer.open({ focusPrompt: true, replacePrompt: true, initialPrompt });
   const empty = library.categories.length === 0;
   // With no category to choose, bb files the new skill, as it does any other.
   useEffect(() => {
     if (!empty) return;
     close();
-    write("Create a new bb skill. The skill ");
+    write(composer, "Create a new bb skill. The skill ");
   }, [empty]);
   if (empty) return null;
   return (
-    <Frame title="Choose a category" opener="new">
+    <Frame title="Choose a folder" opener="new">
       <Picker
         library={library}
         onPick={(category) => {
           close();
           // The id finds it also when its name has a slash in it.
           write(
+            composer,
             "Create a new bb skill, and place it in " +
               pathOf(library.categories, category).join("/") +
-              " (category id " +
+              " (folder id " +
               category.id +
               ") with the skills_organizer tool. The skill ",
           );
@@ -274,13 +275,13 @@ function NameForm({
   );
 }
 
-const KINDS: Record<Level, string> = { core: "Core group", discipline: "Discipline", project: "Project" };
+const KINDS: Record<Level, string> = { core: "Core group", discipline: "Specialty", project: "Project" };
 
 function NewCategoryDialog() {
   const add = useMutation(useService(SkillsOrganizer).addCategory);
   const [level, setLevel] = useState<Level>("project");
   return (
-    <NameForm title="New category" opener="new" action="Add" onSave={(name) => add.run({ name, level, parentId: null })}>
+    <NameForm title="New folder" opener="new" action="Add" onSave={(name) => add.run({ name, level, parentId: null })}>
       <div role="radiogroup" aria-label="Kind" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
         {LEVELS.map((option) => (
           <button

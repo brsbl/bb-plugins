@@ -9,19 +9,21 @@ export type Level = z.infer<typeof levelSchema>;
 export const nameSchema = z.string().trim().min(1).max(60).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]*$/u);
 const keysSchema = z.array(z.string().min(1).max(300)).min(1).max(200);
 
-/** Somewhere a skill can be: a Core group, a discipline, a project, or a group in a project. */
+/** Somewhere a skill can be: a Core group, a specialty, a project, or a group in a project. */
 export const categorySchema = z.object({
   id: z.string(),
   name: nameSchema,
   level: levelSchema,
   /** The project that a group is in. Null for everything else. */
   parentId: z.string().nullable(),
+  /** Which color its folder has. The library gives it one, and it stays when the category is renamed or moved. */
+  color: z.number().int().min(0).optional(),
 });
 export type Category = z.infer<typeof categorySchema>;
 
 export const placementSchema = z.object({
   categoryId: z.string(),
-  /** Projects that use a discipline skill. Every project uses Core, and one uses a project skill. */
+  /** Projects that use a specialty skill. Every project uses Core, and one uses a project skill. */
   projects: z.array(z.string()),
   created: z.string().nullable(),
 });
@@ -81,7 +83,7 @@ export const SkillsOrganizer = defineService(
       output: librarySchema,
     }),
     addCategory: method({
-      description: "Add a Core group, a discipline, a project, or a group in a project (parentId).",
+      description: "Add a Core group, a specialty, a project, or a group in a project (parentId).",
       input: z.object({ name: nameSchema, level: levelSchema, parentId: z.string().nullable().default(null) }),
       output: categorySchema,
     }),
@@ -98,7 +100,7 @@ export const SkillsOrganizer = defineService(
     removeCategory: method({ description: "Remove an empty category.", id: z.string() }),
     moveSkills: method({
       description:
-        "Put skills in a category. A project whose skill moves to a discipline keeps using it, unless projects says which ones do.",
+        "Put skills in a category. A project whose skill moves to a specialty keeps using it, unless projects says which ones do.",
       input: z.object({
         skills: keysSchema,
         categoryId: z.string(),
@@ -108,7 +110,7 @@ export const SkillsOrganizer = defineService(
       }),
     }),
     useSkills: method({
-      description: "Say whether a project uses discipline skills.",
+      description: "Say whether a project uses specialty skills.",
       input: z.object({ skills: keysSchema, projectId: z.string(), use: z.boolean() }),
     }),
     connectProject: method({

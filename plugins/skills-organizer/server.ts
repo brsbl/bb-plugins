@@ -5,7 +5,6 @@ import { Refusal, definePlugin, type AgentToolResult } from "@get-bb/plugin/serv
 import { z } from "zod";
 import {
   SkillsOrganizer,
-  levelSchema,
   nameSchema,
   savedSchema,
   type Category,
@@ -21,11 +20,13 @@ import {
   LEVEL_TITLES,
   childrenOf,
   closestCategory,
+  colored,
   connectNew,
   everySkill,
   findCategory,
   homeOf,
   inOrder,
+  levelNamed,
   instructionsFor,
   own,
   pathOf,
@@ -48,8 +49,9 @@ const toolInput = z.object({
   category: z
     .string()
     .optional()
-    .describe('A category\'s path, such as "Core/Writing", "Discipline/Code", "Project/Website" or "Website/Pages", or its id. For list, shows only that one'),
+    .describe('A category\'s path, such as "Core/Writing", "Specialty/Code", "Project/Website" or "Website/Pages", or its id. For list, shows only that one'),
   project: z.string().optional().describe("use, stop_using, connect_bb_project: the project, by name or id"),
+  details: z.boolean().optional().describe("list: the whole library, with each skill's description, the projects that use it, and where each bb project is connected. Leave out category"),
   name: z.string().optional().describe("rename_category: the new name. connect_bb_project: the bb project's name"),
 });
 
@@ -92,6 +94,21 @@ function describe({ categories, skills, bbProjects, unfiled }: Library, only?: C
     for (const { id, name } of bbProjects.filter(({ categoryId }) => categoryId !== null && categoryId === project?.id))
       lines.push(record({ bbProject: name, id }));
   }
+  for (const { name } of unfiled) lines.push(record({ unfiled: name }));
+  return lines.join("\n");
+}
+
+/** Everything about the library, to organize it from and to put it back from. */
+function describeAll({ categories, skills, bbProjects, unfiled }: Library, unread: readonly string[]): string {
+  const nameOf = (id: string) => categories.find((category) => category.id === id)?.name ?? id;
+  const lines = [DATA];
+  if (unread.length > 0) lines.push("The code of these bb projects couldn't be read, so skills that are kept there can be missing or out of date:", ...unread.map((bbProject) => record({ bbProject })));
+  for (const category of inOrder(categories)) {
+    lines.push(record({ category: pathText(categories, category), id: category.id }));
+    for (const { key, description, projects } of skills.filter(({ categoryId }) => categoryId === category.id))
+      lines.push(record({ skill: key, description, ...(category.level === "discipline" ? { usedBy: projects.map(nameOf) } : {}) }));
+  }
+  for (const { id, name, categoryId } of bbProjects) lines.push(record({ bbProject: name, id, connectedTo: categoryId === null ? null : nameOf(categoryId) }));
   for (const { name } of unfiled) lines.push(record({ unfiled: name }));
   return lines.join("\n");
 }
@@ -139,11 +156,15 @@ export default definePlugin({
       last = next.catch(() => {});
       return next;
     }
-    async function save(next: Saved, show = true) {
+    async function save(change: Saved, show = true) {
+      const next = colored(change);
       if (next === saved) return;
       // What can't be read again must not be written.
       if (!savedSchema.safeParse(next).success) throw refuse("invalid", "That can't be saved in the library.");
-      await ctx.storage.kv.set(KEY, next);
+      // A library that only just fits is saved without its colors. They are given again when it is read.
+      await ctx.storage.kv.set(KEY, next).catch(async () => {
+        if (change !== saved) await ctx.storage.kv.set(KEY, { ...next, categories: next.categories.map(({ color: _, ...category }) => category) });
+      });
       saved = next;
       if (show) organizer.refresh("library");
     }
@@ -163,7 +184,7 @@ export default definePlugin({
 
     function byId(id: string): Category {
       const category = saved.categories.find((item) => item.id === id);
-      if (category === undefined) throw refuse("not_found", "That category is gone.");
+      if (category === undefined) throw refuse("not_found", "That folder is gone.");
       return category;
     }
 
@@ -258,7 +279,7 @@ export default definePlugin({
       if (!name.success) throw refuse("invalid", "A name is one line of 1 to 60 characters.");
       const beside = childrenOf(saved.categories, level, parentId);
       if (beside.some((item) => item.id !== except && item.name.toLowerCase() === name.data.toLowerCase()))
-        throw refuse("conflict", "There is already a category called " + name.data + " there.");
+        throw refuse("conflict", "There is already a folder called " + name.data + " there.");
       return name.data;
     }
 
@@ -272,7 +293,7 @@ export default definePlugin({
         const name = freeName(input.name, input.level, input.parentId);
         const category: Category = { id: randomUUID(), ...input, name };
         await save(connectNew({ ...saved, categories: [...saved.categories, category] }, finder.now().bbProjects));
-        return category;
+        return byId(category.id);
       });
 
     const renameCategory = (id: string, { name }: { name: string }) =>
@@ -290,7 +311,7 @@ export default definePlugin({
         const inside = new Set([id, ...childrenOf(saved.categories, "project", id).map((group) => group.id)]);
         const left = view().skills.filter(({ categoryId }) => inside.has(categoryId));
         if (left.length > 0)
-          throw refuse("conflict", "Every skill needs a category, so move the " + (left.length === 1 ? "skill" : left.length + " skills") + " in " + name + " first.");
+          throw refuse("conflict", "Every skill needs a folder, so move the " + (left.length === 1 ? "skill" : left.length + " skills") + " in " + name + " first.");
         const skills = Object.entries(saved.skills)
           .filter(([, placement]) => !inside.has(placement.categoryId))
           .map(([key, placement]) => [key, { ...placement, projects: placement.projects.filter((item) => item !== id) }]);
@@ -369,7 +390,7 @@ export default definePlugin({
           return placement === undefined || byId(placement.categoryId).level !== "discipline";
         });
         if (other.length > 0)
-          throw refuse("invalid", "Only a discipline skill can be shared like this. Move these to a discipline first: " + other.join(", ") + ".");
+          throw refuse("invalid", "Only a specialty skill can be shared like this. Move these to a specialty first: " + other.join(", ") + ".");
         await save(setUse(saved, keys, projectId, use));
       }, signal);
     }
@@ -391,7 +412,7 @@ export default definePlugin({
         const [key] = await keysOf([skill]);
         await change(async () => {
           const placement = own(saved.skills, key!);
-          if (placement === undefined) throw refuse("not_found", "That skill has no category yet.");
+          if (placement === undefined) throw refuse("not_found", "That skill has no folder yet.");
           await save({ ...saved, skills: { ...saved.skills, [key!]: { ...placement, created } } });
         });
       },
@@ -487,12 +508,12 @@ export default definePlugin({
             skill.projectId === project.id && checkout != null && environment?.path === checkout && here.filter(({ name }) => name === skill.name).length === 1
           : !taken.has(skill.name);
       const told = skills.map((skill) => ({ ...skill, file: byName(skill) ? null : skill.filePath }));
-      const mine = finder.now().found.some(({ inCode, name }) => !inCode && name === "write-skills");
-      const guide = taken.has("write-skills") || finder.others().has("write-skills") || mine ? finder.guide() : null;
+      const mine = new Set(finder.now().found.flatMap(({ inCode, name }) => (inCode ? [] : [name])));
+      const guide = (name: string) => (taken.has(name) || finder.others().has(name) || mine.has(name) ? finder.guide(name) : null);
       return {
         tools: [TOOL_NAME],
-        skills: ["write-skills"],
-        instructions: instructionsFor(categories, told, projectsFor(categories, lineage), guide),
+        skills: ["write-skills", "organize-skills"],
+        instructions: instructionsFor(categories, told, projectsFor(categories, lineage), guide("write-skills"), guide("organize-skills")),
       };
     });
 
@@ -502,9 +523,9 @@ export default definePlugin({
     ctx.agents.tool({
       name: TOOL_NAME,
       description:
-        "Find the user's skills by category, or change where they are. list shows the whole library, or only what a project uses or a category holds. place puts skills in a category. use and stop_using say whether a project uses a discipline skill. Every skill needs a category: place each skill you make. Skill files are never moved or changed.",
+        "Find the user's skills by category, or change where they are. The user sees each category as a folder, so call it that with them. list shows the whole library, or only what a project uses or a category holds. place puts skills in a category. use and stop_using say whether a project uses a specialty skill. Every skill needs a category: place each skill you make. Skill files are never moved or changed.",
       input: toolInput,
-      async execute({ action, skills, category, project, name }, { signal }): Promise<AgentToolResult> {
+      async execute({ action, skills, category, project, details, name }, { signal }): Promise<AgentToolResult> {
         const need = <T,>(value: T | undefined, what: string): T => {
           if (value === undefined) throw refuse("invalid", action + " needs " + what + ".");
           return value;
@@ -512,7 +533,10 @@ export default definePlugin({
         try {
           // A skill made a moment ago is in the list, and can be placed.
           await abortable(finder.fresh(0), signal);
+          if (action === "list" && details && category !== undefined) throw refuse("invalid", "details is for the whole library, so leave out category.");
+          if (action === "list" && details) await abortable(finder.lookInCode(undefined, signal), signal);
           const now = await abortable(library(), signal);
+          if (action === "list" && details) return describeAll(now, finder.unread());
           if (action === "list") return describe(now, category === undefined ? undefined : byPath(category));
           signal.throwIfAborted();
           let changed: string | undefined;
@@ -524,12 +548,12 @@ export default definePlugin({
             await useSkills({ skills: need(skills, "skills"), projectId: changed, use: action === "use" }, signal, true);
           } else if (action === "add_category") {
             const [first = "", ...rest] = need(category, "category").split("/");
-            const level = levelSchema.safeParse(first.trim().toLowerCase());
-            if (!level.success || rest.length === 0)
-              throw refuse("invalid", 'Give the whole path, such as "Discipline/Writing" or "Project/Website/Pages".');
+            const level = levelNamed(first);
+            if (level === undefined || rest.length === 0)
+              throw refuse("invalid", 'Give the whole path, such as "Specialty/Writing" or "Project/Website/Pages".');
             // Only a project has groups. Any other slash is part of the name.
-            const parent = level.data === "project" && rest.length > 1 ? projectAt(rest.shift()!) : null;
-            changed = (await addCategory({ name: rest.join("/"), level: level.data, parentId: parent?.id ?? null })).id;
+            const parent = level === "project" && rest.length > 1 ? projectAt(rest.shift()!) : null;
+            changed = (await addCategory({ name: rest.join("/"), level, parentId: parent?.id ?? null })).id;
           } else if (action === "rename_category") {
             changed = byPath(need(category, "category")).id;
             await renameCategory(changed, { name: need(name, "name") });

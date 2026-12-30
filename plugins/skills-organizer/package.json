@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-skills-organizer",
-  "version": "0.1.1",
-  "description": "Your skills in categories that you and agents share.",
+  "version": "0.2.0",
+  "description": "Your skills in folders that you and agents share.",
   "type": "module",
   "license": "UNLICENSED",
   "files": [
@@ -25,7 +25,7 @@
   },
   "bb": {
     "name": "Skills Organizer",
-    "description": "Your skills in categories that you and agents share.",
+    "description": "Your skills in folders that you and agents share.",
     "branding": {
       "icon": "./assets/skills-organizer.svg",
       "experimental_icons": {

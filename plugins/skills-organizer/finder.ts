@@ -80,7 +80,7 @@ export async function createFinder({
   }
   /** The names of the user's skills that aren't in bb's own folder, which an agent also gets by name. */
   let others: ReadonlySet<string> = new Set();
-  let guide: string | null = null;
+  let guides: ReadonlyMap<string, string> = new Map();
 
   let ownAt = 0;
   let ownTried = 0;
@@ -154,7 +154,7 @@ export async function createFinder({
     if (before !== deleted) return;
     ownAt = Date.now();
     others = new Set(listed.filter(({ scope }) => scope !== "bb-user" && scope !== "plugin").map(({ name }) => name));
-    guide = listed.find((skill) => skill.scope === "plugin" && skill.pluginId === pluginId && skill.name === "write-skills")?.filePath ?? null;
+    guides = new Map(listed.filter((skill) => skill.scope === "plugin" && skill.pluginId === pluginId).map(({ name, filePath }) => [name, filePath]));
     const next = all
       .filter(({ kind }) => kind === "standard")
       .map(({ id, name, sources }) => ({ id, name, path: (sources.find(({ isDefault }) => isDefault) ?? sources[0])?.path ?? null }));
@@ -177,6 +177,8 @@ export async function createFinder({
 
   /** A project that is being read isn't read twice at once. */
   const reading = new Map<string, Promise<void>>();
+  /** The projects that couldn't be read the last time. */
+  const failed = new Set<string>();
   function readCode(id: string): Promise<void> {
     const going = reading.get(id);
     if (going !== undefined) return going;
@@ -184,6 +186,7 @@ export async function createFinder({
       const before = deleted;
       try {
         const found = await listCode(id);
+        failed.delete(id);
         if (before !== deleted) due.set(id, 0);
         else {
           due.set(id, Date.now() + CODE_MS);
@@ -191,6 +194,7 @@ export async function createFinder({
         }
       } catch (error) {
         // Its machine can be offline. What was found there before still counts, and only this project is read again soon.
+        failed.add(id);
         due.set(id, Date.now() + RETRY_MS);
         warn("Could not list the skills of " + (bbProjects.find((project) => project.id === id)?.name ?? id) + ": " + String(error));
       }
@@ -238,14 +242,16 @@ export async function createFinder({
       if (soon.length > 0) later(() => lookInCode(soon, undefined, false));
       return now();
     },
+    /** The names of the bb projects whose code couldn't be read, or not yet. */
+    unread: () => bbProjects.filter(({ id }) => failed.has(id) || !code.has(id)).map(({ name }) => name),
     /** The names that an agent in this bb project gets one of its skills for, before the user's own. */
     takenIn(projectId: string): ReadonlySet<string> {
       return new Set((code.get(projectId) ?? []).flatMap(({ name, named }) => (named === null ? [name] : [name, named])));
     },
     /** The names of the user's skills in other folders, which an agent also gets by name. */
     others: () => others,
-    /** Where this plugin's write-skills skill is. */
-    guide: () => guide,
+    /** Where one of this plugin's own skills is. */
+    guide: (name: string) => guides.get(name) ?? null,
     forget({ key, projectId, inCode }: Found) {
       deleted += 1;
       if (inCode) keepCode(projectId, (code.get(projectId) ?? []).filter((skill) => skill.key !== key));

@@ -116,7 +116,7 @@ export function useActions(library: Library | undefined) {
     );
   }
 
-  /** Dropping a discipline skill on a project shares it. Any other drop moves the skill. */
+  /** Dropping a specialty skill on a project shares it. Any other drop moves the skill. */
   function drop(key: string, categoryId: string) {
     const skill = library?.skills.find((item) => item.key === key);
     const to = library?.categories.find(({ id }) => id === categoryId);
