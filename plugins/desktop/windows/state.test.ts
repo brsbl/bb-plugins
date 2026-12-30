@@ -34,7 +34,6 @@ describe("stored windows (v1)", () => {
     ]);
     expect(nextZ).toBe(10);
     expect(windows[1]!.minimized).toBe(true);
-    expect(windows.every((window) => !window.openedThisSession)).toBe(true);
   });
 
   it("keeps a maximized window filling the work area with its restore rect", () => {

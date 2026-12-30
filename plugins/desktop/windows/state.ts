@@ -10,7 +10,6 @@ export interface DesktopWindow {
   minimized: boolean;
   /** The pre-maximize rect; non-null means the window is maximized. */
   restoreRect: Rect | null;
-  openedThisSession: boolean;
   /** Places this window showed before and after the current one, for Back and Forward. Kept in memory only. */
   history?: { back: WindowSpec[]; forward: WindowSpec[] };
 }
@@ -89,7 +88,7 @@ export function windowReducer(state: WindowState, action: WindowAction): WindowS
         nextZ: state.nextZ + 1,
         windows: [
           ...state.windows,
-          { id, spec: action.spec, rect: action.rect, z: state.nextZ, minimized: false, restoreRect: null, openedThisSession: true },
+          { id, spec: action.spec, rect: action.rect, z: state.nextZ, minimized: false, restoreRect: null },
         ],
       };
     }
@@ -208,7 +207,6 @@ export function parseWindows(raw: string | null, area: Rect): WindowState {
           z: typeof record.z === "number" ? record.z : 1,
           minimized: record.minimized === true,
           restoreRect,
-          openedThisSession: false,
         },
       ];
     });

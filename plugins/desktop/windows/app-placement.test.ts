@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { appPlacement } from "./app-placement";
 import type { DesktopWindow } from "./state";
-const chat: DesktopWindow = { id: "thread:a", spec: { kind: "thread", threadId: "a" }, rect: { x: 400, y: 100, width: 650, height: 500 }, z: 1, minimized: false, restoreRect: null, openedThisSession: true };
+const chat: DesktopWindow = { id: "thread:a", spec: { kind: "thread", threadId: "a" }, rect: { x: 400, y: 100, width: 650, height: 500 }, z: 1, minimized: false, restoreRect: null };
 const buddy: DesktopWindow = { ...chat, id: "buddy-list:a", spec: { kind: "buddy-list", threadId: "a" }, rect: { x: 112, y: 100, width: 280, height: 500 } };
 describe("opening an app beside a conversation", () => {
   it("keeps a chat in place when the app fits beside it", () => {
