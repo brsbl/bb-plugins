@@ -12,4 +12,4 @@ Choose Still, Slow, or Flowing motion and Subtle, Balanced, or Vivid intensity i
 
 ## Requirements
 
-Requires bb 0.46 or newer. WebGL animates the frame; a static gradient remains when WebGL is unavailable. Reduced motion shows a still frame, and hidden tabs pause rendering. No external service or account is required.
+Requires bb 0.46 or newer. WebGL animates the frame; a static gradient remains when WebGL is unavailable. Reduced motion shows a still frame, and hidden tabs and a closed phone sidebar pause rendering. No external service or account is required.

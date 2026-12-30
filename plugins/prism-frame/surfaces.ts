@@ -18,3 +18,21 @@ export function findSurfaces(root: ParentNode): Map<Element, "frame" | "column" 
   }
   return surfaces;
 }
+
+/** bb's page beside the sidebar. */
+export const PAGE = '[data-sidebar="inset"]';
+const PHONE_SIDEBAR = '[data-sidebar="panel"]';
+
+/**
+ * On phones the sidebar stays in place and the page slides right to reveal it, so a closed sidebar is covered, not
+ * off-screen. The page moves before bb marks it open, and slides left for the panel on the other side.
+ */
+export function sidebarCovered(page: HTMLElement | null) {
+  if (!page?.isConnected || page.dataset.sidebarShelf === undefined) return false;
+  const slid = parseFloat(page.style.translate);
+  if (slid > 0) return false;
+  // Dragged back to the start: bb still says open. With a transition, the page is only on its way there.
+  return page.dataset.sidebarShelf === "closed" || (slid === 0 && page.style.transition.startsWith("none"));
+}
+
+export const inPhoneSidebar = (target: Element) => target.closest(PHONE_SIDEBAR) !== null;
