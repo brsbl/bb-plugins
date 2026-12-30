@@ -3140,7 +3140,6 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
   background-color: var(--canvas);
   justify-content: center;
   width: 100%;
-  font-size: 11px;
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
