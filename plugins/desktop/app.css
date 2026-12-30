@@ -47,7 +47,7 @@
 .bbd-bevel {
   border: 1px solid color-mix(in oklab, var(--bbd-blue-deep) 30%, var(--bbd-hairline));
   border-radius: 6px;
-  background: linear-gradient(180deg, color-mix(in oklab, var(--bbd-white) 70%, transparent), var(--bbd-well));
+  background: linear-gradient(180deg, light-dark(color-mix(in oklab, var(--bbd-white) 70%, transparent), color-mix(in oklab, var(--bbd-white) 12%, transparent)), var(--bbd-well));
   color: var(--foreground);
   box-shadow: inset 0 -1px 0 var(--bbd-hairline);
   transition: box-shadow 120ms;
@@ -2457,6 +2457,8 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
   gap: 0;
   background: var(--bbd-wmp-silver);
 }
+/* The player's silver would gray out the see-through menu bar in dark themes. */
+.bbd-wmp > .bbd-program-menubar { background: light-dark(var(--bbd-glass), var(--canvas)); }
 .bbd-wmp-nowplaying {
   display: flex; align-items: center; justify-content: space-between;
   padding: 6px 12px; color: var(--bbd-xp-paper);

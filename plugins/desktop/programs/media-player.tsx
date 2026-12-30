@@ -326,11 +326,6 @@ function idleText(status: MicStatus): string {
 export function MediaPlayerWindow({ window: desktopWindow }: { window: DesktopWindow }) {
   const { status } = useMic();
   const preset = usePreset();
-  const autoplay = useRef(desktopWindow.openedThisSession);
-
-  useEffect(() => {
-    if (autoplay.current) void startMic();
-  }, []);
   return (
     <WindowFrame
       window={desktopWindow}

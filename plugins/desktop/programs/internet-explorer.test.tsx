@@ -14,7 +14,7 @@ const onTitle = vi.fn();
 let browser: NativeBrowser;
 
 function windowState(id: string, minimized = false): DesktopWindow {
-  return { id, spec: { kind: "internet-explorer" }, rect: { x: 0, y: 0, width: 300, height: 300 }, z: 1, minimized, restoreRect: null, openedThisSession: true };
+  return { id, spec: { kind: "internet-explorer" }, rect: { x: 0, y: 0, width: 300, height: 300 }, z: 1, minimized, restoreRect: null };
 }
 
 async function mount(id: string, minimized = false) {
