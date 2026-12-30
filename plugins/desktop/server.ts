@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import {
   DEFAULT_QUICK_LAUNCH,
+  QUICK_LAUNCH_LIMIT,
   type DesktopThread,
   type Folder,
   type Point,
@@ -28,7 +29,7 @@ const preferenceFields = {
   sort: z.enum(["sidebar", "updated", "created", "alpha"]),
   organize: z.enum(["sidebar", "section", "project", "machine"]),
   lifecycle: z.enum(["sidebar", "active", "archived", "all"]),
-  quickLaunch: z.array(z.string().max(QUICK_LAUNCH_ID_LIMIT)).max(24),
+  quickLaunch: z.array(z.string().max(QUICK_LAUNCH_ID_LIMIT)).max(QUICK_LAUNCH_LIMIT),
 };
 const preferencesSchema = z
   .object({ ...preferenceFields, quickLaunch: preferenceFields.quickLaunch.default([...DEFAULT_QUICK_LAUNCH]) })

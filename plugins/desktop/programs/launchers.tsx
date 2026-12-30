@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { useBbNavigate, useSdk } from "@get-bb/plugin-sdk/app";
-import { InternetExplorerArt, NotePadArt, PluginsArt, RunArt, SearchArt, ShowDesktopArt, SkillsArt } from "../art";
 import { addStickyNote } from "../page/sticky-notes";
 import { BROWSER_HOME, nativeBrowser } from "../services/browser";
 import { navigateInApp, runAppCommand } from "../shell/commands";
 import { useDesktop } from "../shell/data";
 import { useWindowManager, type WindowManager, type WindowSpec } from "../windows";
 import { AppIcon, useDesktopApps } from "./app-window";
+import { LAUNCHER_ART } from "./launcher-art";
 import { LAUNCHER_IDS, LAUNCHER_LABELS, appLauncherId, type LauncherId } from "./launcher-ids";
 import { windowArt } from "./registry";
 
@@ -21,6 +21,9 @@ export interface Launcher {
   quickSize: number;
   run: () => void;
 }
+
+/** A built-in launcher; its art comes from `LAUNCHER_ART` unless it shows live desktop state. */
+type BuiltIn = Omit<Launcher, "id" | "label" | "art"> & Partial<Pick<Launcher, "art">>;
 
 export interface LauncherCatalog {
   /** Apps other plugins registered, in registration order. */
@@ -72,26 +75,24 @@ export function useLaunchers(): LauncherCatalog {
       run: () => manager.open({ kind: "app", key: app.key }),
     }),
   );
-  const program = (spec: WindowSpec, detail = ""): Omit<Launcher, "id" | "label"> => ({
+  const program = (spec: WindowSpec, detail = ""): BuiltIn => ({
     detail,
-    art: (size) => windowArt(spec, desktop, size),
     quickSize: 18,
     run: () => manager.open(spec),
   });
-  const command = (art: (size: number) => ReactNode, run: () => void): Omit<Launcher, "id" | "label"> => ({
+  const command = (run: () => void): BuiltIn => ({
     detail: "",
-    art,
     quickSize: 20,
     run,
   });
-  const builtIn: Record<LauncherId, Omit<Launcher, "id" | "label">> = {
-    "show-desktop": command((size) => <ShowDesktopArt size={size} />, () => showDesktop(manager)),
+  const builtIn: Record<LauncherId, BuiltIn> = {
+    "show-desktop": command(() => showDesktop(manager)),
     finder: program({ kind: "desktop-finder" }, "Browse your desktop items"),
     "new-thread": program({ kind: "new-thread", groupKey: null }, "Start a conversation"),
     "new-folder": program({ kind: "new-folder" }, "Group threads on the desktop"),
     "new-app": program({ kind: "new-app" }, "Have an agent build one"),
     threads: program({ kind: "threads" }),
-    "recycle-bin": program({ kind: "recycle-bin" }),
+    "recycle-bin": { ...program({ kind: "recycle-bin" }), art: (size) => windowArt({ kind: "recycle-bin" }, desktop, size) },
     "media-player": program({ kind: "media-player" }, "Visualize your microphone"),
     minesweeper: program({ kind: "minesweeper" }),
     solitaire: program({ kind: "solitaire" }),
@@ -101,21 +102,19 @@ export function useLaunchers(): LauncherCatalog {
     paint: program({ kind: "paint" }),
     "sticky-note": {
       detail: "Pin a note in the margin",
-      art: (size) => <NotePadArt size={size} />,
       quickSize: 18,
       run: () => addStickyNote(),
     },
     "internet-explorer": {
       detail: "Browse the web in bb",
-      art: (size) => <InternetExplorerArt size={size} />,
       quickSize: 20,
       run: openInternetExplorer,
     },
-    search: command((size) => <SearchArt size={size} />, () => void runAppCommand(system, "thread.search")),
-    run: command((size) => <RunArt size={size} />, () => void runAppCommand(system, "palette.open")),
-    plugins: command((size) => <PluginsArt size={size} />, () => navigateInApp("/plugins")),
-    skills: command((size) => <SkillsArt size={size} />, () => navigateInApp("/skills")),
+    search: command(() => void runAppCommand(system, "thread.search")),
+    run: command(() => void runAppCommand(system, "palette.open")),
+    plugins: command(() => navigateInApp("/plugins")),
+    skills: command(() => navigateInApp("/skills")),
   };
-  const launcher = (id: LauncherId): Launcher => ({ id, label: LAUNCHER_LABELS[id], ...builtIn[id] });
+  const launcher = (id: LauncherId): Launcher => ({ id, label: LAUNCHER_LABELS[id], art: LAUNCHER_ART[id], ...builtIn[id] });
   return { apps, launcher, quickLaunch: [...apps, ...LAUNCHER_IDS.map(launcher)] };
 }

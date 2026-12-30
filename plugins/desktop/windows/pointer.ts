@@ -20,7 +20,7 @@ export function trackPointer(
   event: ReactPointerEvent<HTMLElement>,
   onMove: (delta: Point, event: PointerEvent) => void,
   onEnd?: (cancelled: boolean, moved: boolean) => void,
-  options: { threshold?: number; samples?: boolean; windowDrag?: boolean } = {},
+  options: { threshold?: number; samples?: boolean; windowDrag?: boolean; cancelOnLoss?: boolean } = {},
 ): () => void {
   if (event.button !== 0 || event.isPrimary === false) return () => {};
   const target = event.currentTarget;
@@ -83,9 +83,9 @@ export function trackPointer(
     finish(!target.isConnected);
   };
   // bb's dividers revert here; a desktop window can't, since some hosts drop capture right at release. Once the pointer
-  // has moved, losing it ends the gesture where it got to; before that, it was never a drag.
+  // has moved, losing it ends the gesture where it got to; before that, it was never a drag. `cancelOnLoss` opts out.
   const lost = (next: PointerEvent) => {
-    if (next.pointerId === pointerId) finish(!moved || !target.isConnected);
+    if (next.pointerId === pointerId) finish(options.cancelOnLoss === true || !moved || !target.isConnected);
   };
   // Removing a captured child (for example on re-deal) sends capture loss to the document instead.
   const detached = (next: PointerEvent) => {
@@ -111,6 +111,7 @@ export function usePointerTracker() {
   return (...args: Parameters<typeof trackPointer>) => {
     cancel.current?.();
     cancel.current = trackPointer(...args);
+    return cancel.current;
   };
 }
 

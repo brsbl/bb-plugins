@@ -570,6 +570,7 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
 
 /* The Apps list is portaled to the body, outside the taskbar, so it needs the Luna tokens too. */
 .bbd-taskbar,
+.bbd-taskbar-preview,
 .bbd-start-flyout {
   --bbd-luna-top: oklch(0.62 0.17 256);
   --bbd-luna: oklch(0.5 0.2 262);
@@ -581,14 +582,18 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
   left: 50%;
   bottom: 12px;
   z-index: 2147483000;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.bbd-taskbar,
+.bbd-taskbar-preview {
   display: flex;
   align-items: stretch;
   width: max-content;
-  max-width: calc(100vw - 24px);
   height: 34px;
   border-radius: 999px;
-  transform: translateX(-50%);
-  pointer-events: auto;
   background: linear-gradient(
     color-mix(in oklab, var(--bbd-luna-top) 78%, transparent),
     color-mix(in oklab, var(--bbd-luna) 64%, transparent) 14%,
@@ -603,6 +608,12 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
     0 4px 14px oklch(0.2 0.08 262 / 0.35);
   color: var(--bbd-white);
   font-size: var(--text-xs);
+}
+
+/* The settings page draws the taskbar in place, as a picture, with no wallpaper for the glass to pick up. */
+.bbd-taskbar-preview {
+  background-color: var(--bbd-luna);
+  pointer-events: none;
 }
 
 .bbd-start {

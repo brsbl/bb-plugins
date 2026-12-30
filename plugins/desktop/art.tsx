@@ -42,6 +42,10 @@ import {
   PinIcon,
   SidebarRightIcon,
   Tick02Icon,
+  DragDropVerticalIcon,
+  PlusSignIcon,
+  ArrowUp02Icon,
+  ArrowDown02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
@@ -527,6 +531,8 @@ export const UnpinGlyph = bbGlyph(PinOffIcon);
 export const ArchiveGlyph = bbGlyph(Archive01Icon);
 export const UndoGlyph = bbGlyph(Undo02Icon);
 export const ArrowLeftGlyph = bbGlyph(ArrowLeft02Icon);
+export const ArrowUpGlyph = bbGlyph(ArrowUp02Icon);
+export const ArrowDownGlyph = bbGlyph(ArrowDown02Icon);
 export const ArrowRightGlyph = bbGlyph(ArrowRight02Icon);
 export const NewThreadGlyph = bbGlyph(BubbleChatAddIcon);
 export const GridViewGlyph = bbGlyph(GridViewIcon);
@@ -543,6 +549,8 @@ export const ThreadsGlyph = bbGlyph(HierarchySquare01Icon);
 export const PanelRightGlyph = bbGlyph(SidebarRightIcon);
 export const TrashGlyph = bbGlyph(Delete02Icon);
 export const MinusGlyph = bbGlyph(MinusSignIcon);
+export const PlusGlyph = bbGlyph(PlusSignIcon);
+export const GripGlyph = bbGlyph(DragDropVerticalIcon);
 export const MaximizeGlyph = bbGlyph(ExpandIcon);
 export const RestoreGlyph = bbGlyph(CollapseIcon);
 export const CloseGlyph = bbGlyph(Cancel01Icon);
