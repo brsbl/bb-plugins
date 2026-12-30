@@ -17,6 +17,9 @@ export interface Preferences {
   quickLaunch: string[];
 }
 
+/** The most shortcuts the server stores. */
+export const QUICK_LAUNCH_LIMIT = 24;
+
 export const DEFAULT_QUICK_LAUNCH = ["show-desktop", "new-thread", "threads"] as const;
 
 export interface Folder {

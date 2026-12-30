@@ -50,6 +50,16 @@ export const LAUNCHER_LABELS: Record<LauncherId, string> = {
   "new-app": "New app",
 };
 
+/** How the settings page groups what can be added to Quick Launch. */
+export const LAUNCHER_GROUPS: readonly { label: string; ids: readonly LauncherId[] }[] = [
+  { label: "bb", ids: ["new-thread", "threads", "new-folder", "new-app", "search", "run", "plugins", "skills"] },
+  {
+    label: "Programs",
+    ids: ["media-player", "paint", "sticky-note", "command-prompt", "internet-explorer", "recycle-bin", "finder", "show-desktop"],
+  },
+  { label: "Games", ids: ["minesweeper", "solitaire", "pinball", "maze"] },
+];
+
 /** An app another plugin registered through `window.bbDesktopApps`. */
 export function appLauncherId(key: string): string {
   return `app:${key}`;

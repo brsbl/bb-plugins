@@ -42,6 +42,8 @@ import {
   PinIcon,
   SidebarRightIcon,
   Tick02Icon,
+  DragDropVerticalIcon,
+  PlusSignIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
@@ -543,6 +545,8 @@ export const ThreadsGlyph = bbGlyph(HierarchySquare01Icon);
 export const PanelRightGlyph = bbGlyph(SidebarRightIcon);
 export const TrashGlyph = bbGlyph(Delete02Icon);
 export const MinusGlyph = bbGlyph(MinusSignIcon);
+export const PlusGlyph = bbGlyph(PlusSignIcon);
+export const GripGlyph = bbGlyph(DragDropVerticalIcon);
 export const MaximizeGlyph = bbGlyph(ExpandIcon);
 export const RestoreGlyph = bbGlyph(CollapseIcon);
 export const CloseGlyph = bbGlyph(Cancel01Icon);

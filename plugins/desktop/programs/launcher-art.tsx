@@ -1,0 +1,48 @@
+import type { ReactNode } from "react";
+import {
+  CommandPromptArt,
+  FolderArt,
+  InternetExplorerArt,
+  MazeArt,
+  MediaPlayerArt,
+  MinesweeperArt,
+  NewAppArt,
+  NewFolderArt,
+  NewThreadArt,
+  NotePadArt,
+  PaintArt,
+  PinballArt,
+  PluginsArt,
+  RecycleBinArt,
+  RunArt,
+  SearchArt,
+  ShowDesktopArt,
+  SkillsArt,
+  SolitaireArt,
+  ThreadsArt,
+} from "../art";
+import type { LauncherId } from "./launcher-ids";
+
+/** Launcher icons that need no desktop data, so the settings page can draw them too. */
+export const LAUNCHER_ART: Record<LauncherId, (size: number) => ReactNode> = {
+  "show-desktop": (size) => <ShowDesktopArt size={size} />,
+  "new-thread": (size) => <NewThreadArt size={size} />,
+  "new-folder": (size) => <NewFolderArt size={size} />,
+  threads: (size) => <ThreadsArt size={size} />,
+  "recycle-bin": (size) => <RecycleBinArt size={size} />,
+  "media-player": (size) => <MediaPlayerArt size={size} />,
+  minesweeper: (size) => <MinesweeperArt size={size} />,
+  solitaire: (size) => <SolitaireArt size={size} />,
+  pinball: (size) => <PinballArt size={size} />,
+  "command-prompt": (size) => <CommandPromptArt size={size} />,
+  paint: (size) => <PaintArt size={size} />,
+  "sticky-note": (size) => <NotePadArt size={size} />,
+  "internet-explorer": (size) => <InternetExplorerArt size={size} />,
+  search: (size) => <SearchArt size={size} />,
+  run: (size) => <RunArt size={size} />,
+  plugins: (size) => <PluginsArt size={size} />,
+  skills: (size) => <SkillsArt size={size} />,
+  maze: (size) => <MazeArt size={size} />,
+  finder: (size) => <FolderArt kind="section" size={size} />,
+  "new-app": (size) => <NewAppArt size={size} />,
+};

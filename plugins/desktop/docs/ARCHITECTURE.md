@@ -13,10 +13,10 @@ Imports only point down this list. A module never imports from a layer above it.
 | Page | `page/` | The note pads and the needs-input balloon |
 | Shell services | `shell/data.tsx`, `shell/menu.tsx`, `shell/menus.tsx`, `shell/links.ts`, `shell/commands.ts`, `shell/thread-drag.ts` | Desktop data and actions, context menus, in-desktop link routing, bb keyboard commands, thread drag and drop |
 | Programs | `programs/`, `games/`, `apps/` | Everything that renders inside a window |
-| Registry | `programs/registry.tsx`, `programs/launcher-ids.ts`, `programs/launchers.tsx` | Which program renders each window kind, and the catalog of things a person can launch |
+| Registry | `programs/registry.tsx`, `programs/launcher-ids.ts`, `programs/launcher-art.tsx`, `programs/launchers.tsx` | Which program renders each window kind, and the catalog of things a person can launch |
 | Chrome | `shell/canvas.tsx`, `shell/page-menu.ts`, `taskbar/`, `shell/window-layer.tsx` | The icon canvas, the taskbar and Start menu, the portal that stacks windows over bb |
 | Composition | `shell/desktop.tsx` | Wires the providers and chrome together |
-| Entry | `app.tsx` | Registers the homepage section, footer action, thread header action and content script |
+| Entry | `app.tsx`, `settings.tsx`, `quick-launch-settings.tsx` | Registers the homepage section, footer action, thread header action and content script; the plugin settings page |
 
 The note pads and the needs-input balloon (`page/`) render on every bb page, not only the desktop, so they depend only on leaves and `windows/`. Services are leaves for the same reason: `enabled.ts` stops the microphone when the desktop turns off in any tab or bb narrows to its compact layout, without importing a program.
 

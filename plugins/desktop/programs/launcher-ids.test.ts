@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_QUICK_LAUNCH } from "../core";
-import { LAUNCHER_IDS, appLauncherId } from "./launcher-ids";
+import { LAUNCHER_GROUPS, LAUNCHER_IDS, appLauncherId } from "./launcher-ids";
 
 describe("Quick Launch ids", () => {
   it("keeps every shipped id", () => {
@@ -30,6 +30,10 @@ describe("Quick Launch ids", () => {
 
   it("covers the default Quick Launch", () => {
     for (const id of DEFAULT_QUICK_LAUNCH) expect(LAUNCHER_IDS).toContain(id);
+  });
+
+  it("puts every launcher in exactly one settings group", () => {
+    expect(LAUNCHER_GROUPS.flatMap((group) => group.ids).sort()).toEqual([...LAUNCHER_IDS].sort());
   });
 
   it("names third-party programs by app key", () => {
