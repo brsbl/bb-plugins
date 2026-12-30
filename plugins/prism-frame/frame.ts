@@ -3,8 +3,11 @@ import { createRenderer } from "./renderer.js";
 
 export interface Options { pills: boolean; speed: number; strength: number }
 const FRAME = '.group\\/sidebar-wrapper';
+const RAIL = '[data-testid="app-nav-rail"]';
 // The framed shell is already behind the rail, Settings cell and rounded cards.
-const SURFACES = `${FRAME}[data-framed], [data-testid="app-nav-rail"]:not([data-framed] *)`;
+// Without a frame (phones and browser windows), Settings sits in its own cell below the rail, so it needs a surface too.
+const SETTINGS_CELL = `[data-testid="sidebar-navigation-rail"]:has(${RAIL}):not([data-framed] *) ~ .bg-surface-recessed`;
+const SURFACES = `${FRAME}[data-framed], ${RAIL}:not([data-framed] *), ${SETTINGS_CELL}`;
 const gradient = (colors: Derived["palette"]) => `linear-gradient(120deg, ${colors.map(css).join(", ")})`;
 
 export function mountFrame(options: Options) {
@@ -32,7 +35,8 @@ export function mountFrame(options: Options) {
     if (!last || now - last >= 1000 / 30) {
       if (last && !reduced.matches) elapsed += Math.min(0.1, (now - last) / 1000) * options.speed;
       last = now;
-      const bounds = shown.map(([target, surface]) => ({ surface, rect: target.getBoundingClientRect() }));
+      // The rail's layer fills its taller parent, so measure the layer to keep neighbouring surfaces continuous.
+      const bounds = shown.map(([, surface]) => ({ surface, rect: surface.layer.getBoundingClientRect() }));
       const area = bounds.reduce((sum, { rect }) => sum + rect.width * rect.height, 0);
       const scale = Math.min(devicePixelRatio || 1, 1, Math.sqrt(900000 / Math.max(1, area)));
       for (const { surface, rect } of bounds) {
@@ -114,7 +118,7 @@ export function mountFrame(options: Options) {
     ` : "";
     const next = `
       html body [data-prism-frame] { isolation: isolate; background: transparent; }
-      html body ${FRAME}[data-prism-frame] { position: relative; }
+      html body ${FRAME}[data-prism-frame], html body .bg-surface-recessed[data-prism-frame] { position: relative; }
       [data-prism-frame-layer] {
         position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; overflow: hidden;
         background: ${gradient(theme.palette)};
