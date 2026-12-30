@@ -10,10 +10,11 @@ export const AGENT_MS = 60_000;
 const CODE_MS = 10 * 60_000;
 const RETRY_MS = 60_000;
 
-/** Calls that come while it runs get the same answer. */
-function shared(run: () => Promise<void>): () => Promise<void> {
+/** Calls that come while it runs get the same answer, unless they need one from after they asked. */
+function shared(run: () => Promise<void>): (anew?: boolean) => Promise<void> {
   let going: Promise<void> | null = null;
-  return () => (going ??= run().finally(() => (going = null)));
+  const look = () => (going ??= run().finally(() => (going = null)));
+  return (anew = false) => (anew && going !== null ? going.then(look, look) : look());
 }
 
 /** The name in a skill's settings, which can differ from its folder's. */
@@ -168,9 +169,10 @@ export async function createFinder({
     if (keepOwn(listed.filter(({ scope }) => scope === "bb-user").map(entry(personal.id, false))) || newProjects) changed();
   });
 
-  /** Read the user's own skills, unless that was done in the last ms. */
+  /** Read the user's own skills, unless that was done in the last ms. With 0, a read that already began doesn't count. */
   async function fresh(ms = OWN_MS) {
-    if (own === null || Date.now() - ownAt > ms) await lookAtOwn();
+    if (ms === 0) await lookAtOwn(true);
+    else if (own === null || Date.now() - ownAt > ms) await lookAtOwn();
   }
 
   /** A project that is being read isn't read twice at once. */
@@ -197,9 +199,10 @@ export async function createFinder({
     return run;
   }
 
-  /** Read these projects' code, one after another, or every project's. */
-  async function lookInCode(only?: readonly string[], stop?: AbortSignal) {
+  /** Read these projects' code, one after another, or every project's. A read that already began can miss a new skill, so anew waits for it and reads again. */
+  async function lookInCode(only?: readonly string[], stop?: AbortSignal, anew = true) {
     for (const id of only ?? bbProjects.map((project) => project.id)) {
+      if (anew) await reading.get(id);
       if (signal.aborted || stop?.aborted) return;
       await readCode(id);
     }
@@ -232,7 +235,7 @@ export async function createFinder({
       if (own === null) await lookAtOwn();
       else if (Date.now() - ownTried > ms) later(lookAtOwn);
       const soon = bbProjects.filter(({ id }) => (due.get(id) ?? 0) <= Date.now()).map(({ id }) => id);
-      if (soon.length > 0) later(() => lookInCode(soon));
+      if (soon.length > 0) later(() => lookInCode(soon, undefined, false));
       return now();
     },
     /** The names that an agent in this bb project gets one of its skills for, before the user's own. */
