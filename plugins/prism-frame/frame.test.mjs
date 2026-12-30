@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { JSDOM } from "jsdom";
-
-// Source files import each other by their built names.
-registerHooks({ resolve: (specifier, context, next) => next(context.parentURL?.endsWith(".ts") ? specifier.replace(/^(\.\/.*)\.js$/, "$1.ts") : specifier, context) });
 
 test("only the painted layer's size restarts drawing, not the sidebar's, and unmounting cleans up", async () => {
   const { window } = new JSDOM(`<div id="root"><div class="group/sidebar-wrapper"><div id="grid">
@@ -21,7 +19,8 @@ test("only the painted layer's size restarts drawing, not the sidebar's, and unm
     requestAnimationFrame: () => 1, cancelAnimationFrame() {},
     ResizeObserver: class { observe(element) { observed.add(element); } unobserve(element) { observed.delete(element); } disconnect() {} },
   });
-  const { mountFrame } = await import("./frame.ts");
+  const { outputFiles: [bundle] } = await build({ entryPoints: [fileURLToPath(new URL("./frame.ts", import.meta.url))], bundle: true, format: "esm", write: false });
+  const { mountFrame } = await import(`data:text/javascript;base64,${Buffer.from(bundle.contents).toString("base64")}`);
 
   const unmount = mountFrame({ pills: false, speed: 0, strength: 1 });
   const layer = document.querySelector("#grid > [data-prism-frame-layer]");
