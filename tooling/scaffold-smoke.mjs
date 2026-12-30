@@ -121,7 +121,7 @@ async function addVisualIndex(repositoryRoot, directory, description) {
 
 | Plugin | Screenshot |
 | --- | --- |
-| [Scaffold Smoke](plugins/scaffold-smoke/README.md) · Not listed<br>${description} | [<img src="plugins/scaffold-smoke/${screenshot}" alt="Scaffold Smoke in bb" width="180">](plugins/scaffold-smoke/${screenshot}) |
+| [Scaffold Smoke](plugins/scaffold-smoke/README.md) · Not listed<br>${description} | [<img src="plugins/scaffold-smoke/${screenshot}" alt="Scaffold Smoke in bb" width="340">](plugins/scaffold-smoke/${screenshot}) |
 `,
   );
   return screenshot;
