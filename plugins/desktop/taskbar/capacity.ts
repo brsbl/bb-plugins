@@ -5,7 +5,7 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 const TASK_MIN_WIDTH = 96;
 const TASK_GAP = 3;
 const TASK_MORE_WIDTH = 44;
-const QUICK_ITEM_WIDTH = 27;
+export const QUICK_ITEM_WIDTH = 27;
 const QUICK_CHROME_WIDTH = 26;
 const TASKS_BEFORE_QUICK = 2;
 

@@ -1,14 +1,15 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
-import { ChevronsRightGlyph, GripGlyph, MinusGlyph, PlusGlyph } from "./art";
+import { ArrowDownGlyph, ArrowUpGlyph, ChevronsRightGlyph, GripGlyph, MinusGlyph, PlusGlyph } from "./art";
 import type { DesktopApp } from "./bridge";
 import { QUICK_LAUNCH_LIMIT } from "./core";
 import { AppIcon } from "./programs/app-window";
 import { LAUNCHER_ART } from "./programs/launcher-art";
 import { LAUNCHER_GROUPS, LAUNCHER_LABELS, appLauncherId } from "./programs/launcher-ids";
+import { QUICK_ITEM_WIDTH } from "./taskbar/capacity";
 import { StartFlag } from "./taskbar/start-menu";
 import { TrayClock } from "./taskbar/tray";
-import { usePointerTracker } from "./windows/pointer";
+import { usePointerTracker } from "./windows";
 
 interface Shortcut {
   id: string;
@@ -16,21 +17,22 @@ interface Shortcut {
   art: (size: number) => ReactNode;
 }
 
-/** A drag in progress: the row's place when it started, where it would land, and how far it has moved. */
+/** A drag in progress: the row's place when it started and where it would land. */
 interface Drag {
   id: string;
   from: number;
   to: number;
-  offset: number;
   rowHeight: number;
 }
 
-type Control = "move" | "remove" | "add";
+type Control = "move" | "up" | "down" | "remove" | "add";
 
-const PREVIEW_ITEM_WIDTH = 27;
 const PREVIEW_MORE_WIDTH = 17;
 /** Quick Launch's own padding, and a little room either side of the taskbar. */
 const PREVIEW_PADDING = 18;
+
+const ROW_BUTTON =
+  "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:opacity-40 md:size-7";
 
 function moved(ids: readonly string[], from: number, to: number): string[] {
   const next = [...ids];
@@ -57,8 +59,8 @@ function TaskbarPreview({ shortcuts }: { shortcuts: readonly Shortcut[] }) {
     observer.observe(stage);
     return () => observer.disconnect();
   }, []);
-  const fits = shortcuts.length * PREVIEW_ITEM_WIDTH <= room;
-  const visible = fits ? shortcuts : shortcuts.slice(0, Math.floor((room - PREVIEW_MORE_WIDTH) / PREVIEW_ITEM_WIDTH));
+  const fits = shortcuts.length * QUICK_ITEM_WIDTH <= room;
+  const visible = fits ? shortcuts : shortcuts.slice(0, Math.max(0, Math.floor((room - PREVIEW_MORE_WIDTH) / QUICK_ITEM_WIDTH)));
   return (
     <div ref={stageRef} className="bbd-root flex justify-center overflow-hidden rounded-md bg-muted/40 py-4.5" aria-hidden>
       <div className="bbd-taskbar-preview">
@@ -113,57 +115,111 @@ export function QuickLaunchSettings({
     },
   ];
   const byId = new Map(groups.flatMap((group) => group.shortcuts).map((shortcut) => [shortcut.id, shortcut]));
-  const shown = chosen.filter((id) => byId.has(id));
+  const saved = chosen.filter((id) => byId.has(id));
+  const savedKey = saved.join("\n");
   const full = chosen.length >= QUICK_LAUNCH_LIMIT;
 
   const rootRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  // While an arrow key is held, the order changes here and is saved once, on release.
+  const [held, setHeld] = useState<string[] | null>(null);
+  const [arrowsFor, setArrowsFor] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const track = usePointerTracker();
+  const cancelDrag = useRef<(() => void) | undefined>(undefined);
+  const shown = held ?? saved;
 
-  // Adding, removing or moving a row replaces the control that was pressed, so focus goes to its nearest neighbor.
-  const focusNext = useRef<{ control: Control; id: string } | null>(null);
+  // The shortcuts changed elsewhere, so a move that has started no longer means what it showed.
+  useLayoutEffect(() => {
+    cancelDrag.current?.();
+    setHeld(null);
+  }, [savedKey]);
+
+  // Adding, removing or moving a row replaces the control that was pressed, so focus goes to it or its neighbor.
+  const focusNext = useRef<{ control: Control; id: string; scroll: boolean } | null>(null);
   useLayoutEffect(() => {
     const next = focusNext.current;
     if (next === null) return;
     focusNext.current = null;
     for (const button of rootRef.current?.querySelectorAll<HTMLElement>(`[data-control="${next.control}"]`) ?? []) {
-      if (button.dataset.shortcut === next.id) button.focus({ preventScroll: true });
+      if (button.dataset.shortcut === next.id) button.focus({ preventScroll: !next.scroll });
     }
   });
 
-  const move = (id: string, to: number) => {
-    const from = shown.indexOf(id);
-    if (from === -1 || to < 0 || to >= shown.length || from === to) return;
-    const order = moved(shown, from, to);
+  const announceMove = (id: string, to: number) => setAnnouncement(`${byId.get(id)?.label}, ${to + 1} of ${shown.length}`);
+  const saveOrder = (order: readonly string[]) => {
     let index = 0;
     // A shortcut whose plugin isn't loaded has no row here, but keeps its place.
-    onChange(chosen.map((chosenId) => (byId.has(chosenId) ? order[index++]! : chosenId)));
-    setAnnouncement(`${byId.get(id)?.label}, ${to + 1} of ${shown.length}`);
+    onChange(chosen.map((id) => (byId.has(id) ? order[index++]! : id)));
   };
-  // A drag outlives the render it started in; it must land on the latest shortcuts.
-  const latestMove = useRef(move);
-  latestMove.current = move;
+  const saveHeld = () => {
+    if (held === null) return;
+    setHeld(null);
+    if (held.join("\n") !== savedKey) saveOrder(held);
+  };
+  const canMove = (from: number, to: number) => to >= 0 && to < shown.length && from !== to;
+  // A drag outlives the render it started in.
+  const dropRef = useRef<(id: string, from: number, to: number) => void>(() => {});
+  dropRef.current = (id, from, to) => {
+    if (!canMove(from, to)) return;
+    saveOrder(moved(shown, from, to));
+    announceMove(id, to);
+  };
+  const step = (id: string, from: number, to: number, control: Control, scroll: boolean) => {
+    if (!canMove(from, to)) return;
+    focusNext.current = { control, id, scroll };
+    dropRef.current(id, from, to);
+  };
 
-  const add = (id: string, siblings: readonly Shortcut[]) => {
+  const startDrag = (event: ReactPointerEvent<HTMLButtonElement>, id: string, from: number) => {
+    const row = event.currentTarget.closest("li")!;
+    const rowHeight = row.offsetHeight;
+    const last = shown.length - 1;
+    let to = from;
+    let offset = 0;
+    let frame = 0;
+    // The dragged row follows the pointer without a render; the others move only when its landing place changes.
+    const draw = () => {
+      frame = 0;
+      row.style.transform = `translateY(${offset}px)`;
+    };
+    cancelDrag.current = track(
+      event,
+      (delta) => {
+        offset = Math.min(Math.max(delta.y, -from * rowHeight), (last - from) * rowHeight);
+        if (frame === 0) frame = requestAnimationFrame(draw);
+        to = from + Math.round(offset / rowHeight);
+        setDrag((current) => (current?.to === to ? current : { id, from, to, rowHeight }));
+      },
+      (cancelled, didMove) => {
+        cancelDrag.current = undefined;
+        cancelAnimationFrame(frame);
+        row.style.transform = "";
+        setDrag(null);
+        if (didMove && !cancelled) dropRef.current(id, from, to);
+      },
+      { cancelOnLoss: true },
+    );
+  };
+
+  const add = (id: string, siblings: readonly Shortcut[], scroll: boolean) => {
     const index = siblings.findIndex((shortcut) => shortcut.id === id);
-    const neighbor = siblings[index + 1] ?? siblings[index - 1];
-    focusNext.current = neighbor === undefined ? { control: "remove", id } : { control: "add", id: neighbor.id };
+    const neighbor = chosen.length + 1 >= QUICK_LAUNCH_LIMIT ? undefined : (siblings[index + 1] ?? siblings[index - 1]);
+    focusNext.current = neighbor === undefined ? { control: "remove", id, scroll } : { control: "add", id: neighbor.id, scroll };
     onChange([...chosen, id]);
     setAnnouncement(`${byId.get(id)?.label} added`);
   };
-  const remove = (id: string) => {
+  const remove = (id: string, scroll: boolean) => {
     const index = shown.indexOf(id);
     const neighbor = shown[index + 1] ?? shown[index - 1];
-    focusNext.current = neighbor === undefined ? { control: "add", id } : { control: "remove", id: neighbor };
+    focusNext.current = neighbor === undefined ? { control: "add", id, scroll } : { control: "remove", id: neighbor, scroll };
     onChange(chosen.filter((chosenId) => chosenId !== id));
     setAnnouncement(`${byId.get(id)?.label} removed`);
   };
 
   const preview = drag === null ? shown : moved(shown, drag.from, drag.to);
-  const rowOffset = (index: number) => {
+  const rowShift = (index: number) => {
     if (drag === null) return 0;
-    if (index === drag.from) return drag.offset;
     if (index > drag.from && index <= drag.to) return -drag.rowHeight;
     if (index < drag.from && index >= drag.to) return drag.rowHeight;
     return 0;
@@ -187,54 +243,65 @@ export function QuickLaunchSettings({
                 return (
                   <li
                     key={id}
-                    className={`relative flex min-h-11 items-center gap-2 bg-card text-sm text-foreground md:min-h-9 ${
+                    className={`relative flex min-h-11 items-center bg-card text-sm text-foreground md:min-h-9 ${
                       dragged ? "z-10 rounded-md shadow-md" : drag === null ? "" : "transition-transform motion-reduce:transition-none"
                     }`}
-                    style={drag === null ? undefined : { transform: `translateY(${rowOffset(index)}px)` }}
+                    style={drag === null || dragged ? undefined : { transform: `translateY(${rowShift(index)}px)` }}
                   >
                     <button
                       type="button"
                       data-control="move"
                       data-shortcut={id}
                       aria-label={`Move ${shortcut.label}`}
-                      title="Drag, or use the arrow keys, to reorder"
-                      className={`-ml-2 grid h-11 w-8 shrink-0 touch-none place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-7 ${dragged ? "cursor-grabbing" : "cursor-grab"}`}
-                      onPointerDown={(event) => {
-                        const rowHeight = event.currentTarget.closest("li")!.offsetHeight;
-                        let to = index;
-                        track(
-                          event,
-                          (delta) => {
-                            const offset = Math.min(Math.max(delta.y, -index * rowHeight), (shown.length - 1 - index) * rowHeight);
-                            to = index + Math.round(offset / rowHeight);
-                            setDrag({ id, from: index, to, offset, rowHeight });
-                          },
-                          (cancelled, didMove) => {
-                            setDrag(null);
-                            if (didMove && !cancelled) latestMove.current(id, to);
-                          },
-                        );
-                      }}
+                      aria-expanded={arrowsFor === id}
+                      title="Drag to reorder, or click for arrows"
+                      className={`-ml-2 mr-2 grid h-11 w-8 shrink-0 touch-none place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-7 ${dragged ? "cursor-grabbing" : "cursor-grab"}`}
+                      onPointerDown={(event) => startDrag(event, id, index)}
+                      onClick={() => setArrowsFor((current) => (current === id ? null : id))}
                       onKeyDown={(event) => {
-                        const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-                        if (step === 0) return;
+                        const to = index + (event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0);
+                        if (to === index) return;
                         event.preventDefault();
-                        focusNext.current = { control: "move", id };
-                        move(id, index + step);
+                        if (!canMove(index, to)) return;
+                        focusNext.current = { control: "move", id, scroll: true };
+                        setHeld(moved(shown, index, to));
+                        announceMove(id, to);
                       }}
+                      onKeyUp={saveHeld}
+                      onBlur={saveHeld}
                     >
                       <GripGlyph className="size-4" />
                     </button>
                     {shortcut.art(20)}
-                    <span className="min-w-0 flex-1 truncate">{shortcut.label}</span>
+                    <span className="ml-2 min-w-0 flex-1 truncate">{shortcut.label}</span>
+                    {arrowsFor === id
+                      ? ([
+                          ["up", index - 1, ArrowUpGlyph],
+                          ["down", index + 1, ArrowDownGlyph],
+                        ] as const).map(([control, to, Glyph]) => (
+                          <button
+                            key={control}
+                            type="button"
+                            data-control={control}
+                            data-shortcut={id}
+                            aria-label={`Move ${shortcut.label} ${control}`}
+                            title={`Move ${control}`}
+                            aria-disabled={!canMove(index, to)}
+                            className={ROW_BUTTON}
+                            onClick={(event) => step(id, index, to, control, event.detail === 0)}
+                          >
+                            <Glyph className="size-4" />
+                          </button>
+                        ))
+                      : null}
                     <button
                       type="button"
                       data-control="remove"
                       data-shortcut={id}
                       aria-label={`Remove ${shortcut.label}`}
                       title="Remove"
-                      className="-mr-1.5 grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:size-7"
-                      onClick={() => remove(id)}
+                      className={`-mr-1.5 ${ROW_BUTTON}`}
+                      onClick={(event) => remove(id, event.detail === 0)}
                     >
                       <MinusGlyph className="size-4" />
                     </button>
@@ -267,7 +334,7 @@ export function QuickLaunchSettings({
                       title={full ? `The taskbar holds up to ${QUICK_LAUNCH_LIMIT} shortcuts` : undefined}
                       disabled={full}
                       className="-mx-1.5 flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-sm text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 md:min-h-9"
-                      onClick={() => add(shortcut.id, available)}
+                      onClick={(event) => add(shortcut.id, available, event.detail === 0)}
                     >
                       {shortcut.art(20)}
                       <span className="min-w-0 flex-1 truncate">{shortcut.label}</span>

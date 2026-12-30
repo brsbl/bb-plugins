@@ -23,7 +23,7 @@ import {
 } from "../art";
 import type { LauncherId } from "./launcher-ids";
 
-/** Launcher icons that need no desktop data, so the settings page can draw them too. */
+/** Icons that need no desktop data, shared by launchers, program windows and the settings page. */
 export const LAUNCHER_ART: Record<LauncherId, (size: number) => ReactNode> = {
   "show-desktop": (size) => <ShowDesktopArt size={size} />,
   "new-thread": (size) => <NewThreadArt size={size} />,

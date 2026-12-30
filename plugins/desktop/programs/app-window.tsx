@@ -13,7 +13,7 @@ export function AppIcon({ app, size }: { app: DesktopApp | undefined; size: numb
   return app?.icon === undefined ? (
     <DetailsArt size={size} />
   ) : (
-    <img src={app.icon} width={size} height={size} alt="" style={{ flex: "none", objectFit: "contain" }} />
+    <img src={app.icon} width={size} height={size} alt="" referrerPolicy="no-referrer" style={{ flex: "none", objectFit: "contain" }} />
   );
 }
 

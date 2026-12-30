@@ -1,36 +1,40 @@
 import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import type { Preferences } from "./core";
 import { setDesktopEnabled, useCompact, useDesktopSwitch } from "./enabled";
 import { useDesktopApps } from "./programs/app-window";
 import { QuickLaunchSettings } from "./quick-launch-settings";
 import type { rpcContract } from "./server";
 import { errorMessage } from "./shell/data";
 
-/**
- * The saved desktop preferences, outside the desktop itself, for the Quick Launch choices this page edits.
- */
-function usePreferences() {
+/** The saved Quick Launch, outside the desktop itself, for the choices this page edits. */
+function useQuickLaunch() {
   const rpc = useRpc<typeof rpcContract>();
   const rpcRef = useRef(rpc);
   rpcRef.current = rpc;
-  const [preferences, setPreferences] = useState<Preferences | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // Only the newest load may land, and none while a save is in flight: an older response would put back a choice
-  // the person just changed, and their next change would build on it.
+  const [quickLaunch, setQuickLaunch] = useState<string[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // Every save sends the whole list, so saves go one at a time and only the newest waiting one is sent. Until they
+  // finish, a load would put back a choice the person just changed.
   const latestLoad = useRef(0);
-  const savesInFlight = useRef(0);
+  const saving = useRef(false);
+  const waiting = useRef<string[] | null>(null);
+  const confirmed = useRef<string[] | null>(null);
 
   const load = useCallback(() => {
+    if (saving.current) return;
     const request = ++latestLoad.current;
     rpcRef.current.call("snapshot").then(
-      (snapshot) => {
-        if (request !== latestLoad.current || savesInFlight.current > 0) return;
-        setPreferences(snapshot.preferences);
-        setError(null);
+      ({ preferences }) => {
+        if (request !== latestLoad.current || saving.current) return;
+        confirmed.current = preferences.quickLaunch;
+        setQuickLaunch(preferences.quickLaunch);
+        setLoadError(null);
       },
-      (loadError) => setError(errorMessage(loadError)),
+      (error) => {
+        if (request === latestLoad.current) setLoadError(errorMessage(error));
+      },
     );
   }, []);
 
@@ -39,19 +43,30 @@ function usePreferences() {
     if ((payload as { scope?: unknown } | null)?.scope === "preferences") load();
   });
 
-  const save = (patch: Partial<Preferences>) => {
-    setPreferences((current) => (current === null ? current : { ...current, ...patch }));
-    savesInFlight.current += 1;
-    rpcRef.current
-      .call("setPreferences", patch)
-      .catch((saveError) => setError(errorMessage(saveError)))
-      .finally(() => {
-        savesInFlight.current -= 1;
-        load();
-      });
+  const save = async (next: string[]) => {
+    setQuickLaunch(next);
+    setSaveError(null);
+    waiting.current = next;
+    if (saving.current) return;
+    saving.current = true;
+    while (waiting.current !== null) {
+      const sending: string[] = waiting.current;
+      waiting.current = null;
+      try {
+        await rpcRef.current.call("setPreferences", { quickLaunch: sending });
+        confirmed.current = sending;
+      } catch (error) {
+        // A newer choice is about to be sent and carries this one with it.
+        if (waiting.current !== null) continue;
+        setQuickLaunch(confirmed.current);
+        setSaveError(`Your last change wasn’t saved. ${errorMessage(error)}`);
+      }
+    }
+    saving.current = false;
+    load();
   };
 
-  return { preferences, error, save };
+  return { quickLaunch, error: saveError ?? loadError, save };
 }
 
 function Switch({
@@ -92,7 +107,7 @@ export function DesktopSettings() {
   const compact = useCompact();
   const shown = useDesktopSwitch();
   const apps = useDesktopApps();
-  const { preferences, error, save } = usePreferences();
+  const { quickLaunch, error, save } = useQuickLaunch();
   return (
     <div className="grid gap-6">
       {compact ? (
@@ -112,8 +127,8 @@ export function DesktopSettings() {
           <Switch id={`${id}-shown`} describedBy={`${id}-scope`} checked={shown} onChange={setDesktopEnabled} />
         </div>
       )}
-      {preferences === null ? null : (
-        <QuickLaunchSettings chosen={preferences.quickLaunch} apps={apps} onChange={(quickLaunch) => save({ quickLaunch })} />
+      {quickLaunch === null ? null : (
+        <QuickLaunchSettings chosen={quickLaunch} apps={apps} onChange={(next) => void save(next)} />
       )}
       {error === null ? null : (
         <p className="text-xs text-destructive" role="alert">

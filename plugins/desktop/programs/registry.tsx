@@ -7,18 +7,13 @@ import {
   DetailsArt,
   FolderArt,
   InternetExplorerArt,
-  MediaPlayerArt,
   MinesweeperArt,
-  NewFolderArt,
-  NewAppArt,
-  NewThreadArt,
   MazeArt,
   PaintArt,
   PinballArt,
   RecycleBinArt,
   SolitaireArt,
   ThreadArt,
-  ThreadsArt,
 } from "../art";
 import { findApp } from "../bridge";
 import { MazeScreenSaver } from "../games/maze";
@@ -33,6 +28,8 @@ import { WindowFrame, useWindowManager, type DesktopWindow, type Size, type Spec
 import { AppIcon, AppWindow } from "./app-window";
 import { CommandPromptWindow } from "./command-prompt";
 import { InternetExplorerWindow } from "./internet-explorer";
+import { LAUNCHER_ART } from "./launcher-art";
+import type { LauncherId } from "./launcher-ids";
 import { MediaPlayerWindow } from "./media-player";
 import { PanelWindow } from "./threads/buddy-info";
 import { BuddyListWindow, buddyListTitle } from "./threads/buddy-list";
@@ -55,6 +52,11 @@ export interface ProgramDefinition<K extends WindowKind> {
   Window: ComponentType<{ window: WindowOf<K> }>;
   /** Releases what the window holds. Runs on every close path, including archiving a thread. */
   dispose?(spec: SpecOf<K>): void;
+}
+
+/** The icon a program shares with its launcher. */
+function launcherArt(id: LauncherId) {
+  return (_spec: unknown, _desktop: unknown, size: number) => LAUNCHER_ART[id](size);
 }
 
 function MinesweeperWindow({ window: desktopWindow }: { window: DesktopWindow }) {
@@ -107,7 +109,7 @@ const PROGRAMS: { [K in WindowKind]: ProgramDefinition<K> } = {
   "desktop-finder": {
     size: fixed(560, 400),
     title: () => "Desktop",
-    art: (_spec, _desktop, size) => <FolderArt kind="section" size={size} />,
+    art: launcherArt("finder"),
     Window: DesktopFinderWindow,
   },
   finder: {
@@ -156,7 +158,7 @@ const PROGRAMS: { [K in WindowKind]: ProgramDefinition<K> } = {
   threads: {
     size: fixed(460, 560),
     title: () => "My Threads",
-    art: (_spec, _desktop, size) => <ThreadsArt size={size} />,
+    art: launcherArt("threads"),
     Window: ThreadsWindow,
   },
   "recycle-bin": {
@@ -174,44 +176,44 @@ const PROGRAMS: { [K in WindowKind]: ProgramDefinition<K> } = {
   minesweeper: {
     size: fixed(300, 400),
     title: () => "Minesweeper",
-    art: (_spec, _desktop, size) => <MinesweeperArt size={size} />,
+    art: launcherArt("minesweeper"),
     Window: MinesweeperWindow,
   },
   solitaire: {
     size: fixed(720, 540),
     title: () => "Solitaire",
-    art: (_spec, _desktop, size) => <SolitaireArt size={size} />,
+    art: launcherArt("solitaire"),
     Window: SolitaireWindow,
   },
   pinball: {
     size: fixed(640, 560),
     title: () => "Pinball",
-    art: (_spec, _desktop, size) => <PinballArt size={size} />,
+    art: launcherArt("pinball"),
     Window: PinballWindow,
   },
   maze: {
     size: fixed(640, 480),
     title: () => "3D Maze",
-    art: (_spec, _desktop, size) => <MazeArt size={size} />,
+    art: launcherArt("maze"),
     Window: MazeWindow,
   },
   "command-prompt": {
     size: fixed(680, 420),
     title: () => "Terminal",
-    art: (_spec, _desktop, size) => <CommandPromptArt size={size} />,
+    art: launcherArt("command-prompt"),
     Window: CommandPromptWindow,
     dispose: () => closeCommandPromptSession(),
   },
   paint: {
     size: fixed(780, 580),
     title: () => `${currentPictureName()} - Paint`,
-    art: (_spec, _desktop, size) => <PaintArt size={size} />,
+    art: launcherArt("paint"),
     Window: PaintWindow,
   },
   "internet-explorer": {
     size: fixed(880, 640),
     title: () => "bb Explorer",
-    art: (_spec, _desktop, size) => <InternetExplorerArt size={size} />,
+    art: launcherArt("internet-explorer"),
     Window: InternetExplorerWindow,
     dispose: closeInternetExplorer,
   },
@@ -224,25 +226,25 @@ const PROGRAMS: { [K in WindowKind]: ProgramDefinition<K> } = {
   "new-folder": {
     size: fixed(440, 480),
     title: () => "New folder",
-    art: (_spec, _desktop, size) => <NewFolderArt size={size} />,
+    art: launcherArt("new-folder"),
     Window: NewFolderWindow,
   },
   "new-thread": {
     size: fixed(720, 420),
     title: () => "New thread",
-    art: (_spec, _desktop, size) => <NewThreadArt size={size} />,
+    art: launcherArt("new-thread"),
     Window: ({ window }) => <NewThreadWindow window={window} groupKey={window.spec.groupKey} />,
   },
   "new-app": {
     size: fixed(720, 420),
     title: () => "New app",
-    art: (_spec, _desktop, size) => <NewAppArt size={size} />,
+    art: launcherArt("new-app"),
     Window: NewAppWindow,
   },
   "media-player": {
     size: fixed(480, 380),
     title: () => "Media Player",
-    art: (_spec, _desktop, size) => <MediaPlayerArt size={size} />,
+    art: launcherArt("media-player"),
     Window: MediaPlayerWindow,
     dispose: stopMic,
   },
