@@ -28,7 +28,11 @@ export interface FrameHostSnapshot {
   shownSlotId: number | null;
 }
 
-/** After this long without a load, the plugin says so. The frame stays usable. */
+/**
+ * After this long without a load, the plugin says so in the page, and the
+ * frame steps out of sight and out of reach so the message's button can be
+ * pressed. The frame stays alive and shows again if Moss loads after all.
+ */
 export const SLOW_LOAD_MS = 20_000;
 /** Moss needs the clipboard. */
 export const FRAME_ALLOW = "clipboard-read; clipboard-write";
@@ -370,7 +374,8 @@ export class MossFrameHost {
     const { rect, clip, zIndex } = placement;
     const inset = [clip.top - rect.top, rect.right - clip.right, rect.bottom - clip.bottom, clip.left - rect.left]
       .map((value) => `${round(Math.max(0, value))}px`);
-    const key = [rect.left, rect.top, rect.right, rect.bottom].map(round).join(",") + `|${inset.join(" ")}|${zIndex}`;
+    const slow = this.status === "slow";
+    const key = [rect.left, rect.top, rect.right, rect.bottom].map(round).join(",") + `|${inset.join(" ")}|${zIndex}|${slow}`;
     this.applyInteractivity();
     if (key === this.placementKey) return changedSlot;
     this.placementKey = key;
@@ -381,7 +386,7 @@ export class MossFrameHost {
       height: `${round(rect.bottom - rect.top)}px`,
       clipPath: inset.every((value) => value === "0px") ? "" : `inset(${inset.join(" ")})`,
       zIndex: String(zIndex),
-      visibility: "visible",
+      visibility: slow ? "hidden" : "visible",
     });
     this.applyInteractivity();
     return true;
@@ -403,6 +408,7 @@ export class MossFrameHost {
     const blocked =
       slot === null ||
       this.placementKey === "" ||
+      this.status === "slow" ||
       slot.closest("[inert], [aria-hidden='true']") !== null ||
       (view !== null && view.getComputedStyle(slot).pointerEvents === "none");
     // Writes are guarded: each one is a mutation the page observer sees.
@@ -440,6 +446,7 @@ export class MossFrameHost {
       this.clearSlowTimer();
       this.status = "loaded";
       this.publish();
+      this.invalidate();
     });
     this.status = "loading";
     this.slowTimer = setTimeout(() => {
@@ -447,6 +454,7 @@ export class MossFrameHost {
       if (this.frame !== frame || this.status !== "loading") return;
       this.status = "slow";
       this.publish();
+      this.invalidate();
     }, SLOW_LOAD_MS);
     // Set the address before the frame is attached so it never reports a
     // load for the blank page it would otherwise start on.

@@ -225,13 +225,30 @@ describe("MossFrameHost", () => {
     expect(host.measuring).toBe(false);
   });
 
-  it("only says a slow load is slow, keeping the frame usable", () => {
+  it("steps a slow frame out of sight and reach, keeping it, and shows it again once Moss loads", () => {
     host.registerSlot(slot());
     runFrames();
     const frame = host.frameElement;
     vi.advanceTimersByTime(SLOW_LOAD_MS + 1);
+    runFrames();
     expect(host.getSnapshot().status).toBe("slow");
     expect(host.frameElement).toBe(frame);
+    expect(frame?.isConnected).toBe(true);
+    // The page's message and its button sit under the frame: nothing may cover them.
+    expect(container().style.visibility).toBe("hidden");
+    expect(container().style.pointerEvents).toBe("none");
+    expect(container().hasAttribute("inert")).toBe(true);
+    Object.defineProperty(frame!, "contentWindow", {
+      configurable: true,
+      get: () => ({
+        get location(): never {
+          throw new DOMException("Blocked a frame", "SecurityError");
+        },
+      }),
+    });
+    frame!.dispatchEvent(new Event("load"));
+    runFrames();
+    expect(host.getSnapshot().status).toBe("loaded");
     expect(container().style.visibility).toBe("visible");
     expect(container().style.pointerEvents).toBe("auto");
     expect(container().hasAttribute("inert")).toBe(false);

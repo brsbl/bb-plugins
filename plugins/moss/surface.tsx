@@ -3,6 +3,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { useBbNavigate, useSettings } from "@get-bb/plugin-sdk/app";
 
 import { mossFrameHost } from "./frame-host";
+import { bbPhoneApp } from "./native-app";
 import type { FrameHostSnapshot, MossFrameHost } from "./frame-host";
 import { resolveMossSite } from "./site";
 import type { MossSite } from "./site";
@@ -44,6 +45,22 @@ export function MossFrameOwner({ host = mossFrameHost }: { host?: MossFrameHost 
   return null;
 }
 
+/**
+ * The bb iPhone app hands any frame from another site to Safari instead of
+ * showing it, so there Moss is never framed: the page offers Moss in the
+ * browser. Fixed for the life of the page.
+ */
+const IN_IPHONE_APP = bbPhoneApp() === "ios";
+
+/** Opens the Moss site in the browser, the way out when Moss can't show here. */
+function OpenMoss({ origin }: { origin: string }) {
+  return (
+    <a className="moss-button" href={`${origin}/`} target="_blank" rel="noopener noreferrer">
+      Open Moss
+    </a>
+  );
+}
+
 export function OpenInBrowser({ origin }: { origin: string }) {
   return (
     <a className="moss-button" href={`${origin}/`} target="_blank" rel="noopener noreferrer">
@@ -75,24 +92,18 @@ function Message({ children, actions }: { children: string; actions?: ReactNode 
   );
 }
 
-/** A quiet note beside Open in browser while Moss is slow to load. */
-function SlowNote({ host = mossFrameHost }: { host?: MossFrameHost }) {
-  const { status } = useFrameHost(host);
-  return status === "slow" ? <span className="moss-note" role="status">Moss is taking a while to load.</span> : null;
-}
-
 /**
  * Where Moss shows: a placeholder the shared frame is laid over. bb keeps a
  * closed panel's tab mounted; the host skips placeholders that aren't
  * showing, so a hidden one never holds the frame.
  */
-export function MossSurface({ host = mossFrameHost }: { host?: MossFrameHost }) {
+export function MossSurface({ host = mossFrameHost, inIphoneApp = IN_IPHONE_APP }: { host?: MossFrameHost; inIphoneApp?: boolean }) {
   const site = useMossSite();
   useSiteOrigin(host, site);
   const snapshot = useFrameHost(host);
   const slotRef = useRef<HTMLDivElement>(null);
   const [slotId, setSlotId] = useState<number | null>(null);
-  const offered = site.kind === "ok";
+  const offered = site.kind === "ok" && !inIphoneApp;
 
   useLayoutEffect(() => {
     const element = slotRef.current;
@@ -113,12 +124,17 @@ export function MossSurface({ host = mossFrameHost }: { host?: MossFrameHost }) 
     content = <Message actions={<SettingsLink />}>To open Moss here, set the Moss site address in this plugin's settings.</Message>;
   } else if (site.kind === "invalid") {
     content = <Message actions={<SettingsLink />}>{`The Moss site address in settings ${site.reason}.`}</Message>;
+  } else if (site.kind === "ok" && inIphoneApp) {
+    content = <Message actions={<OpenMoss origin={site.origin} />}>The bb iPhone app can't show Moss inside bb yet.</Message>;
   } else if (site.kind === "ok" && slotId !== null && snapshot.shownSlotId !== null && !isShown) {
     content = (
       <Message actions={<button type="button" className="moss-button" onClick={() => host.activateSlot(slotId)}>Show Moss here</button>}>
         Moss is open in another pane.
       </Message>
     );
+  } else if (site.kind === "ok" && snapshot.status === "slow") {
+    // The frame stays, out of sight, in case Moss still loads.
+    content = <Message actions={<OpenMoss origin={site.origin} />}>Moss is taking a while to load.</Message>;
   } else if (site.kind === "ok") {
     // Under the frame: seen only while Moss paints nothing, as when a site
     // refuses to be framed. Open in browser above is the accessible path.
@@ -151,20 +167,21 @@ export function MossSurface({ host = mossFrameHost }: { host?: MossFrameHost }) 
 }
 
 /** The thread panel tab: a slim row with the escape hatch, then Moss. */
-export function MossTab() {
+export function MossTab({ inIphoneApp = IN_IPHONE_APP }: { inIphoneApp?: boolean }) {
   const site = useMossSite();
   return (
     <div className="moss-tab">
       {site.kind === "ok" ? (
         <div className="moss-bar">
           <span className="moss-bar-host" title={site.origin}>{site.hostname}</span>
-          <span className="moss-bar-actions">
-            <SlowNote />
-            <OpenInBrowser origin={site.origin} />
-          </span>
+          {inIphoneApp ? null : (
+            <span className="moss-bar-actions">
+              <OpenInBrowser origin={site.origin} />
+            </span>
+          )}
         </div>
       ) : null}
-      <MossSurface />
+      <MossSurface inIphoneApp={inIphoneApp} />
     </div>
   );
 }
@@ -179,11 +196,11 @@ export function MossPage() {
 }
 
 /** The page's title bar keeps the escape hatch, docked in bb's own chrome. */
-export function MossPageHeader() {
+export function MossPageHeader({ inIphoneApp = IN_IPHONE_APP }: { inIphoneApp?: boolean }) {
   const site = useMossSite();
-  return site.kind === "ok" ? (
+  // In the iPhone app the page itself offers Open Moss.
+  return site.kind === "ok" && !inIphoneApp ? (
     <span className="moss-bar-actions">
-      <SlowNote />
       <OpenInBrowser origin={site.origin} />
     </span>
   ) : null;

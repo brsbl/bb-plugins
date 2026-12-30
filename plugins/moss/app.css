@@ -113,12 +113,6 @@
   gap: 8px;
 }
 
-.moss-note {
-  color: var(--muted-foreground);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
 .moss-surface:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
