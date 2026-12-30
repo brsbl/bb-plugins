@@ -1,43 +1,45 @@
-# bb plugins
+# Prism Frame
 
-Plugins for [bb](https://getbb.app). Choose a plugin for installation and usage, or open its screenshot for a closer look.
+Prism Frame adds a slowly moving WebGL sheen across bb's app frame, left navigation rail, and outer window title bar and colors mention pills from the active theme. It is a standalone plugin; no bb core changes or theme-file edits are required.
 
-## Plugins
+![Light frame with normal and selected mention pills](docs/overview.png)
 
-| Plugin | Screenshot |
-| --- | --- |
-| [Ambient](plugins/ambient/README.md) · [Published](https://getbb.app/marketplace/ambient)<br>Give bb a live background that responds to your agents. Tune a scene’s palette and motion, or ask an agent to paint a new one. | [<img src="docs/catalog/ambient.jpg" alt="Quiet Reach in Ambient, with a pale sunset over water behind the bb composer" width="180">](docs/catalog/ambient.jpg) |
-| [Color Swatches](plugins/color-swatches/README.md) · [Published](https://getbb.app/marketplace/color-swatches)<br>See a color beside its hex, RGB, HSL, or OKLCH value while reading a thread. | [<img src="plugins/color-swatches/docs/screenshot.png" alt="Color Swatches in bb" width="180">](plugins/color-swatches/docs/screenshot.png) |
-| [Compact Links](plugins/url-pills/README.md) · [Published](https://getbb.app/marketplace/url-pills)<br>Turn long URLs and file paths into compact, clickable pills in drafts and conversations. | [<img src="https://github.com/user-attachments/assets/50b2bbde-30f6-4ac2-9060-a92d04a6bc07" alt="SaaS and localhost links in drafts and conversations" width="180">](https://github.com/user-attachments/assets/50b2bbde-30f6-4ac2-9060-a92d04a6bc07) |
-| [Context Katamari](plugins/context-katamari/README.md) · [Published](https://getbb.app/marketplace/context-katamari)<br>Track how much of a thread’s context window is in use. Its katamari grows as the conversation fills the window and rolls while the agent works. | [<img src="plugins/context-katamari/docs/screenshot.png" alt="Context Katamari rolling in its floating window" width="180">](plugins/context-katamari/docs/screenshot.png) |
-| [Emoji Picker](plugins/emoji-picker/README.md) · [Published](https://getbb.app/marketplace/emoji-picker)<br>Type `:` in the composer to search for emoji by name or shortcode, browse categories, and insert a pick. | [<img src="plugins/emoji-picker/docs/composer.png" alt="Emoji picker with category browsing and skin tone selection" width="180">](plugins/emoji-picker/docs/composer.png) |
-| [Endless](plugins/endless/README.md) · [Published](https://getbb.app/marketplace/endless)<br>Give bb a grainy, monochrome palette and squared corners inspired by Frank Ocean’s *Endless*. | [<img src="plugins/endless/docs/screenshot.png" alt="The Endless palette in bb" width="180">](plugins/endless/docs/screenshot.png) |
-| [Image Carousel](plugins/image-carousel/README.md) · [Published](https://getbb.app/marketplace/image-carousel)<br>Browse screenshots inline, one at a time, or compare a before-and-after pair side by side. | [<img src="plugins/image-carousel/docs/before-after.png" alt="A before/after carousel in a bb thread showing two sample layouts side by side" width="180">](plugins/image-carousel/docs/before-after.png) |
-| [Inline Decisions](plugins/inline-action-cards/README.md) · [Published](https://getbb.app/marketplace/inline-action-cards)<br>Review agent questions, decisions, and draft replies from across your threads in **Waiting on you**. | [<img src="https://github.com/user-attachments/assets/4986e8a9-3d80-43e9-9941-b684970b0140" alt="A decision awaiting a response in the Waiting on you drawer" width="180">](https://github.com/user-attachments/assets/4986e8a9-3d80-43e9-9941-b684970b0140) |
-| [Mesh Gradient](plugins/mesh-gradient/README.md) · [Published](https://getbb.app/marketplace/mesh-gradient)<br>Design a mesh gradient, check the text contrast, and export it as an image or design token. | [<img src="plugins/mesh-gradient/docs/screenshot.png" alt="Mesh Gradient editor with a gradient preview and color controls" width="180">](plugins/mesh-gradient/docs/screenshot.png) |
-| [Moss Viewer](plugins/moss-viewer/README.md) · [Published](https://getbb.app/marketplace/moss-viewer)<br>Read [Moss](https://www.mossnotes.app/) notes beside your bb conversation and send a selected passage to your agent. | [<img src="plugins/moss-viewer/docs/product-spec.png" alt="Product spec in bb with a pull requests table and acceptance criteria" width="180">](plugins/moss-viewer/docs/product-spec.png) |
-| [Open in Moss](plugins/open-in-moss/README.md) · [Published](https://getbb.app/marketplace/open-in-moss)<br>Open local Markdown files from bb in [Moss](https://www.mossnotes.app/) on your Mac. | [<img src="plugins/open-in-moss/docs/screenshot.png" alt="Product spec in Moss with a pull requests table and acceptance criteria" width="180">](plugins/open-in-moss/docs/screenshot.png) |
-| [Pinned Files & Links](plugins/file-pins/README.md) · [Published](https://getbb.app/marketplace/file-pins)<br>Pin files, pull requests, and other links above a thread’s composer so they’re easy to reopen. | [<img src="plugins/file-pins/docs/strip.png" alt="A pull request, a Markdown file, a localhost dev server, a Linear issue and a Figma link pinned above the composer" width="180">](plugins/file-pins/docs/strip.png) |
-| [Plugin Finder](plugins/at-plugin/README.md) · [Published](https://getbb.app/marketplace/at-plugin)<br>Type `#plugin` or `@plugin` to find installed and Community plugins and share them in a thread. | [<img src="plugins/at-plugin/docs/screenshot.png" alt="Plugin mentions in bb" width="180">](plugins/at-plugin/docs/screenshot.png) |
-| [Prism Frame](plugins/prism-frame/README.md) · [Published](https://getbb.app/marketplace/prism-frame)<br>Add an animated sheen to bb’s frame and glass mention pills in colors drawn from your active theme. | [<img src="plugins/prism-frame/docs/overview.png" alt="Prism Frame in light mode with a glass plugin mention" width="180">](plugins/prism-frame/docs/overview.png) |
-| [Prompt Improver](plugins/improve-prompt/README.md) · [Published](https://getbb.app/marketplace/prompt-shaper)<br>Revise a rough composer draft with one action, then review the result before sending. | [<img src="plugins/improve-prompt/docs/screenshot-result.png" alt="Prompt Improver returning the revised draft for review" width="180">](plugins/improve-prompt/docs/screenshot-result.png) |
-| [Server Switcher](plugins/server-switcher/README.md) · [Published](https://getbb.app/marketplace/server-switcher)<br>See which bb server you’re on and switch servers from the sidebar. Give each server a distinct avatar ring. | [<img src="plugins/server-switcher/docs/switcher.png" alt="The current server in the sidebar strip, with the other servers on the account listed below it" width="180">](plugins/server-switcher/docs/switcher.png) |
-| [Theme Preview](plugins/theme-preview/README.md) · [Bundled with bb](https://getbb.app/marketplace/theme-preview)<br>Preview a bb theme across the sidebar, timelines, panels, and overlays before applying it. | [<img src="plugins/theme-preview/docs/screenshot.png" alt="Theme Preview in bb" width="180">](plugins/theme-preview/docs/screenshot.png) |
-| [Thread Hover Cards](plugins/thread-hover-cards/README.md) · [Published](https://getbb.app/marketplace/thread-hover-cards)<br>Hover over a thread to see its status, latest agent update, and pull request without leaving the sidebar. | [<img src="plugins/thread-hover-cards/docs/screenshot.png" alt="A thread hover card showing live worker and repository context" width="180">](plugins/thread-hover-cards/docs/screenshot.png) |
-| [Thread Organizer](plugins/thread-organizer/README.md) · [Published](https://getbb.app/marketplace/thread-organizer)<br>Group threads into workflow sections, keep unread results in Inbox, and set a prompt for threads entering a section. | [<img src="plugins/thread-organizer/docs/screenshot.png" alt="Thread Organizer showing the current development-phase sections in bb&#x27;s sidebar" width="180">](plugins/thread-organizer/docs/screenshot.png) |
-| [Desktop](plugins/desktop/README.md) · Not listed<br>Open threads as instant messages on a Windows XP–style desktop. Browse projects in the Buddy List and launch apps from the Start menu. | [<img src="plugins/desktop/screenshots/overview.png" alt="Desktop with a thread open as an Instant Message window beside its project&#x27;s Buddy List" width="180">](plugins/desktop/screenshots/overview.png) |
-| [Skills Organizer](plugins/skills-organizer/README.md) · Not listed<br>Sort your skills by the projects that use them, in one library that you and your agents share. | [<img src="plugins/skills-organizer/docs/screenshot.png" alt="A project in Skills Organizer, with the core, discipline and project skills it uses" width="180">](plugins/skills-organizer/docs/screenshot.png) |
+## Install
+
+Requires bb 0.46 or newer. Once merged, install with:
+
+```bash
+bb plugin install git:https://github.com/brsbl/bb-plugins.git@plugin/prism-frame --yes
+```
+
+## Use
+
+Its controls appear in Settings → Plugins → Prism Frame.
+
+- `bb prism-frame status` shows the effective settings.
+- `bb prism-frame on` enables the frame and the configured pill treatment.
+- `bb prism-frame off` restores the active theme's original styling.
+- `bb plugin config prism-frame set motion still|slow|flowing` changes motion.
+- `bb plugin config prism-frame set strength subtle|balanced|vivid` changes iridescence.
+- `bb plugin config prism-frame set pills true|false` controls mention styling separately.
+
+## Theme derivation
+
+Colors come from the active theme's computed surface, text, border, primary, and timeline tokens. Transparent tokens are composited over the canvas.
+
+The frame retains the sidebar color and sidebar accent. Primary and timeline colors contribute separate OKLCH reflections with bounded brightness. No named theme has a special case or stored palette.
+
+Pill fills combine the card with that palette; selection adds the theme's selected surface. Text and icon lightness adjusts toward 4.6:1 contrast against all normal and selected gradient stops. Borders, highlights, and shadows also use theme tokens. This check covers pill colors, not the entire app.
+
+Theme changes and route remounts update the effect. In framed windows one backdrop follows the shell behind the title bar, rail and Settings button. On phones and in browser windows, one continuous gradient runs behind the rail and, from bb 0.47, the Settings button. The sidebar and footer cards draw their own rounded edges.
+
+## Lifecycle and cost
+
+Rendering is capped at 30 fps and 900,000 shader pixels across all surfaces. Hidden tabs and a closed phone sidebar pause; reduced motion and Still mode draw once. WebGL failure leaves a static gradient and stops animation when all renderers are unavailable. Restoration resumes rendering. Disabling or unloading removes styles, canvases, observers, listeners, and GPU resources.
 
 ## Develop
 
-Each plugin has its own workspace under `plugins/`. After CI passes on `main`, the publish workflow generates the `plugin/*` install branches.
+From the repository root, use `npm run check --workspace=bb-plugin-prism-frame` for the plugin’s typecheck, build, and color regression checks. CI builds and publishes the install branch after merge. `bb plugin dev plugins/prism-frame` supports live iteration. Runtime imports are limited to bb’s shared React and public Plugin SDK.
 
-```bash
-npm ci
-npm run check
-npm run new:plugin -- --slug example --name "Example" --description "Adds an example capability."
-```
+Thread, workspace, and page headers keep their normal theme backgrounds.
 
-To work on one plugin, install its workspace directly: `bb plugin install "path:$PWD/plugins/<slug>" --yes`.
-
-See [contributor guidance](CONTRIBUTING.md), the [plugin catalog entry template](tooling/plugin-catalog-entry.md), and [repository tooling](tooling/README.md).
