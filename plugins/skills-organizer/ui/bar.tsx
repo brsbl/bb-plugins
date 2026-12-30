@@ -221,7 +221,10 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
   );
 }
 
-const ORGANIZE = "Use the organize-skills skill to sort my skills into folders that fit my work. Show me the plan before you change anything.";
+const ORGANIZE = [
+  { from: 0, to: 0, kind: "command", trigger: "/", name: "organize-skills", source: "skill", origin: "user", argumentHint: null, label: "organize-skills" },
+  " Sort my skills into folders that fit my work. Show me the plan before you change anything.",
+] as const;
 
 export function Tools({ subPath }: NavPanelProps) {
   const composer = useService(Composer);

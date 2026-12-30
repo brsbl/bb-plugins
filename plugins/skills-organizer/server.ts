@@ -51,6 +51,7 @@ const toolInput = z.object({
     .optional()
     .describe('A category\'s path, such as "Core/Writing", "Discipline/Code", "Project/Website" or "Website/Pages", or its id. For list, shows only that one'),
   project: z.string().optional().describe("use, stop_using, connect_bb_project: the project, by name or id"),
+  details: z.boolean().optional().describe("list: the whole library, with each skill's description, the projects that use it, and where each bb project is connected"),
   name: z.string().optional().describe("rename_category: the new name. connect_bb_project: the bb project's name"),
 });
 
@@ -93,6 +94,21 @@ function describe({ categories, skills, bbProjects, unfiled }: Library, only?: C
     for (const { id, name } of bbProjects.filter(({ categoryId }) => categoryId !== null && categoryId === project?.id))
       lines.push(record({ bbProject: name, id }));
   }
+  for (const { name } of unfiled) lines.push(record({ unfiled: name }));
+  return lines.join("\n");
+}
+
+/** Everything about the library, to organize it from and to put it back from. */
+function describeAll({ categories, skills, bbProjects, unfiled }: Library, complete: boolean): string {
+  const nameOf = (id: string) => categories.find((category) => category.id === id)?.name ?? id;
+  const lines = [DATA];
+  if (!complete) lines.push("Some projects' code couldn't be read, so skills that are kept there can be missing.");
+  for (const category of inOrder(categories)) {
+    lines.push(record({ category: pathText(categories, category), id: category.id }));
+    for (const { key, description, projects } of skills.filter(({ categoryId }) => categoryId === category.id))
+      lines.push(record({ skill: key, description, ...(category.level === "discipline" ? { usedBy: projects.map(nameOf) } : {}) }));
+  }
+  for (const { id, name, categoryId } of bbProjects) lines.push(record({ bbProject: name, id, connectedTo: categoryId === null ? null : nameOf(categoryId) }));
   for (const { name } of unfiled) lines.push(record({ unfiled: name }));
   return lines.join("\n");
 }
@@ -145,7 +161,11 @@ export default definePlugin({
       if (next === saved) return;
       // What can't be read again must not be written.
       if (!savedSchema.safeParse(next).success) throw refuse("invalid", "That can't be saved in the library.");
-      await ctx.storage.kv.set(KEY, next);
+      // A library that only just fits is saved without its new colors.
+      await ctx.storage.kv.set(KEY, next).catch(async (error: unknown) => {
+        if (next === change) throw error;
+        if (change !== saved) await ctx.storage.kv.set(KEY, change);
+      });
       saved = next;
       if (show) organizer.refresh("library");
     }
@@ -274,7 +294,7 @@ export default definePlugin({
         const name = freeName(input.name, input.level, input.parentId);
         const category: Category = { id: randomUUID(), ...input, name };
         await save(connectNew({ ...saved, categories: [...saved.categories, category] }, finder.now().bbProjects));
-        return category;
+        return byId(category.id);
       });
 
     const renameCategory = (id: string, { name }: { name: string }) =>
@@ -489,12 +509,12 @@ export default definePlugin({
             skill.projectId === project.id && checkout != null && environment?.path === checkout && here.filter(({ name }) => name === skill.name).length === 1
           : !taken.has(skill.name);
       const told = skills.map((skill) => ({ ...skill, file: byName(skill) ? null : skill.filePath }));
-      const mine = finder.now().found.some(({ inCode, name }) => !inCode && name === "write-skills");
-      const guide = taken.has("write-skills") || finder.others().has("write-skills") || mine ? finder.guide() : null;
+      const mine = new Set(finder.now().found.flatMap(({ inCode, name }) => (inCode ? [] : [name])));
+      const guide = (name: string) => (taken.has(name) || finder.others().has(name) || mine.has(name) ? finder.guide(name) : null);
       return {
         tools: [TOOL_NAME],
         skills: ["write-skills", "organize-skills"],
-        instructions: instructionsFor(categories, told, projectsFor(categories, lineage), guide),
+        instructions: instructionsFor(categories, told, projectsFor(categories, lineage), guide("write-skills"), guide("organize-skills")),
       };
     });
 
@@ -506,7 +526,7 @@ export default definePlugin({
       description:
         "Find the user's skills by category, or change where they are. The user sees each category as a folder, so call it that with them. list shows the whole library, or only what a project uses or a category holds. place puts skills in a category. use and stop_using say whether a project uses a discipline skill. Every skill needs a category: place each skill you make. Skill files are never moved or changed.",
       input: toolInput,
-      async execute({ action, skills, category, project, name }, { signal }): Promise<AgentToolResult> {
+      async execute({ action, skills, category, project, details, name }, { signal }): Promise<AgentToolResult> {
         const need = <T,>(value: T | undefined, what: string): T => {
           if (value === undefined) throw refuse("invalid", action + " needs " + what + ".");
           return value;
@@ -514,7 +534,9 @@ export default definePlugin({
         try {
           // A skill made a moment ago is in the list, and can be placed.
           await abortable(finder.fresh(0), signal);
+          if (action === "list" && details) await abortable(finder.lookInCode(undefined, signal), signal);
           const now = await abortable(library(), signal);
+          if (action === "list" && details) return describeAll(now, finder.now().complete);
           if (action === "list") return describe(now, category === undefined ? undefined : byPath(category));
           signal.throwIfAborted();
           let changed: string | undefined;

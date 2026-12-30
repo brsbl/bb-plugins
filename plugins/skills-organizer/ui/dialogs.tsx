@@ -214,7 +214,7 @@ function NewSkillDialog({ library }: { library: Library }) {
           write(
             "Create a new bb skill, and place it in " +
               pathOf(library.categories, category).join("/") +
-              " (category id " +
+              " (folder id " +
               category.id +
               ") with the skills_organizer tool. The skill ",
           );

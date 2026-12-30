@@ -117,7 +117,11 @@ export function SkillPage({ skill, title, file, page }: Reading) {
             {dated.map(([label, value]) => (
               <li key={label}>
                 {label}{" "}
-                {value === "" ? null : (
+                {value === "" ? (
+                  <span aria-hidden className="invisible">
+                    {date.format(new Date())}
+                  </span>
+                ) : (
                   <time dateTime={value} title={exact.format(new Date(value))} className="text-foreground/80">
                     {date.format(new Date(value))}
                   </time>

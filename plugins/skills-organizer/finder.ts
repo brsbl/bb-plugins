@@ -80,7 +80,7 @@ export async function createFinder({
   }
   /** The names of the user's skills that aren't in bb's own folder, which an agent also gets by name. */
   let others: ReadonlySet<string> = new Set();
-  let guide: string | null = null;
+  let guides: ReadonlyMap<string, string> = new Map();
 
   let ownAt = 0;
   let ownTried = 0;
@@ -154,7 +154,7 @@ export async function createFinder({
     if (before !== deleted) return;
     ownAt = Date.now();
     others = new Set(listed.filter(({ scope }) => scope !== "bb-user" && scope !== "plugin").map(({ name }) => name));
-    guide = listed.find((skill) => skill.scope === "plugin" && skill.pluginId === pluginId && skill.name === "write-skills")?.filePath ?? null;
+    guides = new Map(listed.filter((skill) => skill.scope === "plugin" && skill.pluginId === pluginId).map(({ name, filePath }) => [name, filePath]));
     const next = all
       .filter(({ kind }) => kind === "standard")
       .map(({ id, name, sources }) => ({ id, name, path: (sources.find(({ isDefault }) => isDefault) ?? sources[0])?.path ?? null }));
@@ -244,8 +244,8 @@ export async function createFinder({
     },
     /** The names of the user's skills in other folders, which an agent also gets by name. */
     others: () => others,
-    /** Where this plugin's write-skills skill is. */
-    guide: () => guide,
+    /** Where one of this plugin's own skills is. */
+    guide: (name: string) => guides.get(name) ?? null,
     forget({ key, projectId, inCode }: Found) {
       deleted += 1;
       if (inCode) keepCode(projectId, (code.get(projectId) ?? []).filter((skill) => skill.key !== key));

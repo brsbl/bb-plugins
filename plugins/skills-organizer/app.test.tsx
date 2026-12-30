@@ -828,7 +828,7 @@ it("asks for a category before it makes a skill, and starts at the first there i
   const picker = within(await page.findByRole("dialog", { name: "Choose a folder" }));
   expect(picker.getByRole("button", { name: "General" }).tabIndex).toBe(0);
   fireEvent.click(picker.getByRole("button", { name: "Moss" }));
-  expect(JSON.stringify(page.navigateCalls)).toContain("place it in Project/Moss (category id ");
+  expect(JSON.stringify(page.navigateCalls)).toContain("place it in Project/Moss (folder id ");
   await bb.stop();
 });
 
@@ -868,6 +868,37 @@ it("hands the skills to an agent to organize", async () => {
   const { bb, page } = await open(() => "", { phone: true });
   fireEvent.click(await page.findByRole("button", { name: "New" }));
   fireEvent.click(await page.findByRole("menuitem", { name: "Organize with an agent" }));
-  expect(JSON.stringify(page.navigateCalls)).toContain("Use the organize-skills skill");
+  expect(JSON.stringify(page.navigateCalls)).toMatch(/"name":"organize-skills","source":"skill".*Sort my skills into folders/u);
   await bb.stop();
+});
+
+it("gives an agent all it needs to organize the skills, also from code that wasn't read yet", async () => {
+  const slow = later();
+  waits.moss = slow.promise;
+  const { bb, organizer, said, named } = await start();
+  const code = await organizer.addCategory({ name: "Code", level: "discipline", parentId: null });
+  const drums = await organizer.addCategory({ name: "Drums", level: "project", parentId: null });
+  await organizer.moveSkills({ skills: ["build"], categoryId: code.id, projects: [drums.id] });
+  const answer = said({ action: "list", details: true });
+  slow.done();
+  const listed = records(await answer);
+  expect(listed.find(({ skill }) => skill === "build")).toMatchObject({ usedBy: ["Drums"], description: expect.any(String) });
+  expect(listed.find(({ skill }) => skill === "release@moss")).toHaveProperty("description");
+  expect(listed.find(({ id }) => id === "moss")).toMatchObject({ connectedTo: (await named("Moss")).name });
+  await bb.stop();
+});
+
+it("keeps a folder's color when it is renamed, moved or read again", async () => {
+  const { fake } = storage();
+  const first = await start([fake]);
+  const code = await first.organizer.addCategory({ name: "Code", level: "discipline", parentId: null });
+  const games = await first.organizer.addCategory({ name: "Games", level: "discipline", parentId: null });
+  expect(code.color).toEqual(expect.any(Number));
+  expect(games.color).not.toBe(code.color);
+  await first.organizer.renameCategory(code.id, { name: "Coding" });
+  await first.organizer.shiftCategory(code.id, { by: 1 });
+  await first.bb.stop();
+  const second = await start([fake]);
+  expect(await second.named("Coding")).toMatchObject({ id: code.id, color: code.color });
+  await second.bb.stop();
 });

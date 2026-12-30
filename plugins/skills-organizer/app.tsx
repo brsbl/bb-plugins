@@ -168,7 +168,7 @@ function Body({ page, ...showing }: Showing & { page: Page }) {
   if (level === null && phone)
     return (
       <div className={cn("flex min-h-0 flex-1 flex-col", SIDES)}>
-        <LibraryList library={library} />
+        <LibraryList library={library} folders />
       </div>
     );
   if (level === null)

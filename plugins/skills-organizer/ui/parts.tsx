@@ -197,7 +197,7 @@ export function SkillList({ skills, title }: { skills: readonly Skill[]; title: 
 }
 
 /** Every level and category: the way around, and where a dragged skill is dropped. `current` is the one you are in. */
-export function LibraryList({ library, current }: { library: Library; current?: string | null }) {
+export function LibraryList({ library, current, folders = false }: { library: Library; current?: string | null; folders?: boolean }) {
   const over = useUi((ui) => ui.over);
   const item = (category: Category) => (
     <li key={category.id}>
@@ -213,6 +213,7 @@ export function LibraryList({ library, current }: { library: Library; current?: 
           FOCUS,
         )}
       >
+        {folders && category.color !== undefined ? <Folder color={category.color} /> : null}
         <span className="min-w-0 truncate">{category.name}</span>
       </UrlLink>
     </li>
