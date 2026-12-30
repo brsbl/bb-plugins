@@ -51,6 +51,9 @@ describe("categories", () => {
     const design = category("UX/UI", "discipline");
     expect(findCategory([...categories, design], "Specialty/UX/UI")).toEqual([design]);
     expect(findCategory([...categories, design], "Discipline/UX/UI")).toEqual([design]);
+    // An old path that a project has too isn't taken for either.
+    const project = category("Discipline", "project");
+    expect(findCategory([...categories, project, { ...category("Code", "project", "Discipline"), id: "its code" }], "Discipline/Code")).toHaveLength(2);
     expect(findCategory([...categories, design], "ux/ui")).toEqual([design]);
   });
   it("moves one among its neighbours only", () => {

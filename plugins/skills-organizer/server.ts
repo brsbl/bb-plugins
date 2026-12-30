@@ -51,7 +51,7 @@ const toolInput = z.object({
     .optional()
     .describe('A category\'s path, such as "Core/Writing", "Specialty/Code", "Project/Website" or "Website/Pages", or its id. For list, shows only that one'),
   project: z.string().optional().describe("use, stop_using, connect_bb_project: the project, by name or id"),
-  details: z.boolean().optional().describe("list: the whole library, with each skill's description, the projects that use it, and where each bb project is connected"),
+  details: z.boolean().optional().describe("list: the whole library, with each skill's description, the projects that use it, and where each bb project is connected. Leave out category"),
   name: z.string().optional().describe("rename_category: the new name. connect_bb_project: the bb project's name"),
 });
 
@@ -99,10 +99,10 @@ function describe({ categories, skills, bbProjects, unfiled }: Library, only?: C
 }
 
 /** Everything about the library, to organize it from and to put it back from. */
-function describeAll({ categories, skills, bbProjects, unfiled }: Library, complete: boolean): string {
+function describeAll({ categories, skills, bbProjects, unfiled }: Library, unread: readonly string[]): string {
   const nameOf = (id: string) => categories.find((category) => category.id === id)?.name ?? id;
   const lines = [DATA];
-  if (!complete) lines.push("Some projects' code couldn't be read, so skills that are kept there can be missing.");
+  if (unread.length > 0) lines.push("The code of these bb projects couldn't be read, so skills that are kept there can be missing or out of date:", ...unread.map((bbProject) => record({ bbProject })));
   for (const category of inOrder(categories)) {
     lines.push(record({ category: pathText(categories, category), id: category.id }));
     for (const { key, description, projects } of skills.filter(({ categoryId }) => categoryId === category.id))
@@ -161,10 +161,9 @@ export default definePlugin({
       if (next === saved) return;
       // What can't be read again must not be written.
       if (!savedSchema.safeParse(next).success) throw refuse("invalid", "That can't be saved in the library.");
-      // A library that only just fits is saved without its new colors.
-      await ctx.storage.kv.set(KEY, next).catch(async (error: unknown) => {
-        if (next === change) throw error;
-        if (change !== saved) await ctx.storage.kv.set(KEY, change);
+      // A library that only just fits is saved without its colors. They are given again when it is read.
+      await ctx.storage.kv.set(KEY, next).catch(async () => {
+        if (change !== saved) await ctx.storage.kv.set(KEY, { ...next, categories: next.categories.map(({ color: _, ...category }) => category) });
       });
       saved = next;
       if (show) organizer.refresh("library");
@@ -534,9 +533,10 @@ export default definePlugin({
         try {
           // A skill made a moment ago is in the list, and can be placed.
           await abortable(finder.fresh(0), signal);
+          if (action === "list" && details && category !== undefined) throw refuse("invalid", "details is for the whole library, so leave out category.");
           if (action === "list" && details) await abortable(finder.lookInCode(undefined, signal), signal);
           const now = await abortable(library(), signal);
-          if (action === "list" && details) return describeAll(now, finder.now().complete);
+          if (action === "list" && details) return describeAll(now, finder.unread());
           if (action === "list") return describe(now, category === undefined ? undefined : byPath(category));
           signal.throwIfAborted();
           let changed: string | undefined;

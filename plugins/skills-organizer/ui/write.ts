@@ -15,7 +15,7 @@ export function write(composer: Composing, prompt: Prompt) {
     const message = composer.active();
     // The message takes a moment to open.
     if (message?.scope.kind !== "new-thread") return void (Date.now() < until && setTimeout(add, 50));
-    if (message.isEmpty || texts.every((text) => message.text.includes(text.trim()))) return;
+    if ((message.isEmpty && message.text === "") || texts.every((text) => message.text.includes(text.trim()))) return;
     message.insert(prompt, { at: "end", block: true });
     message.focus();
   };

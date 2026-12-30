@@ -177,6 +177,8 @@ export async function createFinder({
 
   /** A project that is being read isn't read twice at once. */
   const reading = new Map<string, Promise<void>>();
+  /** The projects that couldn't be read the last time. */
+  const failed = new Set<string>();
   function readCode(id: string): Promise<void> {
     const going = reading.get(id);
     if (going !== undefined) return going;
@@ -184,6 +186,7 @@ export async function createFinder({
       const before = deleted;
       try {
         const found = await listCode(id);
+        failed.delete(id);
         if (before !== deleted) due.set(id, 0);
         else {
           due.set(id, Date.now() + CODE_MS);
@@ -191,6 +194,7 @@ export async function createFinder({
         }
       } catch (error) {
         // Its machine can be offline. What was found there before still counts, and only this project is read again soon.
+        failed.add(id);
         due.set(id, Date.now() + RETRY_MS);
         warn("Could not list the skills of " + (bbProjects.find((project) => project.id === id)?.name ?? id) + ": " + String(error));
       }
@@ -238,6 +242,8 @@ export async function createFinder({
       if (soon.length > 0) later(() => lookInCode(soon, undefined, false));
       return now();
     },
+    /** The names of the bb projects whose code couldn't be read, or not yet. */
+    unread: () => bbProjects.filter(({ id }) => failed.has(id) || !code.has(id)).map(({ name }) => name),
     /** The names that an agent in this bb project gets one of its skills for, before the user's own. */
     takenIn(projectId: string): ReadonlySet<string> {
       return new Set((code.get(projectId) ?? []).flatMap(({ name, named }) => (named === null ? [name] : [name, named])));

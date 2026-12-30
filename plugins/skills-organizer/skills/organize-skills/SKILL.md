@@ -76,7 +76,8 @@ In this order, so that every skill has a folder all along:
 1. `rename_category` for a folder that only needs a better name. It keeps its
    skills.
 2. `add_category` for each new one, such as `Specialty/Research`. If a project's
-   name has a slash in it, add it without the slash and then rename it.
+   name has a slash in it, add it under a name that no bb project has, such as
+   `Project/New folder 1`, and then rename it.
 3. `place` the skills that change folders, one call for each folder, with up to 200
    skills in a call.
 4. `use` and `stop_using`, until the projects that use each Specialty skill are the

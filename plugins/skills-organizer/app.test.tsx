@@ -867,6 +867,7 @@ it("says why there is nothing to share with", async () => {
 
 it("hands the skills to an agent to organize", async () => {
   const { bb, page } = await open(() => "", { phone: true });
+  expect((await page.findByRole("link", { name: "General" })).querySelector("svg")).not.toBeNull();
   fireEvent.click(await page.findByRole("button", { name: "New" }));
   fireEvent.click(await page.findByRole("menuitem", { name: "Organize with an agent" }));
   expect(JSON.stringify(page.navigateCalls)).toMatch(/"name":"organize-skills","source":"skill".*Sort my skills into folders/u);
@@ -881,10 +882,12 @@ it("gives an agent all it needs to organize the skills, also from code that wasn
   const drums = await organizer.addCategory({ name: "Drums", level: "project", parentId: null });
   await organizer.moveSkills({ skills: ["build"], categoryId: code.id, projects: [drums.id] });
   const answer = said({ action: "list", details: true });
+  expect(await Promise.race([answer, new Promise((done) => setTimeout(done, 100, "waiting"))])).toBe("waiting");
   slow.done();
   const listed = records(await answer);
   expect(listed.find(({ skill }) => skill === "build")).toMatchObject({ usedBy: ["Drums"], description: expect.any(String) });
   expect(listed.find(({ skill }) => skill === "release@moss")).toHaveProperty("description");
+  expect(await said({ action: "list", details: true, category: "Core" })).toContain("leave out category");
   expect(listed.find(({ id }) => id === "moss")).toMatchObject({ connectedTo: (await named("Moss")).name });
   await bb.stop();
 });
@@ -906,6 +909,7 @@ it("keeps a folder's color when it is renamed, moved or read again", async () =>
 
 it.each([
   ["adds to a message that someone began", "Fix the map", 1],
+  ["adds to a message of only spaces", "  ", 1],
   ["leaves an empty message to bb", "", 0],
   ["adds nothing twice", "Fix the map\n\nSort my skills", 0],
 ])("%s", async (_, text, times) => {
@@ -915,10 +919,37 @@ it.each([
   let message: object | null = null;
   write({ open, active: () => message } as never, "Sort my skills");
   vi.advanceTimersByTime(200);
-  message = { scope: { kind: "new-thread" }, isEmpty: text === "", text, insert, focus() {} };
+  message = { scope: { kind: "new-thread" }, isEmpty: text.trim() === "", text, insert, focus() {} };
   vi.advanceTimersByTime(200);
   vi.useRealTimers();
   expect(open.mock.calls[0]![0]).not.toHaveProperty("replacePrompt");
   expect(insert).toHaveBeenCalledTimes(times);
   if (times > 0) expect(insert).toHaveBeenCalledWith("Sort my skills", { at: "end", block: true });
+});
+
+it("keeps changes to a library that has no room for its colors", async () => {
+  const values = new Map<string, unknown>();
+  const kv = {
+    get: async (key: string) => structuredClone(values.get(key) ?? null),
+    set: async (key: string, value: unknown) => {
+      if (key === "library" && JSON.stringify(value).includes('"color"')) throw new Error("Too large");
+      values.set(key, structuredClone(value));
+    },
+    delete: async (key: string) => void values.delete(key),
+  };
+  const { bb, organizer, named } = await start([fakeService(Storage, { kv } as never)]);
+  const code = await organizer.addCategory({ name: "Code", level: "discipline", parentId: null });
+  await organizer.renameCategory(code.id, { name: "Coding" });
+  expect(await named("Coding")).toHaveProperty("color");
+  expect(JSON.stringify(values.get("library"))).toContain("Coding");
+  await bb.stop();
+});
+
+it("names the projects that an agent can't see all skills of", async () => {
+  projects.push({ id: "away", kind: "standard", name: "Away", sources: [{ path: "/code/away", isDefault: true }] });
+  const { bb, said } = await start();
+  const listed = await said({ action: "list", details: true });
+  expect(listed).toContain("couldn't be read");
+  expect(records(listed)[0]).toEqual({ bbProject: "Away" });
+  await bb.stop();
 });

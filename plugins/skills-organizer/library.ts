@@ -38,11 +38,11 @@ export function findCategory(categories: readonly Category[], path: string): Cat
   const plain = (text: string) => text.toLowerCase().split(/[/›>]/u).map((part) => part.trim()).filter(Boolean).join("/");
   const wanted = plain(path);
   if (wanted === "") return [];
+  const spellings = [wanted, wanted.replace(/^discipline(?=\/)/u, "specialty")];
   const ending = (start: number) =>
-    categories.filter((category) => plain(pathOf(categories, category).slice(start).join("/")) === wanted);
+    categories.filter((category) => spellings.includes(plain(pathOf(categories, category).slice(start).join("/"))));
   const exact = [...ending(0), ...ending(1)];
   if (exact.length > 0) return exact;
-  if (wanted.startsWith("discipline/")) return findCategory(categories, wanted.replace("discipline", "specialty"));
   return categories.filter(({ name, parentId }) => parentId !== null && plain(name) === wanted);
 }
 
