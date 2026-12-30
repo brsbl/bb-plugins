@@ -4,6 +4,7 @@ import {
   apart,
   childrenOf,
   closestCategory,
+  colored,
   connectNew,
   everySkill,
   findCategory,
@@ -197,4 +198,19 @@ it("tells items of the same name apart, and leaves other names alone", () => {
   ];
   const labels = apart(items, ({ name }) => name, ({ path }) => path.split("/").reverse());
   expect([...labels.values()]).toEqual(["Release (.bb)", "Release (.claude)", "Build"]);
+});
+
+describe("folder colors", () => {
+  const colors = (from: Saved) => Object.fromEntries(from.categories.map(({ id, color }) => [id, color]));
+
+  it("gives each category its own, and leaves the ones that have one", () => {
+    const first = colored(saved);
+    const beside = first.categories.filter(({ parentId }) => parentId === null);
+    expect(new Set(beside.map(({ color }) => color)).size).toBe(beside.length);
+    expect(colored(first)).toBe(first);
+    const more = colored({ ...first, categories: [category("New", "core"), ...shiftCategory(first.categories, "Code", 1)] });
+    expect(more.categories).toHaveLength(categories.length + 1);
+    expect(colors(more)).toMatchObject(colors(first));
+    expect(beside.map(({ color }) => color)).not.toContain(colors(more).New);
+  });
 });

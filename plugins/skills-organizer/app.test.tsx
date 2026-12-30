@@ -109,7 +109,7 @@ const planner = { id: "planner", title: "Drums", projectId: "personal", parentTh
 async function start(more: readonly object[] = []) {
   const { bb: host, harness } = createFakePluginHost({
     pluginId: "skills-organizer",
-    agentSkillIds: ["write-skills"],
+    agentSkillIds: ["write-skills", "organize-skills"],
     sdk: { threads: { list: async () => [planner], get: async () => planner }, subscribe: () => () => {} } as never,
   });
   const bb = await startPlugin(server, { bb: host, services: [...fakes(), ...more] as never });
@@ -142,7 +142,7 @@ it("gives every skill a category, also the ones that turn up later", async () =>
   await organizer.moveSkills({ skills: ["drum-notes"], categoryId: drums.id });
   listed.personal!.push({ ...skill("drum-fills"), description: "Notes on drum fills" });
   await expect.poll(now, SOON).toMatchObject({ "drum-fills": "Drums" });
-  await expect(organizer.removeCategory(drums.id)).rejects.toThrow("Every skill needs a category");
+  await expect(organizer.removeCategory(drums.id)).rejects.toThrow("Every skill needs a folder");
   await expect(organizer.addCategory({ name: "drums", level: "project", parentId: null })).rejects.toThrow("already");
   await expect(organizer.moveSkills({ skills: ["nope"], categoryId: drums.id })).rejects.toThrow("Not one of your skills");
   await expect(organizer.deleteSkill({ skill: "drum-fills", id: "another", revision: "1" })).rejects.toThrow("gone");
@@ -825,7 +825,7 @@ it("asks for a category before it makes a skill, and starts at the first there i
   const { bb, page } = await open(() => "");
   await page.findByRole("link", { name: "Build" });
   act(() => setUi({ dialog: { kind: "new-skill" } }));
-  const picker = within(await page.findByRole("dialog", { name: "Choose a category" }));
+  const picker = within(await page.findByRole("dialog", { name: "Choose a folder" }));
   expect(picker.getByRole("button", { name: "General" }).tabIndex).toBe(0);
   fireEvent.click(picker.getByRole("button", { name: "Moss" }));
   expect(JSON.stringify(page.navigateCalls)).toContain("place it in Project/Moss (category id ");
@@ -837,7 +837,7 @@ it("starts a new skill in a library with only projects, or with nothing in it", 
   const { bb, page, organizer } = await open(() => "", { ready: "release@moss" });
   for (const { id } of (await organizer.library()).categories.filter(({ level }) => level === "core")) await organizer.removeCategory(id);
   act(() => setUi({ dialog: { kind: "new-skill" } }));
-  const picker = within(await page.findByRole("dialog", { name: "Choose a category" }));
+  const picker = within(await page.findByRole("dialog", { name: "Choose a folder" }));
   expect(picker.getByRole("button", { name: "Moss" }).tabIndex).toBe(0);
   await bb.stop();
   cleanup();
@@ -861,5 +861,13 @@ it("says why there is nothing to share with", async () => {
   await page.findByRole("link", { name: "Build" });
   act(() => setUi({ dialog: { kind: "share", key: "build" } }));
   within(await page.findByRole("dialog", { name: "Share Build" })).getByText("There are no projects to share it with yet.");
+  await bb.stop();
+});
+
+it("hands the skills to an agent to organize", async () => {
+  const { bb, page } = await open(() => "", { phone: true });
+  fireEvent.click(await page.findByRole("button", { name: "New" }));
+  fireEvent.click(await page.findByRole("menuitem", { name: "Organize with an agent" }));
+  expect(JSON.stringify(page.navigateCalls)).toContain("Use the organize-skills skill");
   await bb.stop();
 });

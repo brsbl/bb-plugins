@@ -21,6 +21,7 @@ import {
   LEVEL_TITLES,
   childrenOf,
   closestCategory,
+  colored,
   connectNew,
   everySkill,
   findCategory,
@@ -139,7 +140,8 @@ export default definePlugin({
       last = next.catch(() => {});
       return next;
     }
-    async function save(next: Saved, show = true) {
+    async function save(change: Saved, show = true) {
+      const next = colored(change);
       if (next === saved) return;
       // What can't be read again must not be written.
       if (!savedSchema.safeParse(next).success) throw refuse("invalid", "That can't be saved in the library.");
@@ -163,7 +165,7 @@ export default definePlugin({
 
     function byId(id: string): Category {
       const category = saved.categories.find((item) => item.id === id);
-      if (category === undefined) throw refuse("not_found", "That category is gone.");
+      if (category === undefined) throw refuse("not_found", "That folder is gone.");
       return category;
     }
 
@@ -258,7 +260,7 @@ export default definePlugin({
       if (!name.success) throw refuse("invalid", "A name is one line of 1 to 60 characters.");
       const beside = childrenOf(saved.categories, level, parentId);
       if (beside.some((item) => item.id !== except && item.name.toLowerCase() === name.data.toLowerCase()))
-        throw refuse("conflict", "There is already a category called " + name.data + " there.");
+        throw refuse("conflict", "There is already a folder called " + name.data + " there.");
       return name.data;
     }
 
@@ -290,7 +292,7 @@ export default definePlugin({
         const inside = new Set([id, ...childrenOf(saved.categories, "project", id).map((group) => group.id)]);
         const left = view().skills.filter(({ categoryId }) => inside.has(categoryId));
         if (left.length > 0)
-          throw refuse("conflict", "Every skill needs a category, so move the " + (left.length === 1 ? "skill" : left.length + " skills") + " in " + name + " first.");
+          throw refuse("conflict", "Every skill needs a folder, so move the " + (left.length === 1 ? "skill" : left.length + " skills") + " in " + name + " first.");
         const skills = Object.entries(saved.skills)
           .filter(([, placement]) => !inside.has(placement.categoryId))
           .map(([key, placement]) => [key, { ...placement, projects: placement.projects.filter((item) => item !== id) }]);
@@ -391,7 +393,7 @@ export default definePlugin({
         const [key] = await keysOf([skill]);
         await change(async () => {
           const placement = own(saved.skills, key!);
-          if (placement === undefined) throw refuse("not_found", "That skill has no category yet.");
+          if (placement === undefined) throw refuse("not_found", "That skill has no folder yet.");
           await save({ ...saved, skills: { ...saved.skills, [key!]: { ...placement, created } } });
         });
       },
@@ -491,7 +493,7 @@ export default definePlugin({
       const guide = taken.has("write-skills") || finder.others().has("write-skills") || mine ? finder.guide() : null;
       return {
         tools: [TOOL_NAME],
-        skills: ["write-skills"],
+        skills: ["write-skills", "organize-skills"],
         instructions: instructionsFor(categories, told, projectsFor(categories, lineage), guide),
       };
     });
@@ -502,7 +504,7 @@ export default definePlugin({
     ctx.agents.tool({
       name: TOOL_NAME,
       description:
-        "Find the user's skills by category, or change where they are. list shows the whole library, or only what a project uses or a category holds. place puts skills in a category. use and stop_using say whether a project uses a discipline skill. Every skill needs a category: place each skill you make. Skill files are never moved or changed.",
+        "Find the user's skills by category, or change where they are. The user sees each category as a folder, so call it that with them. list shows the whole library, or only what a project uses or a category holds. place puts skills in a category. use and stop_using say whether a project uses a discipline skill. Every skill needs a category: place each skill you make. Skill files are never moved or changed.",
       input: toolInput,
       async execute({ action, skills, category, project, name }, { signal }): Promise<AgentToolResult> {
         const need = <T,>(value: T | undefined, what: string): T => {

@@ -16,6 +16,8 @@ export const categorySchema = z.object({
   level: levelSchema,
   /** The project that a group is in. Null for everything else. */
   parentId: z.string().nullable(),
+  /** Which color its folder has. The library gives it one, and it stays when the category is renamed or moved. */
+  color: z.number().int().min(0).optional(),
 });
 export type Category = z.infer<typeof categorySchema>;
 

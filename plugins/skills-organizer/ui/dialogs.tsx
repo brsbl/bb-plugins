@@ -205,7 +205,7 @@ function NewSkillDialog({ library }: { library: Library }) {
   }, [empty]);
   if (empty) return null;
   return (
-    <Frame title="Choose a category" opener="new">
+    <Frame title="Choose a folder" opener="new">
       <Picker
         library={library}
         onPick={(category) => {
@@ -280,7 +280,7 @@ function NewCategoryDialog() {
   const add = useMutation(useService(SkillsOrganizer).addCategory);
   const [level, setLevel] = useState<Level>("project");
   return (
-    <NameForm title="New category" opener="new" action="Add" onSave={(name) => add.run({ name, level, parentId: null })}>
+    <NameForm title="New folder" opener="new" action="Add" onSave={(name) => add.run({ name, level, parentId: null })}>
       <div role="radiogroup" aria-label="Kind" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
         {LEVELS.map((option) => (
           <button

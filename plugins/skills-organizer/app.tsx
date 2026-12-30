@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Composer, Hosts, Navigate, Shell, System } from "@get-bb/plugin";
 import { definePlugin, useRefresh, useService } from "@get-bb/plugin/app";
@@ -12,20 +12,20 @@ import { sectionsOf, useActions, useLibrary, useRoute, useTitle } from "./ui/act
 import { Crumbs, HeaderTitle, HeaderTools, Tools } from "./ui/bar";
 import { Dialogs } from "./ui/dialogs";
 import { setDropHandler } from "./ui/drag";
-import { FOCUS, LibraryList, Opened, Scroll, Section, SkillGrid, SkillHref, THREE } from "./ui/parts";
+import { COLUMNS, FLOW, FOCUS, LibraryList, Opened, Scroll, Section, SkillHref, SkillList, THREE } from "./ui/parts";
 import { PANEL, categoryHref, levelHref, pageHref, pagePath, pageWith, skillHref, type Page } from "./ui/routes";
 import { SkillPage } from "./ui/skill-page";
 import { getUi, setUi, useIsPhone, useUi } from "./ui/store";
 
 type Title = (skill: Skill) => string;
-/** How wide the name of a level is, and of a category. Each is its longest usual name and a little room. */
-const labels = (level: string, label = level) => ({ "--level": level, "--label": label }) as CSSProperties;
-const LINE = "border-t border-border py-1.5 first:border-t-0";
-const SIDES = "px-4 md:px-8 group-data-[beside=true]/list:px-6";
-const LEVEL = "border-t border-border pt-4 first:border-t-0";
+const GROUP = "break-inside-avoid pb-3";
+const SIDES = "px-4 md:px-5";
+/** Beside an open skill, the levels are one above the other. */
+const levels = (beside: boolean) => (beside ? cn(THREE, SIDES) : COLUMNS);
+const levelIn = (beside: boolean) => cn("border-border", beside ? "border-t pt-2 first:border-t-0" : "border-l px-5 pt-2.5 first:border-l-0");
 
 /** The parts of a project, each with its skills. Its own skills come before its groups, and only those lead further in. */
-function Parts({ library, categories, skills, title, here, line }: { library: Library; categories: readonly Category[]; skills: readonly Skill[]; title: Title; here: string; line: boolean }) {
+function Parts({ library, categories, skills, title, here }: { library: Library; categories: readonly Category[]; skills: readonly Skill[]; title: Title; here: string }) {
   return categories.map((category) => {
     const inside = skills.filter((skill) => skill.categoryId === category.id);
     const isProject = category.level === "project" && category.parentId === null;
@@ -38,16 +38,17 @@ function Parts({ library, categories, skills, title, here, line }: { library: Li
         href={category.parentId === null ? undefined : categoryHref(category.id)}
         here={category.id === here}
         target={category.id}
-        className={line ? LINE : "pb-3"}
+        color={category.color}
+        className={GROUP}
       >
-        <SkillGrid skills={inside} title={title} />
+        <SkillList skills={inside} title={title} />
       </Section>
     );
   });
 }
 
 /** Every category of one level, with its skills. */
-function LevelParts({ library, level, title, here, line }: { library: Library; level: Level; title: Title; here: string | null; line: boolean }) {
+function LevelParts({ library, level, title, here }: { library: Library; level: Level; title: Title; here: string | null }) {
   return childrenOf(library.categories, level).map((category) => {
     const inside = sectionsOf(library.categories, category).map(({ id }) => id);
     const skills = inside.flatMap((id) => library.skills.filter((skill) => skill.categoryId === id));
@@ -58,9 +59,10 @@ function LevelParts({ library, level, title, here, line }: { library: Library; l
         href={categoryHref(category.id)}
         here={category.id === here}
         target={category.id}
-        className={line ? LINE : "pb-3"}
+        color={category.color}
+        className={GROUP}
       >
-        <SkillGrid skills={skills} title={title} />
+        <SkillList skills={skills} title={title} />
       </Section>
     );
   });
@@ -76,13 +78,15 @@ interface Showing {
   library: Library;
   title: Title;
   phone: boolean;
+  /** Whether a skill is open beside it. */
+  beside: boolean;
   /** The name of its scroll positions. */
   place: string;
   /** Whether a skill is open in it. */
   reading: boolean;
 }
 
-function ProjectPage({ library, project, title, here, phone, place, reading, page }: Showing & { project: Category; here: string; page: Page }) {
+function ProjectPage({ library, project, title, here, phone, beside, place, reading, page }: Showing & { project: Category; here: string; page: Page }) {
   const tab = useUi((ui) => ui.tabs[project.id] ?? "project");
   const navigate = useService(Navigate);
   const used = usedBy(library.categories, library.skills, project.id);
@@ -90,13 +94,13 @@ function ProjectPage({ library, project, title, here, phone, place, reading, pag
     if (used[level].length === 0 && (level !== "project" || childrenOf(library.categories, "project", project.id).length === 0))
       return <p className="py-1 text-sm text-muted-foreground max-md:py-4 max-md:text-base">{EMPTY[level]}</p>;
     const categories = level === "project" ? sectionsOf(library.categories, project) : childrenOf(library.categories, level);
-    return <Parts library={library} categories={categories} skills={used[level]} title={title} here={here} line={phone} />;
+    return <Parts library={library} categories={categories} skills={used[level]} title={title} here={here} />;
   };
   if (!phone)
     return (
-      <div className={cn(THREE, SIDES, "md:max-w-6xl")}>
+      <div className={levels(beside)}>
         {LEVELS.map((level) => (
-          <Section key={level} label={LEVEL_TITLES[level]} size="level" scroll={place + " " + level} className={LEVEL}>
+          <Section key={level} label={LEVEL_TITLES[level]} size="level" scroll={place + " " + level} className={levelIn(beside)}>
             {inside(level)}
           </Section>
         ))}
@@ -153,7 +157,7 @@ function ProjectPage({ library, project, title, here, phone, place, reading, pag
 const GONE = <p className="py-8 text-center text-sm text-muted-foreground">That isn't in your library any more.</p>;
 
 function Body({ page, ...showing }: Showing & { page: Page }) {
-  const { library, title, phone, place } = showing;
+  const { library, title, phone, beside, place } = showing;
   const category = page.kind === "category" ? library.categories.find(({ id }) => id === page.id) : undefined;
   if (page.kind === "category" && category === undefined) return GONE;
   const here = category?.id ?? null;
@@ -169,26 +173,21 @@ function Body({ page, ...showing }: Showing & { page: Page }) {
     );
   if (level === null)
     return (
-      <div className={cn(THREE, SIDES, "md:max-w-6xl")}>
+      <div className={levels(beside)}>
         {LEVELS.map((each) => (
-          <Section key={each} label={LEVEL_TITLES[each]} href={levelHref(each)} size="level" scroll={place + " " + each} className={LEVEL}>
-            <LevelParts library={library} level={each} title={title} here={null} line={false} />
+          <Section key={each} label={LEVEL_TITLES[each]} href={levelHref(each)} size="level" scroll={place + " " + each} className={levelIn(beside)}>
+            <div className={cn(!beside && each === "project" && FLOW)}>
+              <LevelParts library={library} level={each} title={title} here={null} />
+            </div>
           </Section>
         ))}
       </div>
     );
-  const parts = <LevelParts library={library} level={level} title={title} here={here} line={phone} />;
   return (
     <Scroll id={place} page className={SIDES}>
-      <div className="pb-10 md:max-w-6xl">
-        {phone ? (
-          parts
-        ) : (
-          <Section label={LEVEL_TITLES[level]} size="level" className="py-4">
-            {parts}
-          </Section>
-        )}
-      </div>
+      <section aria-label={LEVEL_TITLES[level]} className={cn("pb-10 md:pt-2.5", !beside && FLOW)}>
+        <LevelParts library={library} level={level} title={title} here={here} />
+      </section>
     </Scroll>
   );
 }
@@ -305,14 +304,13 @@ function OrganizerPage({ subPath }: NavPanelProps) {
             const row = (event.target as Element).closest("a")?.closest("[data-skill]")?.firstElementChild;
             clicked.current = row == null ? null : { row, top: row.getBoundingClientRect().top };
           }}
-          style={beside ? labels("6.25rem", "8.125rem") : phone ? labels("min(8.875rem, 45vw)") : labels("6.25rem", "8.25rem")}
-          className={cn("group/list flex min-h-0 flex-col", alone && library !== undefined && "hidden", beside ? "w-[23rem] shrink-0 border-r border-border" : "min-w-0 flex-1")}
+          className={cn("flex min-h-0 flex-col", alone && library !== undefined && "hidden", beside ? "w-[15.5rem] shrink-0 border-r border-border" : "min-w-0 flex-1")}
         >
           {library !== undefined ? (
             <SkillHref value={(skill) => skillHref(skill.key, pageWith(page, skill, library, phone))}>
               <Opened value={open === null ? null : { key: open.key, href: pageHref(page), text: phone ? reader : null }}>
                 {open !== null && skill === undefined && phone ? GONE : null}
-                <Body library={library} page={page} title={title} phone={phone} place={place} reading={phone && skill !== undefined} />
+                <Body library={library} page={page} title={title} phone={phone} beside={beside} place={place} reading={phone && skill !== undefined} />
               </Opened>
             </SkillHref>
           ) : state.status === "error" ? (
@@ -326,7 +324,7 @@ function OrganizerPage({ subPath }: NavPanelProps) {
           )}
         </div>
         {(beside || alone) && library !== undefined ? (
-          <div key={open.key + " " + open.file} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-8 pb-10 pt-5">
+          <div key={open.key + " " + open.file} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-8 pb-10 pt-4">
             {skill === undefined ? GONE : reader}
           </div>
         ) : null}
@@ -366,7 +364,7 @@ function OrganizerSidebar({ subPath }: NavPanelProps) {
   if (library === undefined) return null;
   const current = page.kind === "category" ? (projectOf(library.categories, page.id)?.id ?? page.id) : page.level;
   return (
-    <div ref={room} style={labels("5.5rem")} className="flex flex-col px-3">
+    <div ref={room} className="flex flex-col px-4">
       <LibraryList library={library} current={current} />
     </div>
   );

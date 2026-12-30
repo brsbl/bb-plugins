@@ -49,6 +49,22 @@ export function inOrder(categories: readonly Category[]): Category[] {
   );
 }
 
+/** The colors a folder can have, as hues. Neighbors are far apart. */
+export const HUES = [28, 75, 145, 195, 250, 300, 345, 110, 225, 50, 170, 320] as const;
+
+/** Give each category without a color the one that is used least. A project's groups are seen apart from the rest, so they count apart. */
+export function colored(saved: Saved): Saved {
+  const missing = inOrder(saved.categories).filter(({ color }) => color === undefined);
+  if (missing.length === 0) return saved;
+  const given = new Map<string, number>();
+  for (const { id, parentId } of missing) {
+    const beside = saved.categories.filter((item) => item.parentId === parentId);
+    const used = HUES.map((_, index) => beside.filter((item) => (item.color ?? given.get(item.id)) === index).length);
+    given.set(id, used.indexOf(Math.min(...used)));
+  }
+  return { ...saved, categories: saved.categories.map((item) => ({ ...item, color: item.color ?? given.get(item.id)! })) };
+}
+
 export function placeSkills(
   saved: Saved,
   keys: readonly string[],

@@ -221,7 +221,10 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
   );
 }
 
+const ORGANIZE = "Use the organize-skills skill to sort my skills into folders that fit my work. Show me the plan before you change anything.";
+
 export function Tools({ subPath }: NavPanelProps) {
+  const composer = useService(Composer);
   const library = useLibrary().data;
   const phone = useIsPhone();
   const route = useRoute(subPath, library);
@@ -244,7 +247,10 @@ export function Tools({ subPath }: NavPanelProps) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "new-skill" } })}>New skill</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "new-category" } })}>New category</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "new-category" } })}>New folder</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => composer.open({ focusPrompt: true, replacePrompt: true, initialPrompt: ORGANIZE })}>
+              Organize with an agent
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )}
