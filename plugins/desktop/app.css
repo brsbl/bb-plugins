@@ -3136,14 +3136,18 @@ body[data-ambient-glass] .bbd-icon:not([aria-selected="true"]) .bbd-icon-label {
 
 /* The canvas plunger lane handles mouse launches; touch gets a dedicated button. */
 .bbd-pinball-launch {
-  /* The scoreboard behind the button is gray in every theme. */
-  color: black;
+  /* The bevel is see-through: keep the gray scoreboard out so it matches buttons in other windows. */
+  background-color: var(--canvas);
   justify-content: center;
   width: 100%;
   font-size: 11px;
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
+}
+
+.bbd-pinball-launch:active:not(:disabled) {
+  background-color: color-mix(in oklab, var(--bbd-blue) 16%, var(--canvas));
 }
 
 @media (pointer: fine) {
