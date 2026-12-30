@@ -58,9 +58,10 @@ const fakes = () => [
   fakeService(Skills, {
     list: async ({ projectId }: { projectId: string }) => {
       asked.push(projectId);
+      const skills = structuredClone(listed[projectId] ?? []);
       await waits[projectId];
       if (projectId === "away") throw new Error("offline");
-      return { skills: structuredClone(listed[projectId] ?? []) };
+      return { skills };
     },
     getContent: async ({ skillId }: { skillId: string }) => ({
       content: "---\nname: " + (skillId === "id-notes-copy" ? "drum-notes" : skillId.slice(3)) + "\n---\n",
@@ -304,6 +305,29 @@ it("finds a skill made a moment ago when an agent places it", async () => {
   listed.personal!.push(skill("brand-new"));
   expect(records(await said({ action: "place", skills: ["brand-new"], category: "Moss" }))).toContainEqual(expect.objectContaining({ skill: "brand-new" }));
   expect(await now()).toMatchObject({ "brand-new": "Moss" });
+  await bb.stop();
+});
+
+it.each([
+  ["your own", "personal", "brand-new"],
+  ["a project's", "moss", "brand-new@moss"],
+])("finds %s skill made while the skills were being read", async (_whose, projectId, key) => {
+  let clock = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => clock);
+  const { bb, now, said } = await start();
+  await expect.poll(now, SOON).toHaveProperty("release@moss");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  clock += 11 * 60_000;
+  const slow = later();
+  waits[projectId] = slow.promise;
+  const from = asked.length;
+  await now();
+  await expect.poll(() => asked.slice(from), SOON).toContain(projectId);
+  listed[projectId]!.push(skill("brand-new", projectId === "personal" ? "bb-user" : "bb-project"));
+  const placing = said({ action: "place", skills: [key], category: "Moss" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  slow.done();
+  expect(records(await placing)).toContainEqual(expect.objectContaining({ skill: "brand-new", category: "Project/Moss" }));
   await bb.stop();
 });
 
