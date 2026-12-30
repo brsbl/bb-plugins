@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { readPluginBuilders } from "./plugin-build-provenance.mjs";
 import { readPluginWorkspaces } from "./plugin-workspaces.mjs";
 import {
   pluginSdkArchive,
@@ -32,6 +33,7 @@ const pluginBbEngineOverrides = new Map([
   ["open-in-moss", ">=0.43.4"],
   ["prism-frame", ">=0.46.0"],
   ["server-switcher", ">=0.46.0"],
+  ["skills-organizer", ">=0.52.1"],
   ["theme-preview", ">=0.38.0"],
 ]);
 
@@ -376,7 +378,8 @@ export async function checkRepository(repositoryRoot = defaultRoot, options = {}
       }
     } else {
       assert(
-        manifest.devDependencies?.["@get-bb/plugin-sdk"] !== undefined,
+        (manifest.devDependencies?.["@get-bb/plugin-sdk"] ??
+          manifest.dependencies?.["@get-bb/plugin"]) !== undefined,
         `${slug}: plugin SDK dependency missing`,
       );
     }
@@ -390,19 +393,13 @@ export async function checkRepository(repositoryRoot = defaultRoot, options = {}
   const sdkHash = createHash("sha256").update(sdkArchive).digest("hex");
   assert(sdkHash === sdkRecord.sha256, "vendored plugin SDK hash mismatch");
 
-  const pluginBuildProvenance = await readJson(
-    resolve(root, "tooling/vendor/plugin-build-provenance.json"),
-  );
-  const pluginBuildBundle = await readFile(
-    resolve(root, "tooling/vendor", pluginBuildProvenance.bundle),
-  );
-  const pluginBuildHash = createHash("sha256")
-    .update(pluginBuildBundle)
-    .digest("hex");
-  assert(
-    pluginBuildHash === pluginBuildProvenance.sha256,
-    "vendored plugin builder hash mismatch",
-  );
+  const vendorDirectory = resolve(root, "tooling/vendor");
+  for (const { bundle, sha256 } of await readPluginBuilders(pathToFileURL(`${vendorDirectory}/`))) {
+    const bundleHash = createHash("sha256")
+      .update(await readFile(resolve(vendorDirectory, bundle)))
+      .digest("hex");
+    assert(bundleHash === sha256, `vendored plugin builder hash mismatch: ${bundle}`);
+  }
 
   // `ci-complete` is the single required check on main, but its coverage is its
   // own `needs:` list — inside a file any pull request can edit, and which

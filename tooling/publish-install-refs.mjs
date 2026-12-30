@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { pluginBuilderFor } from "./plugin-build-provenance.mjs";
 import { readPluginWorkspaces } from "./plugin-workspaces.mjs";
 import { validatePluginArtifacts } from "./validate-plugin-artifacts.mjs";
 
@@ -296,7 +297,7 @@ export async function prepareVersionedRelease(slug) {
         lockfileSha256: createHash("sha256")
           .update(await readFile(resolve(root, "package-lock.json"))).digest("hex"),
         sdk: await readJson("tooling/vendor/sdk-provenance.json"),
-        builder: await readJson("tooling/vendor/plugin-build-provenance.json"),
+        builder: pluginBuilderFor(plugin.manifest),
       };
       addBlob(indexPath, "plugin-release.json", `${JSON.stringify(provenance, null, 2)}\n`);
       tree = git(["write-tree"], { env: { GIT_INDEX_FILE: indexPath } });

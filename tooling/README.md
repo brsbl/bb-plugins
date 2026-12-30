@@ -16,7 +16,7 @@ This folder holds the small amount of machinery the plugins genuinely share. Run
 | Script | Purpose |
 | --- | --- |
 | [`plugin-workspaces.mjs`](plugin-workspaces.mjs) | Finds plugins and reads their names and stable IDs from their manifests. |
-| [`build-plugin.mjs`](build-plugin.mjs) | Gives every workspace the same `bb plugin build` entrypoint. |
+| [`build-plugin.mjs`](build-plugin.mjs) | Gives every workspace the same `bb plugin build` entrypoint, with the newest vendored builder that the plugin's `engines.bb` allows. |
 | [`check-repository.mjs`](check-repository.mjs) | Catches drift in manifests, lockfiles, READMEs, screenshots, skills, workflows, and layout. |
 | [`check-private-data.mjs`](check-private-data.mjs) | Rejects private home paths, personal account names and thread IDs in every tracked file, including generated files and gzip vendors. Runs with its unit tests in `hygiene`, through `npm run check` and CI. |
 | [`check-icons.mjs`](check-icons.mjs) | Fails on icon names missing from [`bb-icon-names.json`](bb-icon-names.json), which bb would render as its Zap fallback, and on any Zap or lightning-bolt icon. |
