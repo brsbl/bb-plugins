@@ -18,6 +18,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  delete (window as unknown as { bb?: unknown }).bb;
   host.stop();
   mossFrameHost.stop();
   vi.useRealTimers();
@@ -59,22 +60,24 @@ describe("in a browser, Safari on an iPhone included", () => {
     expect(openMoss(slot.container)).toBeNull();
   });
 
-  it("after 20 seconds without a load, puts the message and Open Moss in the page and keeps the frame", () => {
+  it("after 20 seconds without a load, says so in a row above the frame, and takes the row away once Moss loads", () => {
     const slot = renderSlot({ component: MossSurface }, { host, inIphoneApp: false }, SITE);
     const frame = host.frameElement;
     act(() => {
       vi.advanceTimersByTime(SLOW_LOAD_MS - 1);
     });
-    expect(slot.queryByText("Moss is taking a while to load.")).toBeNull();
+    expect(slot.queryByRole("status")).toBeNull();
     act(() => {
       vi.advanceTimersByTime(1);
     });
-    expect(slot.getByText("Moss is taking a while to load.")).toBeTruthy();
-    expect(openMoss(slot.container)?.getAttribute("href")).toBe("https://moss.test/");
-    expect(slot.queryByText("Loading Moss…")).toBeNull();
+    const row = slot.getByRole("status");
+    expect(row.textContent).toBe("Moss is taking a while to load.Open Moss");
+    expect(openMoss(row)?.getAttribute("href")).toBe("https://moss.test/");
+    // The row sits above the slot the frame covers, not over it.
+    expect(row.nextElementSibling?.classList.contains("moss-surface")).toBe(true);
     expect(host.frameElement).toBe(frame);
     expect(frame?.isConnected).toBe(true);
-    // Moss loads after all: the message goes.
+    // Moss loads after all: the row goes, and the frame is the same one.
     Object.defineProperty(frame!, "contentWindow", {
       configurable: true,
       get: () => ({
@@ -86,7 +89,25 @@ describe("in a browser, Safari on an iPhone included", () => {
     act(() => {
       frame!.dispatchEvent(new Event("load"));
     });
-    expect(slot.queryByText("Moss is taking a while to load.")).toBeNull();
+    expect(slot.queryByRole("status")).toBeNull();
+    expect(host.frameElement).toBe(frame);
+  });
+
+  it("without bb's iPhone bridge, as when it is missing, renamed or late, still makes the frame and offers Open Moss when it is slow", () => {
+    (window as unknown as { bb?: unknown }).bb = { phone: { platform: "ios" } };
+    const slot = renderSlot({ component: MossSurface }, { host }, SITE);
+    expect(host.frameElement).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(SLOW_LOAD_MS);
+    });
+    expect(openMoss(slot.getByRole("status"))?.getAttribute("href")).toBe("https://moss.test/");
+  });
+
+  it("reads the bridge when the page renders, so one set up after the plugin loaded still counts", () => {
+    (window as unknown as { bb?: unknown }).bb = { native: { post() {}, request: async () => null, subscribe: () => () => {}, platform: "ios" } };
+    const slot = renderSlot({ component: MossSurface }, { host }, SITE);
+    expect(slot.getByText("The bb iPhone app can't show Moss inside bb yet.")).toBeTruthy();
+    expect(host.frameElement).toBeNull();
   });
 
   it("never puts the slow note in the title bar or the tab's bar", () => {
@@ -94,7 +115,7 @@ describe("in a browser, Safari on an iPhone included", () => {
     act(() => {
       vi.advanceTimersByTime(SLOW_LOAD_MS + 1);
     });
-    expect(surface.getByText("Moss is taking a while to load.")).toBeTruthy();
+    expect(surface.getByRole("status").textContent).toContain("Moss is taking a while to load.");
     const header = renderSlot({ component: MossPageHeader }, { inIphoneApp: false }, SITE);
     expect(header.container.textContent).toBe("Open in browser");
     const tab = renderSlot({ component: MossTab }, { inIphoneApp: false }, SITE);

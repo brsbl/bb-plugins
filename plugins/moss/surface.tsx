@@ -48,9 +48,10 @@ export function MossFrameOwner({ host = mossFrameHost }: { host?: MossFrameHost 
 /**
  * The bb iPhone app hands any frame from another site to Safari instead of
  * showing it, so there Moss is never framed: the page offers Moss in the
- * browser. Fixed for the life of the page.
+ * browser. Read on each render, so a bridge the app sets up late still counts.
+ * Without the bridge the frame is made, and a slow load says so above it.
  */
-const IN_IPHONE_APP = bbPhoneApp() === "ios";
+const inIphoneAppNow = (): boolean => bbPhoneApp() === "ios";
 
 /** Opens the Moss site in the browser, the way out when Moss can't show here. */
 function OpenMoss({ origin }: { origin: string }) {
@@ -97,7 +98,7 @@ function Message({ children, actions }: { children: string; actions?: ReactNode 
  * closed panel's tab mounted; the host skips placeholders that aren't
  * showing, so a hidden one never holds the frame.
  */
-export function MossSurface({ host = mossFrameHost, inIphoneApp = IN_IPHONE_APP }: { host?: MossFrameHost; inIphoneApp?: boolean }) {
+export function MossSurface({ host = mossFrameHost, inIphoneApp = inIphoneAppNow() }: { host?: MossFrameHost; inIphoneApp?: boolean }) {
   const site = useMossSite();
   useSiteOrigin(host, site);
   const snapshot = useFrameHost(host);
@@ -132,9 +133,6 @@ export function MossSurface({ host = mossFrameHost, inIphoneApp = IN_IPHONE_APP 
         Moss is open in another pane.
       </Message>
     );
-  } else if (site.kind === "ok" && snapshot.status === "slow") {
-    // The frame stays, out of sight, in case Moss still loads.
-    content = <Message actions={<OpenMoss origin={site.origin} />}>Moss is taking a while to load.</Message>;
   } else if (site.kind === "ok") {
     // Under the frame: seen only while Moss paints nothing, as when a site
     // refuses to be framed. Open in browser above is the accessible path.
@@ -147,22 +145,34 @@ export function MossSurface({ host = mossFrameHost, inIphoneApp = IN_IPHONE_APP 
     );
   }
 
+  // A slow load is said in a row above the frame. The frame stays as it was,
+  // still usable and focused if it was, and only gets shorter.
+  const holdsFrame = slotId !== null && (isShown || snapshot.shownSlotId === null);
+  const slow = holdsFrame && snapshot.status === "slow";
   return (
-    <div
-      ref={slotRef}
-      className="moss-surface"
-      data-moss-slot={isShown ? "shown" : ""}
-      data-moss-status={snapshot.status}
-      // Keyboard users reach Moss through the slot: the frame itself sits
-      // outside bb's layout, so a panel's Tab order can't contain it.
-      tabIndex={isShown ? 0 : undefined}
-      aria-label={isShown ? "Moss" : undefined}
-      onFocus={(event) => {
-        if (event.target === event.currentTarget && slotId !== null) host.focusFrame(slotId);
-      }}
-    >
-      {content}
-    </div>
+    <>
+      {slow && site.kind === "ok" ? (
+        <div className="moss-bar" role="status">
+          <span>Moss is taking a while to load.</span>
+          <OpenMoss origin={site.origin} />
+        </div>
+      ) : null}
+      <div
+        ref={slotRef}
+        className="moss-surface"
+        data-moss-slot={isShown ? "shown" : ""}
+        data-moss-status={snapshot.status}
+        // Keyboard users reach Moss through the slot: the frame itself sits
+        // outside bb's layout, so a panel's Tab order can't contain it.
+        tabIndex={isShown ? 0 : undefined}
+        aria-label={isShown ? "Moss" : undefined}
+        onFocus={(event) => {
+          if (event.target === event.currentTarget && slotId !== null) host.focusFrame(slotId);
+        }}
+      >
+        {content}
+      </div>
+    </>
   );
 }
 
@@ -172,7 +182,7 @@ export function MossTab() {
 }
 
 /** MossTab, with where it runs given rather than read, for tests. */
-export function MossTabView({ inIphoneApp = IN_IPHONE_APP }: { inIphoneApp?: boolean }) {
+export function MossTabView({ inIphoneApp = inIphoneAppNow() }: { inIphoneApp?: boolean }) {
   const site = useMossSite();
   return (
     <div className="moss-tab">
@@ -206,7 +216,7 @@ export function MossPageHeader() {
 }
 
 /** MossPageHeader, with where it runs given rather than read, for tests. */
-export function MossPageHeaderView({ inIphoneApp = IN_IPHONE_APP }: { inIphoneApp?: boolean }) {
+export function MossPageHeaderView({ inIphoneApp = inIphoneAppNow() }: { inIphoneApp?: boolean }) {
   const site = useMossSite();
   // In the iPhone app the page itself offers Open Moss.
   return site.kind === "ok" && !inIphoneApp ? (

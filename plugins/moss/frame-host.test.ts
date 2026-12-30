@@ -225,20 +225,32 @@ describe("MossFrameHost", () => {
     expect(host.measuring).toBe(false);
   });
 
-  it("steps a slow frame out of sight and reach, keeping it, and shows it again once Moss loads", () => {
+  it("leaves a slow frame as it is: on screen, usable and focused, through a load that comes late or never", () => {
     host.registerSlot(slot());
     runFrames();
     const frame = host.frameElement;
+    if (frame === null) throw new Error("no frame");
+    const src = frame.src;
+    frame.focus();
+    expect(document.activeElement).toBe(frame);
+    const usable = () => {
+      expect(container().style.visibility).toBe("visible");
+      expect(container().style.pointerEvents).toBe("auto");
+      expect(container().hasAttribute("inert")).toBe(false);
+      expect(document.activeElement).toBe(frame);
+      expect(host.frameElement).toBe(frame);
+      expect(frame.src).toBe(src);
+    };
     vi.advanceTimersByTime(SLOW_LOAD_MS + 1);
-    runFrames();
+    runFrames(5);
     expect(host.getSnapshot().status).toBe("slow");
-    expect(host.frameElement).toBe(frame);
-    expect(frame?.isConnected).toBe(true);
-    // The page's message and its button sit under the frame: nothing may cover them.
-    expect(container().style.visibility).toBe("hidden");
-    expect(container().style.pointerEvents).toBe("none");
-    expect(container().hasAttribute("inert")).toBe(true);
-    Object.defineProperty(frame!, "contentWindow", {
+    usable();
+    // Never: a minute on, nothing has changed.
+    vi.advanceTimersByTime(60_000);
+    runFrames(5);
+    usable();
+    // Late: Moss loads after all.
+    Object.defineProperty(frame, "contentWindow", {
       configurable: true,
       get: () => ({
         get location(): never {
@@ -246,12 +258,10 @@ describe("MossFrameHost", () => {
         },
       }),
     });
-    frame!.dispatchEvent(new Event("load"));
-    runFrames();
+    frame.dispatchEvent(new Event("load"));
+    runFrames(5);
     expect(host.getSnapshot().status).toBe("loaded");
-    expect(container().style.visibility).toBe("visible");
-    expect(container().style.pointerEvents).toBe("auto");
-    expect(container().hasAttribute("inert")).toBe(false);
+    usable();
   });
 
   it("goes inert and lets go of focus while bb blocks the page under a menu", async () => {
@@ -415,15 +425,66 @@ describe("MossFrameHost with a phone keyboard", () => {
     Object.defineProperty(window, "visualViewport", { configurable: true, value: undefined });
   });
 
-  it("measures the keyboard below the visual viewport, and holds it through a pinch zoom", () => {
+  it("measures the keyboard below the visual viewport, zoomed or not", () => {
     expect(keyboardCover(window)).toBe(0);
     visual.height = 500;
     expect(keyboardCover(window)).toBe(300);
     visual.offsetTop = 100;
     expect(keyboardCover(window)).toBe(200);
-    Object.assign(visual, { scale: 2, height: 250 });
-    expect(keyboardCover(window, 300)).toBe(300);
+    // Zoomed to 2 with the keyboard up: the screen shows 250 CSS px, 500 at 1:1.
+    Object.assign(visual, { scale: 2, height: 250, offsetTop: 300 });
+    expect(keyboardCover(window)).toBe(300);
+    // Zoomed with no keyboard, panned anywhere: nothing.
+    Object.assign(visual, { height: 400, offsetTop: 123 });
     expect(keyboardCover(window)).toBe(0);
+    // A pixel of rounding is not a keyboard.
+    Object.assign(visual, { height: 399.5 });
+    expect(keyboardCover(window)).toBe(0);
+  });
+
+  it("opens, closes and turns with the keyboard while zoomed, never keeping an old height", () => {
+    host.registerSlot(slot({ left: 0, top: 0, width: 390, height: 800 }));
+    runFrames();
+    // Zoom in, then the keyboard opens while zoomed.
+    visual.set({ scale: 2, height: 400 });
+    runFrames();
+    expect(container().style.height).toBe("800px");
+    visual.set({ height: 250 });
+    runFrames();
+    expect(container().style.height).toBe("500px");
+    // A pan while zoomed doesn't move it.
+    visual.set({ offsetTop: 200 }, "scroll");
+    runFrames();
+    expect(container().style.height).toBe("500px");
+    // The keyboard closes, still zoomed: full height again.
+    visual.set({ height: 400, offsetTop: 0 });
+    runFrames();
+    expect(container().style.height).toBe("800px");
+    // The keyboard opens again, then the phone turns, still zoomed.
+    visual.set({ height: 250 });
+    runFrames();
+    layout(390);
+    const turned = slot({ left: 0, top: 0, width: 800, height: 390 });
+    host.registerSlot(turned);
+    // Turned, the screen shows 95 CSS px at 2, 190 at 1:1: the keyboard is 200.
+    visual.set({ height: 95 });
+    runFrames();
+    expect(container().style.height).toBe("190px");
+    // Turned back with the keyboard gone, and back to 1:1.
+    layout(800);
+    host.registerSlot(slot({ left: 0, top: 0, width: 390, height: 800 }));
+    visual.set({ height: 800, scale: 1 });
+    runFrames();
+    expect(container().style.height).toBe("800px");
+  });
+
+  it("follows a turn of the phone from the window's resize alone", () => {
+    host.registerSlot(slot({ left: 0, top: 0, width: 390, height: 800 }));
+    runFrames(30);
+    visual.height = 500;
+    window.dispatchEvent(new Event("resize"));
+    runFrames();
+    expect(container().style.height).toBe("500px");
   });
 
   it("stops the frame's bottom above the keyboard, follows a pan, and restores it on dismissal, never reloading", () => {
@@ -473,6 +534,10 @@ describe("MossFrameHost with a phone keyboard", () => {
     visual.set({ height: 500 });
     runFrames();
     visual.set({ height: 250, scale: 2 });
+    runFrames();
+    expect(container().style.height).toBe("500px");
+    // Zoomed further out of the keyboard's way, it is still the same keyboard.
+    visual.set({ height: 125, scale: 4 });
     runFrames();
     expect(container().style.height).toBe("500px");
   });

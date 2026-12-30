@@ -29,9 +29,8 @@ export interface FrameHostSnapshot {
 }
 
 /**
- * After this long without a load, the plugin says so in the page, and the
- * frame steps out of sight and out of reach so the message's button can be
- * pressed. The frame stays alive and shows again if Moss loads after all.
+ * After this long without a load, the page says so in a row above the frame,
+ * which stays as it is: Moss may already work while a picture still loads.
  */
 export const SLOW_LOAD_MS = 20_000;
 /** Moss needs the clipboard. */
@@ -103,15 +102,25 @@ function createsStackingContext(style: CSSStyleDeclaration): boolean {
 /**
  * What the on-screen keyboard covers of the window's bottom, in CSS px: the
  * layout viewport the visual one no longer shows, below it. A pinch zoom also
- * shrinks the visual viewport without any keyboard, and does not move one, so
- * while zoomed it stays what it was (`held`).
+ * shrinks the visual viewport, by its scale, so while zoomed the keyboard is
+ * what the screen no longer shows at that scale. That is worked out afresh on
+ * every reading, so it falls to 0 when the keyboard closes or the phone turns.
  */
-export function keyboardCover(view: Window, held = 0): number {
+export function keyboardCover(view: Window): number {
   const visual = view.visualViewport;
   if (visual == null) return 0;
-  if (Math.abs(visual.scale - 1) > 0.01) return held;
-  return Math.max(0, Math.round(layoutHeight(view) - visual.height - visual.offsetTop));
+  const scale = visual.scale > 0 ? visual.scale : 1;
+  if (Math.abs(scale - 1) <= 0.01) {
+    return Math.max(0, Math.round(layoutHeight(view) - visual.height - visual.offsetTop));
+  }
+  // Zoomed, a pan moves the visual viewport and the screen's own rounding
+  // leaves a pixel or two: neither is a keyboard.
+  const cover = Math.round(layoutHeight(view) - visual.height * scale);
+  return cover > ZOOM_TOLERANCE ? cover : 0;
 }
+
+/** CSS px a zoomed reading may be off by with no keyboard up. */
+const ZOOM_TOLERANCE = 2;
 
 /** The layout viewport's height without a scrollbar, as the visual viewport measures it. */
 const layoutHeight = (view: Window): number => view.document.documentElement.clientHeight || view.innerHeight;
@@ -331,7 +340,7 @@ export class MossFrameHost {
     const bounds = element.getBoundingClientRect();
     // The frame's bottom stops above the phone keyboard, and comes back down
     // when it goes away.
-    this.keyboard = keyboardCover(view, this.keyboard);
+    this.keyboard = keyboardCover(view);
     const visibleBottom = layoutHeight(view) - this.keyboard;
     const bottom = this.keyboard > 0 ? Math.min(bounds.bottom, visibleBottom) : bounds.bottom;
     const rect = { top: bounds.top, left: bounds.left, right: bounds.right, bottom };
@@ -374,8 +383,7 @@ export class MossFrameHost {
     const { rect, clip, zIndex } = placement;
     const inset = [clip.top - rect.top, rect.right - clip.right, rect.bottom - clip.bottom, clip.left - rect.left]
       .map((value) => `${round(Math.max(0, value))}px`);
-    const slow = this.status === "slow";
-    const key = [rect.left, rect.top, rect.right, rect.bottom].map(round).join(",") + `|${inset.join(" ")}|${zIndex}|${slow}`;
+    const key = [rect.left, rect.top, rect.right, rect.bottom].map(round).join(",") + `|${inset.join(" ")}|${zIndex}`;
     this.applyInteractivity();
     if (key === this.placementKey) return changedSlot;
     this.placementKey = key;
@@ -386,7 +394,7 @@ export class MossFrameHost {
       height: `${round(rect.bottom - rect.top)}px`,
       clipPath: inset.every((value) => value === "0px") ? "" : `inset(${inset.join(" ")})`,
       zIndex: String(zIndex),
-      visibility: slow ? "hidden" : "visible",
+      visibility: "visible",
     });
     this.applyInteractivity();
     return true;
@@ -408,7 +416,6 @@ export class MossFrameHost {
     const blocked =
       slot === null ||
       this.placementKey === "" ||
-      this.status === "slow" ||
       slot.closest("[inert], [aria-hidden='true']") !== null ||
       (view !== null && view.getComputedStyle(slot).pointerEvents === "none");
     // Writes are guarded: each one is a mutation the page observer sees.
