@@ -35,7 +35,7 @@ Theme changes and route remounts update the effect. In framed windows one backdr
 
 ## Lifecycle and cost
 
-Rendering is capped at 30 fps and 900,000 shader pixels across all surfaces. Hidden tabs pause; reduced motion and Still mode draw once. WebGL failure leaves a static gradient and stops animation when all renderers are unavailable. Restoration resumes rendering. Disabling or unloading removes styles, canvases, observers, listeners, and GPU resources.
+Rendering is capped at 30 fps and 900,000 shader pixels across all surfaces. Hidden tabs and a closed phone sidebar pause; reduced motion and Still mode draw once. WebGL failure leaves a static gradient and stops animation when all renderers are unavailable. Restoration resumes rendering. Disabling or unloading removes styles, canvases, observers, listeners, and GPU resources.
 
 ## Develop
 
