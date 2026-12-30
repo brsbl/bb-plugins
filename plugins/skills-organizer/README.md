@@ -1,6 +1,6 @@
 # Skills Organizer
 
-One library of your skills that you and your agents share. Every skill is in one
+One library of your bb skills that you and your agents share. Every skill is in one
 folder, and the folder says which projects use it.
 
 ![Skills Organizer, with Core, Specialty and Project side by side](docs/screenshot.png)
@@ -35,7 +35,7 @@ bb plugin use agent-skills default
 
 ## Start
 
-Every skill you have is there from the start. The ones in a project's code are already
+Every bb skill you have is there from the start. The ones in a project's code are already
 in that project, and the rest are in one folder, **General**.
 
 To sort them, choose **+**, then **Organize with an agent**. It reads your skills, plans

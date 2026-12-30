@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-skills-organizer",
   "version": "0.2.1",
-  "description": "Sort your skills by the projects that use them, in one library that you and your agents share.",
+  "description": "Sort your bb skills by the projects that use them, in one library that you and your agents share.",
   "type": "module",
   "license": "UNLICENSED",
   "files": [
@@ -25,7 +25,7 @@
   },
   "bb": {
     "name": "Skills Organizer",
-    "description": "Sort your skills by the projects that use them, in one library that you and your agents share.",
+    "description": "Sort your bb skills by the projects that use them, in one library that you and your agents share.",
     "branding": {
       "icon": "./assets/skills-organizer.svg",
       "experimental_icons": {

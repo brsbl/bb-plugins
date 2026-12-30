@@ -1,4 +1,4 @@
-Sort your skills by the projects that use them, in one library that you and your
+Sort your bb skills by the projects that use them, in one library that you and your
 agents share.
 
 - **Three levels:** Core is for every project, Specialty is for a kind of work, and
@@ -9,7 +9,7 @@ agents share.
 
 ## Start
 
-Every skill you have is there from the start. To sort them, choose **+**, then
+Every bb skill you have is there from the start. To sort them, choose **+**, then
 **Organize with an agent**. It reads your skills, plans folders that fit your work,
 and shows you the plan before it changes anything.
 
