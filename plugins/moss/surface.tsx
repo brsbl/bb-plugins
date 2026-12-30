@@ -167,7 +167,12 @@ export function MossSurface({ host = mossFrameHost, inIphoneApp = IN_IPHONE_APP 
 }
 
 /** The thread panel tab: a slim row with the escape hatch, then Moss. */
-export function MossTab({ inIphoneApp = IN_IPHONE_APP }: { inIphoneApp?: boolean }) {
+export function MossTab() {
+  return <MossTabView />;
+}
+
+/** MossTab, with where it runs given rather than read, for tests. */
+export function MossTabView({ inIphoneApp = IN_IPHONE_APP }: { inIphoneApp?: boolean }) {
   const site = useMossSite();
   return (
     <div className="moss-tab">
@@ -196,7 +201,12 @@ export function MossPage() {
 }
 
 /** The page's title bar keeps the escape hatch, docked in bb's own chrome. */
-export function MossPageHeader({ inIphoneApp = IN_IPHONE_APP }: { inIphoneApp?: boolean }) {
+export function MossPageHeader() {
+  return <MossPageHeaderView />;
+}
+
+/** MossPageHeader, with where it runs given rather than read, for tests. */
+export function MossPageHeaderView({ inIphoneApp = IN_IPHONE_APP }: { inIphoneApp?: boolean }) {
   const site = useMossSite();
   // In the iPhone app the page itself offers Open Moss.
   return site.kind === "ok" && !inIphoneApp ? (

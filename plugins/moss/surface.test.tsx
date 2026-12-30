@@ -4,7 +4,7 @@ import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MossFrameHost, mossFrameHost, SLOW_LOAD_MS } from "./frame-host";
-import { MossPageHeader, MossSurface, MossTab } from "./surface";
+import { MossPageHeaderView as MossPageHeader, MossSurface, MossTabView as MossTab } from "./surface";
 
 const app = await loadPluginApp(() => import("./app"));
 const SITE = { settings: { siteUrl: "https://moss.test" }, appContext: app };
