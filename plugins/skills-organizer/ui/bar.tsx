@@ -171,7 +171,7 @@ function SkillMenu({ skill, title, level, page }: { skill: Skill; title: string;
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "move", key: skill.key } })}>Move</DropdownMenuItem>
           {level === "discipline" ? (
-            <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "share", key: skill.key } })}>Share with projects</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setUi({ dialog: { kind: "share", key: skill.key } })}>Use in folders</DropdownMenuItem>
           ) : null}
           {skill.canEdit ? (
             <DropdownMenuItem onSelect={() => write(composer, editPrompt(skill))}>

@@ -1,9 +1,9 @@
 Sort your bb skills into folders that you and your agents share.
 
-- **Three levels:** Core is for every project, Specialty is for a kind of work, and
-  Project is for one thing you're making. It can cover several bb projects, or none.
-- **Your own folders:** name the folders inside each level to fit your work.
-- **One view of a project:** open it to see everything it uses, in one place.
+- **Three columns:** Core is for everything you do, Specialty is for a kind of work,
+  and Project is for one thing you're making.
+- **Your own folders:** name the folders in each column to fit your work.
+- **Everything in one view:** open a folder in the last column to see every skill it uses.
 - **Move skills by dragging**, on a computer or a phone.
 
 ## Start
@@ -14,7 +14,7 @@ and shows you the plan before it changes anything.
 
 ## With your agents
 
-Each thread is told which skills its project uses, and agents can still use the rest.
+Each thread is told which skills fit its work, and agents can still use the rest.
 When an agent makes a skill, it goes in the folder that fits, and you can move it.
 
 Moving a skill only changes its folder here. Its files stay where they are.

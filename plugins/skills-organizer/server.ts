@@ -190,7 +190,7 @@ export default definePlugin({
 
     function topProject(id: string): Category {
       const project = byId(id);
-      if (project.level !== "project" || project.parentId !== null) throw refuse("invalid", project.name + " is not a project.");
+      if (project.level !== "project" || project.parentId !== null) throw refuse("invalid", project.name + " is not a folder in Project.");
       return project;
     }
 
@@ -288,7 +288,7 @@ export default definePlugin({
         if (input.parentId !== null) {
           const parent = byId(input.parentId);
           if (parent.level !== "project" || parent.parentId !== null || input.level !== "project")
-            throw refuse("invalid", "Only a project can have groups inside it.");
+            throw refuse("invalid", "Only a folder in Project can have groups inside it.");
         }
         const name = freeName(input.name, input.level, input.parentId);
         const category: Category = { id: randomUUID(), ...input, name };

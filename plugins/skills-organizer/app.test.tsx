@@ -387,7 +387,7 @@ it("refuses links to missing projects, and an Undo after another change", async 
   await expect.poll(now, SOON).toHaveProperty("build");
   const code = await organizer.addCategory({ name: "Code", level: "discipline", parentId: null });
   await expect(organizer.moveSkills({ skills: ["build"], categoryId: code.id, projects: ["gone"] })).rejects.toThrow("gone");
-  await expect(organizer.moveSkills({ skills: ["build"], categoryId: code.id, projects: [code.id] })).rejects.toThrow("not a project");
+  await expect(organizer.moveSkills({ skills: ["build"], categoryId: code.id, projects: [code.id] })).rejects.toThrow("not a folder in Project");
   await expect(organizer.connectProject({ bbProjectId: "gone", projectId: null })).rejects.toThrow("gone");
   expect(await now()).toMatchObject({ build: "General" });
   const general = (await named("General")).id;
@@ -861,7 +861,7 @@ it("says why there is nothing to share with", async () => {
   const { bb, page } = await open(() => "", { ready: "build", prepare: toCode });
   await page.findByRole("link", { name: "Build" });
   act(() => setUi({ dialog: { kind: "share", key: "build" } }));
-  within(await page.findByRole("dialog", { name: "Share Build" })).getByText("There are no projects to share it with yet.");
+  within(await page.findByRole("dialog", { name: "Use Build in" })).getByText("There are no folders in Project yet.");
   await bb.stop();
 });
 

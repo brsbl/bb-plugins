@@ -162,8 +162,8 @@ function ShareDialog({ library, skill, title }: { library: Library; skill: Skill
   const { toggleUse } = useActions(library);
   const projects = childrenOf(library.categories, "project");
   return (
-    <Frame title={"Share " + title}>
-      {projects.length === 0 ? <p className="text-sm max-md:text-base">There are no projects to share it with yet.</p> : null}
+    <Frame title={"Use " + title + " in"}>
+      {projects.length === 0 ? <p className="text-sm max-md:text-base">There are no folders in Project yet.</p> : null}
       <Checks
         items={projects}
         isOn={({ id }) => skill.projects.includes(id)}
