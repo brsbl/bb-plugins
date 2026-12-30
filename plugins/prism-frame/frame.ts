@@ -62,7 +62,7 @@ export function mountFrame(options: Options) {
       canvas.setAttribute("aria-hidden", "true");
       layer.append(canvas);
       const surface = { layer, renderer: createRenderer(canvas), dispose: () => {
-        resize.unobserve(target);
+        resize.unobserve(layer);
         canvas.removeEventListener("webglcontextlost", lost);
         canvas.removeEventListener("webglcontextrestored", restored);
         surface.renderer?.dispose();
@@ -86,7 +86,8 @@ export function mountFrame(options: Options) {
       canvas.addEventListener("webglcontextrestored", restored);
       if (!surface.renderer) canvas.style.visibility = "hidden";
       surfaces.set(target, surface);
-      resize.observe(target);
+      // Not the target: the sidebar grid changes width on every resize while the painted column does not.
+      resize.observe(layer);
     }
   };
   const update = () => {

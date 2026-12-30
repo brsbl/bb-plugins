@@ -37,7 +37,7 @@
   "scripts": {
     "build": "node ../../tooling/build-plugin.mjs",
     "check": "npm run typecheck && npm run build && npm test",
-    "test": "node --experimental-strip-types --test colors.test.mjs surfaces.test.mjs",
+    "test": "node --experimental-strip-types --test colors.test.mjs surfaces.test.mjs frame.test.mjs",
     "typecheck": "tsc --noEmit"
   }
 }
