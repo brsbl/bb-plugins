@@ -363,17 +363,22 @@ it("preserves Prompt Improver's marketplace prefix and package subdirectory", as
   expect(manifest.dependencies).toBeUndefined();
 });
 
-it("publishes Prism Frame's version tag at the marketplace root", async () => {
+it.each([
+  { slug: "prism-frame", subdirectory: "" },
+  { slug: "at-plugin", subdirectory: "plugins/at-plugin" },
+  { slug: "color-swatches", subdirectory: "plugins/color-swatches" },
+  { slug: "endless", subdirectory: "plugins/endless" },
+  { slug: "mesh-gradient", subdirectory: "plugins/mesh-gradient" },
+])("publishes $slug's version tag where the marketplace installs it", async ({ slug, subdirectory }) => {
   if (!pluginRepository) throw new Error("BB_PLUGIN_COMPAT_REPOSITORY is required");
   const moduleUrl = pathToFileURL(resolve(pluginRepository, "tooling/publish-install-refs.mjs")).href;
   const { prepareVersionedRelease } = await import(moduleUrl);
-  await run(process.execPath, [resolve(pluginRepository, "tooling/build-plugin.mjs"), resolve(pluginRepository, "plugins/prism-frame")]);
-  const release = await prepareVersionedRelease("prism-frame");
-  expect(release.tag).toBe(`prism-frame/v${release.plugin.manifest.version}`);
-  expect(release.subdirectory).toBe("");
-  expect(await git(pluginRepository, ["rev-parse", `${release.commit}^{tree}`])).toBe(release.packageTree);
-});
-
+  await run(process.execPath, [resolve(pluginRepository, "tooling/build-plugin.mjs"), resolve(pluginRepository, "plugins", slug)]);
+  const release = await prepareVersionedRelease(slug);
+  expect(release.tag).toBe(`${slug}/v${release.plugin.manifest.version}`);
+  expect(release.subdirectory).toBe(subdirectory);
+  expect(await git(pluginRepository, ["rev-parse", `${release.commit}:${subdirectory}`])).toBe(release.packageTree);
+}, 30_000);
 
 it.each([
   {
