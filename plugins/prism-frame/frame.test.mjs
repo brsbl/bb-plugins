@@ -73,17 +73,21 @@ test("a closed phone sidebar stops drawing until the page starts to move off it"
   await settle();
   assert.deepEqual(play(), { drawn: 5, running: true });
 
-  page.dataset.sidebarShelf = "closed";
-  await settle();
-  assert.deepEqual(play(), { drawn: 0, running: false });
-
-  page.style.translate = "12px";
-  await settle();
-  assert.deepEqual(play(), { drawn: 5, running: true });
-
-  page.style.translate = "0px";
-  await settle();
-  assert.deepEqual(play(), { drawn: 0, running: false });
+  const covered = { drawn: 0, running: false }, showing = { drawn: 5, running: true };
+  for (const [name, shelf, translate, transition, expected] of [
+    ["closed", "closed", "", "", covered],
+    ["starting to open", "closed", "12px", "none", showing],
+    ["dragged back to the start", "open", "0px", "none", covered],
+    ["dragged open again", "open", "40px", "none", showing],
+    ["sliding shut", "open", "0px", "translate 220ms", showing],
+    ["shut", "closed", "", "", covered],
+    ["the panel on the other side sliding in", "closed", "-120px", "none", covered],
+  ]) {
+    page.dataset.sidebarShelf = shelf;
+    Object.assign(page.style, { translate, transition });
+    await settle();
+    assert.deepEqual(play(), expected, name);
+  }
 
   const next = page.cloneNode();
   next.dataset.sidebarShelf = "open";

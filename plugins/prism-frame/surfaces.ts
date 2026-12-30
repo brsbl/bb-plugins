@@ -24,11 +24,15 @@ export const PAGE = '[data-sidebar="inset"]';
 const PHONE_SIDEBAR = '[data-sidebar="panel"]';
 
 /**
- * On phones the sidebar stays in place and the page slides off it, so a closed sidebar is covered, not off-screen.
- * bb marks the page closed until it has finished opening, but moves it as soon as a tap or drag starts.
+ * On phones the sidebar stays in place and the page slides right to reveal it, so a closed sidebar is covered, not
+ * off-screen. The page moves before bb marks it open, and slides left for the panel on the other side.
  */
 export function sidebarCovered(page: HTMLElement | null) {
-  return page?.isConnected === true && page.dataset.sidebarShelf === "closed" && !parseFloat(page.style.translate);
+  if (!page?.isConnected || page.dataset.sidebarShelf === undefined) return false;
+  const slid = parseFloat(page.style.translate);
+  if (slid > 0) return false;
+  // Dragged back to the start: bb still says open. With a transition, the page is only on its way there.
+  return page.dataset.sidebarShelf === "closed" || (slid === 0 && page.style.transition.startsWith("none"));
 }
 
 export const inPhoneSidebar = (target: Element) => target.closest(PHONE_SIDEBAR) !== null;
