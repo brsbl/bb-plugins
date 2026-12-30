@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { stopMic } from "../services/mic";
+import { windowReducer } from "../windows/state";
 import { MediaPlayerWindow } from "./media-player";
 
 vi.mock("../windows", () => ({ WindowFrame: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
@@ -17,17 +18,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   stopMic();
+  getUserMedia.mockClear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-it("asks for the microphone on play, not on opening", () => {
-  render(
-    <MediaPlayerWindow
-      window={{ id: "media-player", spec: { kind: "media-player" }, rect: { x: 0, y: 0, width: 480, height: 380 }, z: 1, minimized: false, restoreRect: null }}
-    />,
-  );
+it.each([
+  ["play", () => screen.getByRole("button", { name: "Visualize the microphone" })],
+  ["a click on the screen", () => screen.getByText("Click here to visualize your microphone.")],
+])("asks for the microphone on %s, not on opening", (_name, target) => {
+  const opened = windowReducer({ windows: [], nextZ: 1 }, { type: "open", spec: { kind: "media-player" }, rect: { x: 0, y: 0, width: 480, height: 380 } });
+  render(<MediaPlayerWindow window={opened.windows[0]!} />);
   expect(getUserMedia).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Visualize the microphone" }));
+  fireEvent.click(target());
   expect(getUserMedia).toHaveBeenCalledOnce();
 });
