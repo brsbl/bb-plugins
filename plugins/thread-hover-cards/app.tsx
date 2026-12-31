@@ -489,8 +489,11 @@ function refreshRunTime(card: HTMLElement): void {
   }
 }
 
-function formatModelLabel(value: string, providerId: string): string {
-  if (providerId === "claude-code") {
+function formatModelLabel(source: string, providerId: string): string {
+  // Routed models carry their route first, as in "account-pool/claude-opus-5".
+  const value = source.slice(source.lastIndexOf("/") + 1);
+  const isRouted = value !== source;
+  if (providerId === "claude-code" || (isRouted && /^claude-/i.test(value))) {
     const contextMatch = value.match(/^(.*)\[(\d+(?:\.\d+)?[km])\]$/i);
     const modelId = contextMatch?.[1] ?? value;
     const context = contextMatch?.[2]?.toUpperCase();
@@ -523,7 +526,7 @@ function formatModelLabel(value: string, providerId: string): string {
     })
     .join("-");
 
-  if (providerId === "codex") return formatted.replace(/^GPT-/i, "");
+  if (providerId === "codex" || isRouted) return formatted.replace(/^GPT-/i, "");
   return formatted;
 }
 

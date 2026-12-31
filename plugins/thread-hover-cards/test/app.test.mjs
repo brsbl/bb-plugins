@@ -60,6 +60,10 @@ function setHoverCapablePointer(value) {
 }
 
 const requestBodies = [];
+const routedModels = {
+  thr_routed_claude: "account-pool-claude/claude-opus-5-6",
+  thr_routed_gpt: "account-pool-codex/gpt-6.3-astra",
+};
 let localRepository = {
   name: "Personal",
   path: "/Users/alex/.bb/personal-workspaces/env_pmgnprh2j6",
@@ -433,11 +437,11 @@ globalThis.fetch = async (url, init) => {
           displayName: isClaude || isClaudeVersion ? "Claude" : "Codex",
           id: isClaude || isClaudeVersion ? "claude-code" : "codex",
           logoUrl: null,
-          model: isClaudeVersion
+          model: routedModels[request.threadId] ?? (isClaudeVersion
             ? "claude-opus-4-8[1m]"
             : isClaude
               ? "claude-sonnet-5"
-              : "gpt-5.6-sol",
+              : "gpt-5.6-sol"),
           reasoningLevel: isClaude || isClaudeVersion ? "medium" : "xhigh",
         },
         repository: isLocal
@@ -1198,7 +1202,10 @@ for (const [name, expected] of [
     "a thread without a folder names its project once",
   );
 }
-requestBodies.length = 3;
+assert.deepEqual(requestBodies.splice(3), [
+  { threadId: "thr_local_Contours" },
+  { threadId: "thr_local_Repository unavailable" },
+]);
 
 trigger.blur();
 await new Promise((resolve) => setTimeout(resolve, 140));
@@ -2142,6 +2149,24 @@ assert.equal(
     ?.textContent,
   "Opus 4.8 (1M)",
 );
+
+for (const [threadId, label] of [
+  ["thr_routed_claude", "Opus 5.6"],
+  ["thr_routed_gpt", "6.3-Astra"],
+]) {
+  window.document.dispatchEvent(
+    new window.KeyboardEvent("keydown", { bubbles: true, key: "Escape" }),
+  );
+  nestedThread.dataset.sidebarThreadId = threadId;
+  hoverOver(nestedThread);
+  await new Promise((resolve) => setTimeout(resolve, 170));
+  assert.equal(
+    window.document.querySelector(".bb-thread-hover-card__provider-model")
+      ?.textContent,
+    label,
+    "shows the model, not the route it runs through",
+  );
+}
 
 // Sweeping from an open card onto rows that have not loaded hides the old
 // card immediately and opens only the row the pointer settles on.
