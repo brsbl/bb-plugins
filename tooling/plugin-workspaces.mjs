@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 
 const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+/** What installs and builds leave behind in a checkout when a plugin is removed. */
+const generated = new Set(["node_modules", "dist", "coverage", ".DS_Store"]);
+
 export async function readPluginWorkspaces(repositoryRoot = defaultRoot) {
   const root = resolve(repositoryRoot);
   const entries = await readdir(resolve(root, "plugins"), {
@@ -16,6 +19,7 @@ export async function readPluginWorkspaces(repositoryRoot = defaultRoot) {
     const slug = entry.name;
     const source = `plugins/${slug}`;
     const directory = resolve(root, source);
+    if ((await readdir(directory)).every((name) => generated.has(name))) continue;
     const manifest = JSON.parse(
       await readFile(resolve(directory, "package.json"), "utf8"),
     );
