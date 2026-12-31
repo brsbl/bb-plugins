@@ -1,6 +1,20 @@
-/** Pane properties the veil's thread glass and header read: bb's room for the context card, and where the card itself starts. */
+/** What the veil's thread glass and header read: bb's room for the context card, and how far from their end the card starts. */
 const PANE_PROPERTIES = ["--ambient-thread-inset-end", "--ambient-context-card-reserve"] as const;
 type PaneStyle = Partial<Record<(typeof PANE_PROPERTIES)[number], string>>;
+
+const THREAD_HEADER_ROW = ':scope > header > [data-testid="app-page-header-content-row"]';
+
+/** bb's pinned context card, in the overlay beside the thread's scroll viewport. Only direct children are checked: a search from the
+    thread window would walk the whole transcript every frame. */
+function visibleContextCard(viewport: Element): HTMLElement | null {
+  for (const overlay of viewport.parentElement?.children ?? []) {
+    if (!overlay.hasAttribute("data-scroll-overlay")) continue;
+    for (const card of overlay.children) {
+      if (card instanceof HTMLElement && card.hasAttribute("data-thread-context-card") && !card.hidden) return card;
+    }
+  }
+  return null;
+}
 
 /** Hide scrolling content behind composers without painting over Ambient's glass. */
 export function mountScrollClip(): () => void {
@@ -39,21 +53,26 @@ export function mountScrollClip(): () => void {
       const container = footer.parentElement;
       if (!container || container.parentElement !== viewport) continue;
       nextObserved.add(container);
-      const inset = container.style.paddingInlineEnd;
       const pane = footer.closest<HTMLElement>("[data-split-pane-id]") ?? footer.closest<HTMLElement>("[data-thread-window]");
-      if (!pane) continue;
+      if (!pane || !viewport) continue;
+      // bb writes the room as an expression of the container's width; resolved, it means the same in the header row inside the pane.
+      const inset = container.style.paddingInlineEnd ? getComputedStyle(container).paddingInlineEnd : "";
       const style: PaneStyle = {};
-      if (inset) style["--ambient-thread-inset-end"] = inset;
-      // The pinned card floats over the pane's end; the glass stops one gap before it. Unpinned, bb keeps it hidden.
-      const card = footer
-        .closest("[data-thread-window]")
-        ?.querySelector<HTMLElement>("[data-scroll-overlay] > [data-thread-context-card]:not([hidden])");
-      if (card) {
-        const start = Math.ceil(pane.getBoundingClientRect().right - card.getBoundingClientRect().left);
-        style["--ambient-context-card-reserve"] = `calc(${start}px + var(--ambient-gap))`;
-        nextObserved.add(card);
-      }
+      if (inset && inset !== "0px") style["--ambient-thread-inset-end"] = inset;
       nextPaneStyles.set(pane, style);
+      // The pinned card floats over the pane's end; the glass stops one gap before it. Unpinned, bb keeps it hidden.
+      const card = visibleContextCard(viewport);
+      if (!card) continue;
+      nextObserved.add(card);
+      const paneEnd = pane.getBoundingClientRect().right;
+      const cardStart = card.getBoundingClientRect().left;
+      style["--ambient-context-card-reserve"] = `calc(${Math.ceil(paneEnd - cardStart)}px + var(--ambient-gap))`;
+      // The header row sits inside bb's header padding, so the card starts that much nearer its end.
+      const row = pane.querySelector<HTMLElement>(THREAD_HEADER_ROW);
+      if (row) {
+        const rowEnd = row.getBoundingClientRect().right;
+        nextPaneStyles.set(row, { "--ambient-context-card-reserve": `calc(${Math.ceil(rowEnd - cardStart)}px + var(--ambient-gap))` });
+      }
     }
     for (const home of root.querySelectorAll("[data-testid=root-compose-compact-home]")) {
       const composer = home.querySelector("[data-testid=root-compose-compact-composer]");

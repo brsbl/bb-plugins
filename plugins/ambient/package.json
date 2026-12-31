@@ -48,7 +48,8 @@
     "@types/react": "^19.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "esbuild": "^0.28.0"
+    "esbuild": "^0.28.0",
+    "jsdom": "^29.0.1"
   },
   "dependencies": {
     "zod": "^4.3.6"
