@@ -329,6 +329,25 @@ describe("setting up a note Moss has not seen", () => {
     expect(await setUp(invalid.path, host, version)).toMatchObject({ kind: "ready", note: { noteId: OTHER_ID, editable: true } });
   });
 
+  it("sets up a note only when it and its meta.json fit what the editor reads at once", async () => {
+    // The editor reads the Markdown, comments, layout and meta.json together, up to 2 MiB past the Markdown's limit.
+    const limit = MAX_NOTE_BYTES + 2 * 1024 * 1024;
+    const markdown = "# Big\n" + "x".repeat(MAX_NOTE_BYTES - 6);
+    const now = Math.floor(Date.now() / 1000);
+    const metaBytes = JSON.stringify({ id: uuid(1), title: "Big", createdAt: now, updatedAt: now }, null, 2).length;
+    const layout = (extra: number) => "{" + " ".repeat(limit - markdown.length - metaBytes - 2 + extra) + "}";
+    const fits = await note("Notes/Big", { meta: null, markdown, layout: layout(0) });
+    expect(await setUp(fits.path)).toMatchObject({ kind: "ready", note: { editable: true } });
+    // One byte more, from either companion.
+    const comments = await note("Notes/Big", { meta: null, markdown, layout: layout(0), comments: " " });
+    await rm(join(comments.directory, "meta.json"));
+    expect(await setUp(comments.path)).toEqual({ kind: "ineligible" });
+    const wider = await note("Notes/Wider", { meta: null, markdown: markdown.replace("# Big", "# Wid"), layout: layout(1) });
+    expect(await setUp(wider.path)).toEqual({ kind: "ineligible" });
+    expect(await listing(comments.directory)).toEqual(["Big.md", "comments.json", "layout.json"]);
+    expect(await listing(wider.directory)).toEqual(["Wider.md", "layout.json"]);
+  });
+
   it("leaves a note too large to edit alone, and makes meta.json as private as the note", async () => {
     const large = await note("Notes/Large", { meta: null, markdown: "x".repeat(MAX_NOTE_BYTES + 1) });
     expect(await setUp(large.path)).toEqual({ kind: "ineligible" });
