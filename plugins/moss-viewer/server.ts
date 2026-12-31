@@ -128,6 +128,17 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
   });
 
   /**
+   * The note as the panel opens it. A note Moss has not set up is set up on this host only, the one whose copy opens,
+   * and only when the editor can show it: bb never starts Moss for it.
+   */
+  async function open(note: Extract<HostNote, { moss: true }>, hostId: string) {
+    if (note.noteId !== null || editorBundle === null) return opened(note, hostId);
+    const setUp = await host.call("setUpNote", { path: note.path }, { hostId }).catch(() => ({ kind: "failed" as const }));
+    if (setUp.kind === "ready" && setUp.note.moss) return opened(setUp.note, hostId);
+    return setUp.kind === "failed" ? { ...opened(note, hostId), setupFailed: true } : opened(note, hostId);
+  }
+
+  /**
    * bb implies a chat link's host from the thread's environment, or names the
    * server's when the thread has none. Neither has to hold the notes. Ask every
    * other connected host: a slow or offline one must not block one that has the
@@ -142,7 +153,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       host.call("readNote", { path }, { hostId, timeoutMs: PROBE_TIMEOUT_MS }).catch(() => null));
     for (const [index, probe] of probes.entries()) {
       const note = await probe;
-      if (note?.moss) return opened(note, candidates[index]!);
+      if (note?.moss) return open(note, candidates[index]!);
     }
     return null;
   }
@@ -156,7 +167,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         throw error;
       });
       if (note !== null) {
-        if (note.moss) return opened(note, target.hostId);
+        if (note.moss) return open(note, target.hostId);
         // An existing file that is not a Moss note is bb's preview's to show.
         if (!note.missing) return { moss: false as const, message: null };
       }

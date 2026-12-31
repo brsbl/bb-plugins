@@ -75,11 +75,16 @@ function isExternalMetadata(meta: object): boolean {
   return Reflect.get(meta, "systemNoteType") === "external" || Boolean(Reflect.get(meta, "externalFilePath"));
 }
 
-async function workspaceNote(file: string): Promise<{ noteId: string | null } | null> {
+/** Whether a file lies where Moss keeps notes: ~/Moss/Notes outside External, or ~/Moss/Trash. */
+async function inWorkspace(file: string): Promise<boolean> {
   const notes = await canonicalNotesRoot();
-  const inNotes = isInside(notes, file);
-  if (!inNotes && !isInside(join(await canonicalWorkspaceRoot(), "Trash"), file)) return null;
-  if (isInside(join(notes, "External"), file)) return null;
+  if (isInside(join(notes, "External"), file)) return false;
+  return isInside(notes, file) || isInside(join(await canonicalWorkspaceRoot(), "Trash"), file);
+}
+
+async function workspaceNote(file: string): Promise<{ noteId: string | null } | null> {
+  if (!(await inWorkspace(file))) return null;
+  const inNotes = isInside(await canonicalNotesRoot(), file);
   const metadata = await readFile(join(dirname(file), "meta.json"), "utf8")
     .then((text) => JSON.parse(text) as unknown).catch(() => null);
   if (metadata && typeof metadata === "object") {
@@ -124,7 +129,7 @@ export async function readNote({ path }: { path: string }) {
     }
     throw error;
   }
-  if (!MARKDOWN.test(file.path)) return { moss: false as const, path: file.path, missing: false };
+  if (!MARKDOWN.test(file.path) || !(await inWorkspace(file.path))) return { moss: false as const, path: file.path, missing: false };
   // Taken before anything is read, so a change during the read leaves the version behind and the viewer reads again.
   const version = await noteVersion(file.path);
   const workspace = await workspaceNote(file.path);

@@ -154,6 +154,15 @@ export const hostContract = defineRpcContract({
     input: z.object({ path: filePath }).strict(),
     output: noteFile,
   },
+  /** Gives a note Moss has not set up its meta.json, without starting Moss, and reads it again; see editor-host.ts. */
+  setUpNote: {
+    input: z.object({ path: filePath }).strict(),
+    output: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("ready"), note: noteFile }),
+      z.object({ kind: z.literal("ineligible") }),
+      z.object({ kind: z.literal("failed") }),
+    ]),
+  },
   listNotes: {
     input: z.object({}).strict(),
     output: z.object({ notes: z.array(note), truncated: z.boolean() }),
@@ -207,6 +216,8 @@ const readResult = z.discriminatedUnion("moss", [
     assetRoute: z.string(),
     /** Set when the note opens in Moss's editor rather than the viewer. */
     editor: z.object({ noteId, frameUrl: z.string(), htmlFrameUrl: z.string() }).nullable(),
+    /** A note Moss has not set up, which bb could not set up for editing just now; reading it again tries again. */
+    setupFailed: z.boolean().optional(),
   }),
   /** Not a Moss note: bb's own preview takes it, unless `message` explains why the note could not be found. */
   z.object({ moss: z.literal(false), message: z.string().nullable() }),

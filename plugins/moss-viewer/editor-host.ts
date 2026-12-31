@@ -4,7 +4,7 @@
 // here; files move only through `applyWrite`'s verified replacement.
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, link, lstat, mkdir, open, readdir, readFile, realpath, stat, unlink, writeFile } from "node:fs/promises";
+import { copyFile, link, lstat, mkdir, open, readdir, readFile, realpath, stat, unlink } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type {
   ExperimentalHostRpcContext,
@@ -22,11 +22,13 @@ import {
   pathExists,
   readOptional,
   stateVersions,
+  syncPath,
+  writeNew,
   type NoteState,
   type PathExchange,
 } from "./editor-files.js";
 import { applyWrite } from "./editor-write.js";
-import { HostFileError, isInside, readAssetIn, type readNote } from "./host-notes.js";
+import { HostFileError, canonicalFile, isInside, readAssetIn, readNote } from "./host-notes.js";
 import type * as Moss from "./vendor/moss-editor.contract.js";
 
 type HostContext = ExperimentalHostRpcContext<typeof hostSignals>;
@@ -61,6 +63,29 @@ const ASSET_KINDS: Readonly<Record<string, "image" | "video">> = {
 /** How many opened notes the host remembers as cross-note paste sources. */
 const MAX_OPENED_NOTES = 1000;
 const SNIFF_BYTES = 4096;
+
+/** What setting up a new note came to; see setUpNote. */
+export type SetUpResult = { kind: "ready"; note: HostNote } | { kind: "ineligible" } | { kind: "failed" };
+
+// Moss's orphan scan at 762abb77 (note-store.ts): it goes this many folders below Notes, skips these folder names at
+// any depth, and takes these extensions as Markdown.
+const MOSS_MAX_FOLDER_DEPTH = 10;
+const MOSS_SKIPPED_FOLDERS = new Set(["node_modules", "__pycache__", "bower_components"]);
+const MARKDOWN_EXTENSIONS = new Set([".md", ".markdown"]);
+
+/**
+ * The title Moss gives a note it adopts, and the editor compares with meta.json's on every save (a different one
+ * renames the folder): the first H1 outside code, past any frontmatter, with wiki links unwrapped and spaces condensed,
+ * else the folder's name. Moss's extractFirstH1TitleFromMarkdown at 762abb77 (note-store.ts, with splitFrontmatter,
+ * extractLeadingH1, stripWikiLinks and sanitizeTitle), which no Moss package exports to bb yet.
+ */
+export function mossTitle(markdown: string, folderName: string): string {
+  const body = markdown.replace(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/, "");
+  const match = body.replace(/(```|~~~)[\s\S]*?\1/g, (code) => " ".repeat(code.length))
+    .match(/^#(?!#)[^\S\r\n]+(.*?)(?:[^\S\r\n]+#+)?[^\S\r\n]*(?:\r?\n|$)/m);
+  const title = (match?.[1] ?? "").trim().replace(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g, "$1").replace(/\s+/g, " ").trim();
+  return title.length > 0 ? title : folderName;
+}
 
 type Lookup = { kind: "found"; directory: string } | { kind: "notFound" } | { kind: "duplicate" };
 type Missing = { kind: "notFound" } | { kind: "notEditable"; reason: Moss.MossNotEditableReason };
@@ -312,6 +337,11 @@ export function createEditorHost(deps: EditorHostDeps) {
   }
 
   const handlers = {
+    /** Reads a note for the panel. It never writes: only setUpNote does, on the host whose copy opens. */
+    async readNote(input: { path: string }): Promise<HostNote> {
+      return annotate(await readNote(input));
+    },
+    setUpNote: ({ path }: { path: string }) => setUpNote(path),
     async editorRead({ noteId }: { noteId: string }): Promise<Moss.MossReadResult> {
       return exclusive<Moss.MossReadResult>(helpers.noteIdKey(noteId), async () => {
         const editable = await editableState(noteId);
@@ -490,37 +520,60 @@ export function createEditorHost(deps: EditorHostDeps) {
     }
   }
 
-  /** Whether this is a note Moss would adopt: its own folder in ~/Moss/Notes, with one Markdown file and no meta.json yet. */
-  async function canSetUp(note: Extract<Awaited<ReturnType<typeof readNote>>, { moss: true }>): Promise<boolean> {
-    if (!note.canOpenInMoss) return false;
-    const directory = dirname(note.path);
-    if (!helpers.isMossFolderName(basename(directory))) return false;
+  /**
+   * Whether Moss's own scan would adopt this file's folder as a note (note-store.ts adoptOrphanNotes and
+   * isIgnoredOrphanScanDirectory at Moss 762abb77): a folder under ~/Moss/Notes with no meta.json or .folder.json, whose
+   * Markdown is this file, no deeper than Moss looks, under no folder Moss skips and inside no other note. Checked
+   * after the volume probe, right before setup writes.
+   */
+  async function canSetUp(path: string): Promise<boolean> {
+    const directory = dirname(path);
+    if (!(await paths.supports(directory))) return false;
     const root = await deps.workspaceRoot();
     if (!isInside(root, directory)) return false;
     const segments = relative(root, directory).split(sep);
     const scope = helpers.noteEditability({ workspaceSegments: segments, metaText: null, hasMarkdown: true });
     if (scope.kind !== "notEditable" || scope.reason !== "unadopted") return false;
-    if (segments.some((segment) => segment.startsWith(".") || segment === names.assetsDir)) return false;
-    if (await entryAt(join(directory, names.meta)) || await entryAt(join(directory, ".folder.json"))) return false;
-    const markdown = await entryAt(note.path);
-    if (!markdown?.isFile() || markdown.nlink !== 1) return false;
-    return (await resolveMarkdown(directory, basename(directory), "")) === basename(note.path) && paths.supports(directory);
+    const below = segments.slice(1);
+    if (below.length > MOSS_MAX_FOLDER_DEPTH) return false;
+    if (below.some((segment) => segment.startsWith(".") || segment === names.assetsDir || MOSS_SKIPPED_FOLDERS.has(segment))) return false;
+    // A folder above that is a note: Moss never looks inside one.
+    for (let depth = 1; depth < below.length; depth += 1) {
+      const entries = await readdir(join(root, segments[0]!, ...below.slice(0, depth)), { withFileTypes: true });
+      const file = (name: string) => entries.some((entry) => entry.isFile() && entry.name === name);
+      const markdown = entries.some((entry) => entry.isFile() && MARKDOWN_EXTENSIONS.has(extname(entry.name).toLowerCase()));
+      if (file(names.meta) || (markdown && !file(names.folderMeta))) return false;
+    }
+    if (await entryAt(join(directory, names.meta)) || await entryAt(join(directory, names.folderMeta))) return false;
+    const selected = await entryAt(path);
+    if (!selected?.isFile() || selected.nlink !== 1) return false;
+    const markdownName = await resolveMarkdown(directory, basename(directory), "");
+    const resolved = markdownName === null ? null : await entryAt(join(directory, markdownName));
+    return resolved !== null && resolved.dev === selected.dev && resolved.ino === selected.ino;
   }
 
   /**
-   * Gives a note Moss has not seen the meta.json Moss writes when it first sees one: a new id, the folder's name as the
-   * title, and the times, in the shape moss-multi's notes sync writes (ensureId). Moss registers a valid meta.json it
-   * finds as it is, so whichever of bb and Moss writes first wins and the other keeps that id. The file appears whole,
-   * by an exclusive rename, since Moss deletes an empty meta.json it reads mid-write. The Markdown is not touched.
+   * Gives a note Moss has not seen the meta.json Moss writes when it first sees one: a new id, Moss's title for it, and
+   * the times, in the shape moss-multi's notes sync writes (ensureId). Moss registers a valid meta.json it finds as it
+   * is, so whichever of bb and Moss writes first wins and the other keeps that id. The file appears whole, by an
+   * exclusive rename, since Moss deletes an empty meta.json it reads mid-write. The Markdown is not touched.
    */
-  async function setUp(directory: string): Promise<void> {
+  async function setUp(directory: string, path: string): Promise<void> {
     const meta = join(directory, names.meta);
-    if (await entryAt(meta)) return;
-    const temp = join(directory, helpers.sidecarFileName(names.meta, uuid(), "tmp"));
     const now = Math.floor(Date.now() / 1000);
-    await writeFile(temp, JSON.stringify({ id: uuid(), title: basename(directory), createdAt: now, updatedAt: now }, null, 2), { flag: "wx" });
+    const title = mossTitle(await readFile(path, "utf8"), basename(directory));
+    const bytes = Buffer.from(JSON.stringify({ id: uuid(), title, createdAt: now, updatedAt: now }, null, 2));
+    const temp = join(directory, helpers.sidecarFileName(names.meta, uuid(), "tmp"));
+    try {
+      await writeNew(temp, bytes);
+    } catch (error) {
+      // Another file by that name is not ours to remove.
+      if (errorCode(error) !== "EEXIST") await unlink(temp).catch(() => undefined);
+      throw error;
+    }
     try {
       await paths.renameExclusive(temp, meta);
+      await syncPath(directory);
     } catch (error) {
       if (errorCode(error) !== "EEXIST") throw error;
     } finally {
@@ -529,24 +582,36 @@ export function createEditorHost(deps: EditorHostDeps) {
   }
 
   /**
-   * Completes the read and registers the opened note as a source for pasted media. Given `read`, a note Moss has not
-   * set up yet is set up first and read again, so it opens in the editor.
+   * Sets up a note Moss has not seen, so it opens in the editor without starting Moss, and reads it again. The server
+   * asks only the host whose copy it opens. \`failed\` when setup could not write; \`ineligible\` when this is no note
+   * Moss would adopt.
    */
-  async function annotate(note: Awaited<ReturnType<typeof readNote>>, read?: typeof readNote): Promise<HostNote> {
-    if (!note.moss) return note;
-    if (note.noteId === null) {
-      if (!read) return { ...note, editable: false };
-      const directory = dirname(note.path);
-      if (await canSetUp(note).catch(() => false)) {
-        await exclusive(`setup:${directory}`, () => setUp(directory)).catch((error: unknown) => {
-          console.warn("[moss-editor] could not set up this note for editing", error);
-        });
-      } else if (!(await entryAt(join(directory, names.meta)))) {
-        return { ...note, editable: false };
-      }
-      // Read again whatever happened: Moss or another bb window may have set it up since the first read.
-      return annotate(await read({ path: note.path }));
+  async function setUpNote(path: string): Promise<SetUpResult> {
+    const file = (await canonicalFile(path)).path;
+    const directory = dirname(file);
+    const wrote = await exclusive(`setup:${directory}`, async () => {
+      if (!(await canSetUp(file))) return "ineligible" as const;
+      await setUp(directory, file);
+      return "done" as const;
+    }).catch((error: unknown) => {
+      console.warn("[moss-editor] could not set up a note for editing:", errorCode(error) ?? "error");
+      return "failed" as const;
+    });
+    const again = await readNote({ path: file });
+    if (!again.moss) return { kind: "ineligible" };
+    if (again.noteId !== null) {
+      // Moss's or ours: either way the index learns the folder without a rescan.
+      const key = await keyOf(directory);
+      if (key !== null && !(folders.get(key) ?? []).includes(directory)) folders.set(key, [...(folders.get(key) ?? []), directory]);
+      return { kind: "ready", note: await annotate(again) };
     }
+    return { kind: wrote === "failed" ? "failed" : "ineligible" };
+  }
+
+  /** Completes the read and registers the opened note as a source for pasted media. */
+  async function annotate(note: Awaited<ReturnType<typeof readNote>>): Promise<HostNote> {
+    if (!note.moss) return note;
+    if (note.noteId === null) return { ...note, editable: false };
     markOpened(note.noteId);
     return { ...note, editable: await editableAt(note.noteId, note.path) };
   }
@@ -554,6 +619,7 @@ export function createEditorHost(deps: EditorHostDeps) {
   return {
     handlers,
     annotate,
+    setUpNote,
     /** Stops every watch, when the host worker shuts down. */
     async dispose(): Promise<void> {
       await Promise.all([...watches.values()].map(stopWatch));

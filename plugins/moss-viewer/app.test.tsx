@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-async function openNote(canOpenInMoss: boolean | undefined = false, adopted = false) {
+async function openNote(canOpenInMoss: boolean | undefined = false, adopted = false, setupFailed = false) {
   const app = await loadPluginApp(() => import("./app"));
   // Moss setting a note up writes its meta.json, which moves the note's version.
   const version = () => adopted ? "with-meta" : "no-meta";
@@ -29,6 +29,7 @@ async function openNote(canOpenInMoss: boolean | undefined = false, adopted = fa
     modifiedMs: 1, version: version(), canOpenInMoss,
     frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets",
     editor: adopted ? { noteId: "note-1", frameUrl: "/editor", htmlFrameUrl: "/html" } : null,
+    ...(setupFailed && !adopted ? { setupFailed: true } : {}),
   }));
   const openInMoss = vi.fn().mockResolvedValue({ opened: true });
   const slot = renderSlot(app.fileOpeners[0]!, {
@@ -45,10 +46,40 @@ async function openNote(canOpenInMoss: boolean | undefined = false, adopted = fa
 
 // A note Moss sets up while it is open in the viewer, as when Moss was mid-write when the panel read it.
 it("switches to the editor by itself when the host signals that the note was set up", async () => {
-  const { slot, adopt } = await openNote(true);
+  const { slot, adopt, openInMoss } = await openNote(true);
   adopt();
   await slot.emitRealtime("viewer-note-changed", { hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md", version: "with-meta" });
   await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy(), { timeout: 3000 });
+  expect(openInMoss).not.toHaveBeenCalled();
+});
+
+it("opens a note in the editor without starting Moss, and starts it only when asked", async () => {
+  const { slot, openInMoss } = await openNote(true, true);
+  expect(slot.getByText("Editable note")).toBeTruthy();
+  expect(openInMoss).not.toHaveBeenCalled();
+  fireEvent.click(slot.getByRole("button", { name: "Open in Moss" }));
+  expect(openInMoss).toHaveBeenCalledExactlyOnceWith({ hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md" });
+});
+
+it("says when bb could not set a note up for editing, and tries again when asked", async () => {
+  const { slot, read, adopt, openInMoss } = await openNote(true, false, true);
+  expect(slot.getByText("Couldn't set up this note for editing.")).toBeTruthy();
+  adopt();
+  fireEvent.click(slot.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy(), { timeout: 3000 });
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(slot.queryByText("Couldn't set up this note for editing.")).toBeNull();
+  expect(openInMoss).not.toHaveBeenCalled();
+});
+
+it("keeps the viewer as it is when only the note's meta.json changes", async () => {
+  const { sameShown } = await import("./app");
+  const shown = { moss: true as const, hostId: "h", path: "/p.md", markdown: "# Plan", layout: null, noteId: null, modifiedMs: 1, version: "a", canOpenInMoss: true, frameUrl: "/v", htmlFrameUrl: "/h", assetRoute: "/a", editor: null };
+  // Moss pinning the note moves only its version.
+  expect(sameShown(shown, { ...shown, version: "b", modifiedMs: 2 })).toBe(true);
+  for (const change of [{ markdown: "# Other" }, { layout: { blocks: [] } }, { noteId: "note-1" }, { editor: { noteId: "note-1", frameUrl: "/e", htmlFrameUrl: "/h" } }, { setupFailed: true }]) {
+    expect(sameShown(shown, { ...shown, ...change })).toBe(false);
+  }
 });
 
 it("switches to the editor on the next renewal when the signal was missed", async () => {

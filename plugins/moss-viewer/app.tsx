@@ -70,6 +70,13 @@ function noteTitle(path: string): string {
 }
 
 /** One note on one host, so state for a note never follows the tab to another. */
+/** Whether a new read shows the same as the note on screen, so the viewer need not mount it again. */
+export function sameShown(shown: MossNote, read: MossNote): boolean {
+  return shown.markdown === read.markdown && JSON.stringify(shown.layout) === JSON.stringify(read.layout)
+    && shown.noteId === read.noteId && shown.editor?.frameUrl === read.editor?.frameUrl
+    && shown.canOpenInMoss === read.canOpenInMoss && shown.setupFailed === read.setupFailed;
+}
+
 function noteKey(note: MossNote): string {
   return `${note.hostId}\0${note.path}`;
 }
@@ -736,7 +743,10 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
           if (!result.moss || result.hostId !== hostId || viewerRef.current === null || noteKey(viewerRef.current) !== key) return;
           if (shownVersion.current?.key === key) shownVersion.current = { key, version: result.version ?? null };
           setStack((current) =>
-            current.note?.hostId === hostId && current.note.path === path ? { ...current, note: result } : current,
+            // A change the viewer does not show, such as Moss pinning the note, leaves it as it is.
+            current.note?.hostId === hostId && current.note.path === path && !sameShown(current.note, result)
+              ? { ...current, note: result }
+              : current,
           );
         },
         (error: unknown) => console.warn("[moss-viewer] could not read the changed note", error),
@@ -918,6 +928,14 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       {collapsed ? null : header}
+      {editorNote === null && note.setupFailed ? (
+        <p role="status" className="shrink-0 border-b border-border px-4 py-1.5 text-xs text-muted-foreground">
+          Couldn't set up this note for editing.{" "}
+          <button type="button" onClick={readChanged} className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Try again
+          </button>
+        </p>
+      ) : null}
       <div className={cn("relative min-h-0 flex-1", collapsed && "overflow-hidden")}>
         {collapsed ? (
           touch ? (
