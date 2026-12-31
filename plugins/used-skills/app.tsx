@@ -8,7 +8,8 @@ import { dayLabel, dayStart, daysOf, shortName, type Day, type Row } from "./day
 type History = "reading" | "read" | "failed";
 
 const TITLE = "Skills used";
-const LATEST = 8;
+/** The card has little room and other sections, so it shows as many as bb's own lists in it. */
+const LATEST = { card: 4, info: 8 };
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const PARTIAL = { reading: "Reading earlier history…", failed: "Some of the history can't be read right now" };
 
@@ -92,13 +93,13 @@ function useOpen(threadId: string): Open {
   }, [navigate, threadId, replies, prompts]);
 }
 
-function Timeline({ threadId, days, history }: { threadId: string; days: readonly Day[]; history: History }) {
+function Timeline({ threadId, days, history, place }: { threadId: string; days: readonly Day[]; history: History; place: keyof typeof LATEST }) {
   const open = useOpen(threadId);
   const timeline = useRef<HTMLDivElement>(null);
   const [all, setAll] = useState(false);
-  const earlier = rowsIn(days) - LATEST;
+  const earlier = rowsIn(days) - LATEST[place];
   // One hidden row would take the space of the button that shows it.
-  const shown = all || earlier < 2 ? days : latest(days, LATEST);
+  const shown = all || earlier < 2 ? days : latest(days, LATEST[place]);
   const today = useToday();
   return (
     <div ref={timeline} tabIndex={-1} className="flex flex-col gap-3 px-2 text-foreground outline-none">
@@ -147,7 +148,7 @@ function CardSection({ threadId }: { threadId: string }) {
   if (days.length === 0) return null;
   return (
     <InfoSection label={TITLE} count={count}>
-      <Timeline key={threadId} threadId={threadId} days={days} history={history} />
+      <Timeline key={threadId} threadId={threadId} days={days} history={history} place="card" />
     </InfoSection>
   );
 }
@@ -159,7 +160,7 @@ function InfoTabSection({ threadId }: { threadId: string }) {
     <InfoSection label={TITLE} count={count}>
       {days.length > 0 ? (
         <div className="-mx-2">
-          <Timeline key={threadId} threadId={threadId} days={days} history={history} />
+          <Timeline key={threadId} threadId={threadId} days={days} history={history} place="info" />
         </div>
       ) : (
         <Note>{{ read: "None yet", reading: "Looking…", failed: "The thread's history can't be read right now" }[history]}</Note>

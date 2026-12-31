@@ -55,12 +55,15 @@ it("lists skills in order under their day", async () => {
   expect(view.getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^spec\d/), expect.stringContaining("design2 times")]);
 });
 
-it("shows the latest skills of a long thread until asked for all of them", async () => {
+it.each([
+  ["threadContextItems", 4],
+  ["threadInfoSections", 8],
+] as const)("shows the latest skills of a long thread until asked for all of them: %s", async (place, rows) => {
   const loads = Array.from({ length: 12 }, (_, index) => ({ seq: index, name: "skill-" + index, at: at(0, 0) + index }));
-  const view = await show(loads);
+  const view = await show(loads, "read", place);
   await view.findByText("skill-11");
-  expect(view.queryByText("skill-0")).toBeNull();
-  fireEvent.click(view.getByRole("button", { name: "4 earlier" }));
+  expect(view.getAllByRole("listitem")).toHaveLength(rows);
+  fireEvent.click(view.getByRole("button", { name: 12 - rows + " earlier" }));
   expect(view.getAllByRole("listitem")).toHaveLength(12);
   expect(view.queryByRole("button", { name: /earlier/ })).toBeNull();
 });
@@ -120,7 +123,7 @@ it.each(["threadContextItems", "threadInfoSections"] as const)("counts the rows 
   const heading = async (history: History) => {
     const view = await show(loads, history, place);
     await view.findByText("skill-11");
-    const text = /Skills used(\d*)3 earlier|Skills used(?!\d)/.exec(view.container.textContent!)![1] ?? "";
+    const text = /Skills used(\d*)[37] earlier|Skills used(?!\d)/.exec(view.container.textContent!)![1] ?? "";
     cleanup();
     return text;
   };
