@@ -38,7 +38,7 @@ it("lists skills in order under their day", async () => {
   ]);
   await view.findByText("spec");
   expect(view.getAllByRole("region").slice(-2).map((day) => day.getAttribute("aria-label"))).toEqual(["Yesterday", "Today"]);
-  expect(view.getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^\/spec\d/), expect.stringContaining("design2 times")]);
+  expect(view.getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^spec\d/), expect.stringContaining("design2 times")]);
 });
 
 it("shows the latest skills of a long thread until asked for all of them", async () => {

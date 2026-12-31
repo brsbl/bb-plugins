@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Navigate, ThreadsView } from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
-import { InfoSection, THREAD_INFO_SECTION_GROUPS, useConversationOutline } from "@get-bb/plugin/experimental-ui";
+import { InfoSection, PromptMentionIcon, THREAD_INFO_SECTION_GROUPS, describePromptMention, useConversationOutline } from "@get-bb/plugin/experimental-ui";
 import { UsedSkills } from "./contract";
 import { dayLabel, dayStart, daysOf, shortName, type Day, type Row } from "./days";
 
@@ -27,18 +27,20 @@ function latest(days: readonly Day[], count: number): Day[] {
 
 /** Sizes and colors are the ones of bb's own lists in the Info tab, such as Commits. */
 function Skill({ row, onOpen }: { row: Row; onOpen: (() => void) | undefined }) {
+  const label = shortName(row.name);
+  // bb draws the pill, so a skill looks the same here as in the composer, in any theme.
+  const mention = { kind: "command", trigger: "/", name: row.name, source: "skill", origin: "user", label, argumentHint: null } as const;
   return (
     <li className="relative flex h-7 min-w-0 items-center gap-1.5">
-      {/* A slash is how a person starts a skill. */}
       <button
         type="button"
         disabled={onOpen === undefined}
         onClick={onOpen}
         title={"Show where " + row.name + " was loaded"}
-        className="min-w-0 truncate rounded-full bg-surface-recessed px-2 text-xs leading-5 text-foreground transition-colors enabled:cursor-pointer enabled:hover:bg-state-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={describePromptMention(mention).className + " group min-w-0 enabled:cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"}
       >
-        <span aria-hidden className="text-subtle-foreground">/</span>
-        {shortName(row.name)}
+        <PromptMentionIcon mention={mention} className="-ml-px size-4 shrink-0 self-center" />
+        <span className="truncate group-enabled:group-hover:underline">{label}</span>
       </button>
       {row.times > 1 && <span className="shrink-0 text-2xs text-subtle-foreground">{row.times} times</span>}
       <time dateTime={new Date(row.at).toISOString()} className="ml-auto shrink-0 text-2xs text-subtle-foreground tabular-nums">
