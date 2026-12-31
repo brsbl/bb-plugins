@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Navigate, ThreadsView } from "@get-bb/plugin";
+import { ThreadsView } from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
-import { InfoSection, PromptMentionIcon, THREAD_INFO_SECTION_GROUPS, describePromptMention, useAppPanel, useConversationOutline } from "@get-bb/plugin/experimental-ui";
+import { InfoSection, PromptMentionIcon, THREAD_INFO_SECTION_GROUPS, describePromptMention, useAppPanel } from "@get-bb/plugin/experimental-ui";
 import { UsedSkills } from "./contract";
 import { dayLabel, dayStart, daysOf, shortName, type Day, type Row } from "./days";
 
@@ -26,7 +26,7 @@ function latest(days: readonly Day[], count: number): Day[] {
 }
 
 /** Sizes and colors are the ones of bb's own lists in the Info tab, such as Commits. */
-function Skill({ row, open, tight }: { row: Row; open: Open; tight: boolean }) {
+function Skill({ row, open, tight }: { row: Row; open: (seq: number) => void; tight: boolean }) {
   const label = shortName(row.name);
   // bb draws the pill, so a skill looks the same here as in the composer, in any theme.
   const mention = { kind: "command", trigger: "/", name: row.name, source: "skill", origin: "user", label, argumentHint: null } as const;
@@ -34,14 +34,12 @@ function Skill({ row, open, tight }: { row: Row; open: Open; tight: boolean }) {
     <li className={"relative flex min-w-0 items-center gap-1.5 " + (tight ? "h-6" : "h-7")}>
       <button
         type="button"
-        // Not `disabled`, which would drop the keyboard focus when the messages load again.
-        aria-disabled={open.at === undefined}
-        onClick={() => open.at?.(row.seq)}
-        title={open.at === undefined ? open.why : "Show where " + row.name + " was loaded"}
-        className={describePromptMention(mention).className + (tight ? " items-center py-0! pr-1.5! pl-0.75!" : "") + " group min-w-0 cursor-pointer aria-disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"}
+        onClick={() => open(row.seq)}
+        title={"Show where " + row.name + " was loaded"}
+        className={describePromptMention(mention).className + (tight ? " items-center py-0! pr-1.5! pl-0.75!" : "") + " group min-w-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"}
       >
         <PromptMentionIcon mention={mention} className={tight ? "size-3.25 shrink-0" : "-ml-px size-4 shrink-0 self-center"} />
-        <span className={"truncate" + (open.at === undefined ? "" : " group-hover:underline")}>{label}</span>
+        <span className="truncate group-hover:underline">{label}</span>
       </button>
       {row.times > 1 && <span className="shrink-0 text-2xs text-subtle-foreground">{row.times} times</span>}
       <time dateTime={new Date(row.at).toISOString()} className="ml-auto shrink-0 text-2xs text-subtle-foreground tabular-nums">
@@ -71,36 +69,25 @@ const Note = ({ children }: { children: string }) => <p className="m-0 text-xs l
 /** The width up to which bb shows the side panel over the conversation. */
 const PANEL_COVERS = "(max-width: 767px)";
 
-type Open = { at: (seq: number) => void } | { at?: undefined; why: string };
-
-/** Opens the conversation at the last message before a step. bb can only go to messages, and a load is a step between them. */
-function useOpen(threadId: string): Open {
-  const navigate = useService(Navigate);
-  const panel = useAppPanel();
-  const replies = useConversationOutline(threadId, "assistant");
-  const prompts = useConversationOutline(threadId, "user");
-  return useMemo(() => {
-    const statuses = [replies.status, prompts.status];
-    // Until all messages are known, the last one before a step can be the wrong one.
-    if (statuses.includes("error")) return { why: "The thread's messages can't be read right now" };
-    if (statuses.includes("loading")) return { why: "Loading the thread's messages…" };
-    return {
-      at: (seq) => {
-        const messages = [...replies.items, ...prompts.items].map(({ messageSeq }) => messageSeq);
-        const before = messages.filter((at) => at <= seq);
-        // A message can be gone from the conversation, so the first one left is the closest.
-        const messageSeq = before.length > 0 ? before.reduce((last, at) => Math.max(last, at)) : messages.reduce((first, at) => Math.min(first, at), Infinity);
-        if (messageSeq === Infinity) return;
-        if (window.matchMedia(PANEL_COVERS).matches) panel.close();
-        navigate.toThread(threadId, { messageSeq });
-      },
-    };
-  }, [navigate, panel, threadId, replies, prompts]);
+/**
+ * Opens the conversation at a step, and the work it is in, as bb's own search does. bb's `Navigate`
+ * can only go to messages, so this makes the history entry that the search makes.
+ */
+function goTo(threadId: string, seq: number) {
+  const { idx = 0 } = (history.state ?? {}) as { idx?: number };
+  const state = { usr: { searchMessageSeq: seq, searchThreadId: threadId }, key: crypto.randomUUID().slice(0, 8), idx: idx + 1 };
+  // A link to a message in the address would win over the step.
+  history.pushState(state, "", location.pathname + location.search);
+  window.dispatchEvent(new PopStateEvent("popstate", { state }));
 }
 
 /** `tight` is for the card, which scrolls when it gets too tall. */
 function Timeline({ threadId, days, history, tight = false }: { threadId: string; days: readonly Day[]; history: History; tight?: boolean }) {
-  const open = useOpen(threadId);
+  const panel = useAppPanel();
+  const open = (seq: number) => {
+    if (window.matchMedia(PANEL_COVERS).matches) panel.close();
+    goTo(threadId, seq);
+  };
   const timeline = useRef<HTMLDivElement>(null);
   const [all, setAll] = useState(false);
   const earlier = rowsIn(days) - LATEST;
@@ -176,7 +163,7 @@ function InfoTabSection({ threadId }: { threadId: string }) {
 }
 
 export default definePlugin({
-  inject: [Navigate, ThreadsView, UsedSkills],
+  inject: [ThreadsView, UsedSkills],
   apply({ threadsView }) {
     const place = { id: "used-skills", group: THREAD_INFO_SECTION_GROUPS.related, order: 40 };
     threadsView.contextItem.add({ ...place, title: TITLE, card: { section: CardSection } });

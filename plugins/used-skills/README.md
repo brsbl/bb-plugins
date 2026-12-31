@@ -17,7 +17,7 @@ Needs bb 0.52.1 or later.
 The timeline is in the thread's Info tab, and in the thread context card at the upper right of a wide window.
 
 - **From any agent:** skills that Claude Code, Codex and bb's own agent load, and the ones you start with a slash command.
-- **See the context:** select a skill to go to the last message before it was loaded.
+- **See the context:** select a skill to go to the step that loaded it.
 - **Repeats:** a skill loaded again right after itself is one row, with how many times.
 - **Each thread has its own:** a skill loaded in a child thread is in that thread's timeline.
 
