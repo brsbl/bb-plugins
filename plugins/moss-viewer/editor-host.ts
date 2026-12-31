@@ -137,36 +137,30 @@ function headingAt(text: string, start: number): string | null {
 
 /** Moss's stripWikiLinks, text.replace(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g, "$1"), in one pass. */
 function unwrapWikiLinks(text: string): string {
-  // Where the next ] or |, and the next ], are at or after each place.
-  const stopAt = new Array<number>(text.length + 1).fill(text.length);
-  const bracketAt = new Array<number>(text.length + 1).fill(text.length);
-  for (let at = text.length - 1; at >= 0; at -= 1) {
-    stopAt[at] = text[at] === "]" || text[at] === "|" ? at : stopAt[at + 1]!;
-    bracketAt[at] = text[at] === "]" ? at : bracketAt[at + 1]!;
-  }
+  // The next ] and | at or after where the scan is, found again only once the scan passes them.
+  let bracket = -2;
+  let pipe = -2;
+  const next = (char: "]" | "|", cached: number, from: number) => (cached !== -1 && cached < from ? text.indexOf(char, from) : cached);
   let out = "";
-  let at = 0;
-  while (at < text.length) {
-    if (text.startsWith("[[", at)) {
-      const nameEnd = stopAt[at + 2]!;
-      if (nameEnd > at + 2) {
-        let close = -1;
-        if (text.startsWith("]]", nameEnd)) close = nameEnd;
-        else if (text[nameEnd] === "|") {
-          const aliasEnd = bracketAt[nameEnd + 1]!;
-          if (aliasEnd > nameEnd + 1 && text.startsWith("]]", aliasEnd)) close = aliasEnd;
-        }
-        if (close !== -1) {
-          out += text.slice(at + 2, nameEnd);
-          at = close + 2;
-          continue;
-        }
-      }
+  let kept = 0;
+  for (let at = text.indexOf("[["); at !== -1; at = text.indexOf("[[", at + 1)) {
+    if (at < kept) continue;
+    bracket = next("]", bracket, at + 2);
+    pipe = next("|", pipe, at + 2);
+    const nameEnd = Math.min(bracket === -1 ? text.length : bracket, pipe === -1 ? text.length : pipe);
+    if (nameEnd === at + 2) continue;
+    let close = -1;
+    if (text.startsWith("]]", nameEnd)) close = nameEnd;
+    else if (text[nameEnd] === "|") {
+      bracket = next("]", bracket, nameEnd + 1);
+      if (bracket > nameEnd + 1 && text.startsWith("]]", bracket)) close = bracket;
     }
-    out += text[at];
-    at += 1;
+    if (close === -1) continue;
+    out += text.slice(kept, at) + text.slice(at + 2, nameEnd);
+    kept = close + 2;
+    at = kept - 1;
   }
-  return out;
+  return out + text.slice(kept);
 }
 
 /** Moss's code blanking, /(```|~~~)[\s\S]*?\1/g replaced by spaces, in one pass: a fence with no close never closes later. */
@@ -704,9 +698,13 @@ export function createEditorHost(deps: EditorHostDeps) {
     const directory = dirname(path);
     const meta = join(directory, names.meta);
     const now = Math.floor(Date.now() / 1000);
-    const title = mossTitle(await readFile(path, "utf8"), basename(directory));
+    const markdown = await readFile(path, "utf8");
+    const title = mossTitle(markdown, basename(directory));
     const id = uuid();
     const bytes = Buffer.from(JSON.stringify({ id, title, createdAt: now, updatedAt: now }, null, 2));
+    // The editor reads the note's files together; a title that would take them past its limit leaves the note to Moss.
+    const companions = await Promise.all([names.comments, names.layout].map((name) => stat(join(directory, name)).then((details) => details.size, () => 0)));
+    if (Buffer.byteLength(markdown) + bytes.length + companions[0]! + companions[1]! > MAX_READ_BYTES) return "changed";
     const temp = join(directory, helpers.sidecarFileName(names.meta, uuid(), "tmp"));
     try {
       await writeNew(temp, bytes, selected.mode & 0o666);

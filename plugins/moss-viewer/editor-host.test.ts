@@ -333,6 +333,11 @@ describe("setting up a note Moss has not seen", () => {
     const large = await note("Notes/Large", { meta: null, markdown: "x".repeat(MAX_NOTE_BYTES + 1) });
     expect(await setUp(large.path)).toEqual({ kind: "ineligible" });
     expect(await listing(large.directory)).toEqual(["Large.md"]);
+    // A heading so long that the note and its meta.json together pass what the editor reads.
+    const heading = await note("Notes/Heading", { meta: null, markdown: "# " + "x".repeat(MAX_NOTE_BYTES - 10) + "\n" });
+    await writeFile(join(heading.directory, "layout.json"), "{" + " ".repeat(2 * 1024 * 1024) + "}");
+    expect(await setUp(heading.path)).toEqual({ kind: "ineligible" });
+    expect(await listing(heading.directory)).toEqual(["Heading.md", "layout.json"]);
     const secret = await note("Notes/Secret", { meta: null });
     await chmod(secret.path, 0o600);
     await setUp(secret.path);
