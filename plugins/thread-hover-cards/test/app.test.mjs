@@ -60,6 +60,14 @@ function setHoverCapablePointer(value) {
 }
 
 const requestBodies = [];
+const routedModels = {
+  thr_routed_claude: "account-pool-claude/claude-opus-5-6",
+  thr_routed_gpt: "account-pool-codex/gpt-6.3-astra",
+};
+let localRepository = {
+  name: "Personal",
+  path: "/Users/alex/.bb/personal-workspaces/env_pmgnprh2j6",
+};
 const sectionRequestBodies = [];
 const emptyDiagnostics = { startedAt: 0, stages: [], totalMs: 0 };
 const SECTION_NOW = testNow;
@@ -230,7 +238,7 @@ globalThis.fetch = async (url, init) => {
       }) ?? response
     );
   }
-  const isLocal = request.threadId === "thr_local";
+  const isLocal = request.threadId.startsWith("thr_local");
   const isClaude = request.threadId === "thr_claude";
   const isClaudeVersion = request.threadId === "thr_claude_version";
   const hasNoPullRequest = request.threadId === "thr_no_pr";
@@ -427,21 +435,25 @@ globalThis.fetch = async (url, init) => {
             : { kind: "pending" },
         provider: {
           displayName: isClaude || isClaudeVersion ? "Claude" : "Codex",
-          id: isClaude || isClaudeVersion ? "claude-code" : "codex",
+          id: routedModels[request.threadId]
+            ? "bb-harness"
+            : isClaude || isClaudeVersion
+              ? "claude-code"
+              : "codex",
           logoUrl: null,
-          model: isClaudeVersion
+          model: routedModels[request.threadId] ?? (isClaudeVersion
             ? "claude-opus-4-8[1m]"
             : isClaude
               ? "claude-sonnet-5"
-              : "gpt-5.6-sol",
+              : "gpt-5.6-sol"),
           reasoningLevel: isClaude || isClaudeVersion ? "medium" : "xhigh",
         },
         repository: isLocal
           ? {
               branch: null,
               isGitRepository: false,
-              name: "Personal",
-              path: "/Users/alex/.bb/personal-workspaces/env_pmgnprh2j6",
+              name: localRepository.name,
+              path: localRepository.path,
             }
           : {
               branch: isBranchIdentity
@@ -591,7 +603,7 @@ assert.match(
 );
 assert.match(
   style.textContent,
-  /\.bb-thread-hover-card__host-name,[\s\S]*?text-overflow: ellipsis/,
+  /\.bb-thread-hover-card__host-name \{[\s\S]*?text-overflow: ellipsis/,
 );
 assert.match(style.textContent, /\.bb-thread-hover-card__pr-status/);
 assert.match(
@@ -1119,12 +1131,15 @@ assert.equal(
     ?.querySelector('[data-icon="AlarmClockIcon"]'),
   null,
 );
-assert.equal(
-  card.querySelector(".bb-thread-hover-card__local")?.getAttribute("aria-label"),
-  "Local workspace: /Users/alex/.bb/personal-workspaces/env_pmgnprh2j6",
+assert.deepEqual(
+  Array.from(
+    card.querySelector(".bb-thread-hover-card__context")?.children ?? [],
+  ).map((child) => child.textContent),
+  ["Personal", "Local workspace: ~/.bb/…/env_pmgnprh2j6"],
+  "a local folder shares the project's line",
 );
 assert.equal(
-  card.querySelector(".bb-thread-hover-card__local-path")?.title,
+  card.querySelector(".bb-thread-hover-card__host-name")?.title,
   "/Users/alex/.bb/personal-workspaces/env_pmgnprh2j6",
 );
 assert.deepEqual(
@@ -1133,7 +1148,6 @@ assert.deepEqual(
     "bb-thread-hover-card__header",
     "bb-thread-hover-card__summary",
     "bb-thread-hover-card__context",
-    "bb-thread-hover-card__local",
   ],
 );
 assert.match(
@@ -1172,6 +1186,29 @@ assert.deepEqual(requestBodies, [
   { threadId: "thr_1" },
   { threadId: "thr_1" },
   { threadId: "thr_local" },
+]);
+
+for (const [name, expected] of [
+  ["Contours", ["Contours"]],
+  ["Repository unavailable", ["Local workspace: Local"]],
+]) {
+  localRepository = { name, path: null };
+  trigger.blur();
+  await new Promise((resolve) => setTimeout(resolve, 140));
+  trigger.dataset.sidebarThreadId = `thr_local_${name}`;
+  trigger.focus();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(
+    Array.from(
+      card.querySelector(".bb-thread-hover-card__context")?.children ?? [],
+    ).map((child) => child.textContent),
+    expected,
+    "a thread without a folder names its project once",
+  );
+}
+assert.deepEqual(requestBodies.splice(3), [
+  { threadId: "thr_local_Contours" },
+  { threadId: "thr_local_Repository unavailable" },
 ]);
 
 trigger.blur();
@@ -2116,6 +2153,24 @@ assert.equal(
     ?.textContent,
   "Opus 4.8 (1M)",
 );
+
+for (const [threadId, label] of [
+  ["thr_routed_claude", "Opus 5.6"],
+  ["thr_routed_gpt", "6.3-Astra"],
+]) {
+  window.document.dispatchEvent(
+    new window.KeyboardEvent("keydown", { bubbles: true, key: "Escape" }),
+  );
+  nestedThread.dataset.sidebarThreadId = threadId;
+  hoverOver(nestedThread);
+  await new Promise((resolve) => setTimeout(resolve, 170));
+  assert.equal(
+    window.document.querySelector(".bb-thread-hover-card__provider-model")
+      ?.textContent,
+    label,
+    "shows the model, not the route it runs through",
+  );
+}
 
 // Sweeping from an open card onto rows that have not loaded hides the old
 // card immediately and opens only the row the pointer settles on.

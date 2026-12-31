@@ -38,7 +38,6 @@ export const HOVER_CARD_CSS = String.raw`
 .bb-thread-hover-card__context,
 .bb-thread-hover-card__project,
 .bb-thread-hover-card__host,
-.bb-thread-hover-card__local,
 .bb-thread-hover-card__pr,
 .bb-thread-hover-card__access,
 .bb-thread-hover-card__meta {
@@ -239,8 +238,7 @@ export const HOVER_CARD_CSS = String.raw`
 }
 
 .bb-thread-hover-card__project-name,
-.bb-thread-hover-card__host-name,
-.bb-thread-hover-card__local-path {
+.bb-thread-hover-card__host-name {
   min-width: 0;
   overflow: hidden;
   color: var(--muted-foreground);
@@ -249,20 +247,8 @@ export const HOVER_CARD_CSS = String.raw`
 }
 
 .bb-thread-hover-card__project-name,
-.bb-thread-hover-card__host-name,
-.bb-thread-hover-card__local-path {
+.bb-thread-hover-card__host-name {
   flex: 1 1 auto;
-}
-
-.bb-thread-hover-card__local {
-  width: 100%;
-  flex-wrap: nowrap;
-  gap: 0.375rem;
-  margin-top: 0.3125rem;
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: 0.6875rem;
-  white-space: nowrap;
 }
 
 .bb-thread-hover-card__meta {
