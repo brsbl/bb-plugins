@@ -60,6 +60,10 @@ function setHoverCapablePointer(value) {
 }
 
 const requestBodies = [];
+let localRepository = {
+  name: "Personal",
+  path: "/Users/alex/.bb/personal-workspaces/env_pmgnprh2j6",
+};
 const sectionRequestBodies = [];
 const emptyDiagnostics = { startedAt: 0, stages: [], totalMs: 0 };
 const SECTION_NOW = testNow;
@@ -230,7 +234,7 @@ globalThis.fetch = async (url, init) => {
       }) ?? response
     );
   }
-  const isLocal = request.threadId === "thr_local";
+  const isLocal = request.threadId.startsWith("thr_local");
   const isClaude = request.threadId === "thr_claude";
   const isClaudeVersion = request.threadId === "thr_claude_version";
   const hasNoPullRequest = request.threadId === "thr_no_pr";
@@ -440,8 +444,8 @@ globalThis.fetch = async (url, init) => {
           ? {
               branch: null,
               isGitRepository: false,
-              name: "Personal",
-              path: "/Users/alex/.bb/personal-workspaces/env_pmgnprh2j6",
+              name: localRepository.name,
+              path: localRepository.path,
             }
           : {
               branch: isBranchIdentity
@@ -591,7 +595,7 @@ assert.match(
 );
 assert.match(
   style.textContent,
-  /\.bb-thread-hover-card__host-name,[\s\S]*?text-overflow: ellipsis/,
+  /\.bb-thread-hover-card__host-name \{[\s\S]*?text-overflow: ellipsis/,
 );
 assert.match(style.textContent, /\.bb-thread-hover-card__pr-status/);
 assert.match(
@@ -1119,12 +1123,15 @@ assert.equal(
     ?.querySelector('[data-icon="AlarmClockIcon"]'),
   null,
 );
-assert.equal(
-  card.querySelector(".bb-thread-hover-card__local")?.getAttribute("aria-label"),
-  "Local workspace: /Users/alex/.bb/personal-workspaces/env_pmgnprh2j6",
+assert.deepEqual(
+  Array.from(
+    card.querySelector(".bb-thread-hover-card__context")?.children ?? [],
+  ).map((child) => child.textContent),
+  ["Personal", "Local workspace: ~/.bb/…/env_pmgnprh2j6"],
+  "a local folder shares the project's line",
 );
 assert.equal(
-  card.querySelector(".bb-thread-hover-card__local-path")?.title,
+  card.querySelector(".bb-thread-hover-card__host-name")?.title,
   "/Users/alex/.bb/personal-workspaces/env_pmgnprh2j6",
 );
 assert.deepEqual(
@@ -1133,7 +1140,6 @@ assert.deepEqual(
     "bb-thread-hover-card__header",
     "bb-thread-hover-card__summary",
     "bb-thread-hover-card__context",
-    "bb-thread-hover-card__local",
   ],
 );
 assert.match(
@@ -1173,6 +1179,26 @@ assert.deepEqual(requestBodies, [
   { threadId: "thr_1" },
   { threadId: "thr_local" },
 ]);
+
+for (const [name, expected] of [
+  ["Contours", ["Contours"]],
+  ["Repository unavailable", ["Local workspace: Local"]],
+]) {
+  localRepository = { name, path: null };
+  trigger.blur();
+  await new Promise((resolve) => setTimeout(resolve, 140));
+  trigger.dataset.sidebarThreadId = `thr_local_${name}`;
+  trigger.focus();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(
+    Array.from(
+      card.querySelector(".bb-thread-hover-card__context")?.children ?? [],
+    ).map((child) => child.textContent),
+    expected,
+    "a thread without a folder names its project once",
+  );
+}
+requestBodies.length = 3;
 
 trigger.blur();
 await new Promise((resolve) => setTimeout(resolve, 140));

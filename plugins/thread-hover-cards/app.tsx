@@ -982,13 +982,17 @@ function renderSummary(card: HTMLElement, summary: ThreadSummary): void {
     content.push(request);
   }
 
-  const hasMeaningfulProject =
-    summary.repository.name !== "Repository unavailable";
-  if (summary.repository.isGitRepository || hasMeaningfulProject) {
-    const context = element("section", "bb-thread-hover-card__context");
-    context.dataset.hasHost = String(
-      summary.repository.isGitRepository && Boolean(summary.hostName),
-    );
+  const { isGitRepository } = summary.repository;
+  const hasProject =
+    isGitRepository || summary.repository.name !== "Repository unavailable";
+  // Without a folder or a project, "Local" is all there is to say.
+  const localPath = isGitRepository
+    ? null
+    : summary.repository.path?.trim() || (hasProject ? null : "Local");
+  const location = isGitRepository ? summary.hostName : localPath;
+  const context = element("section", "bb-thread-hover-card__context");
+  context.dataset.hasHost = String(Boolean(location));
+  if (hasProject) {
     const project = element("span", "bb-thread-hover-card__project");
     const projectName = element(
       "span",
@@ -1005,94 +1009,68 @@ function renderSummary(card: HTMLElement, summary: ThreadSummary): void {
       projectName,
     );
     context.append(project);
-
-    if (summary.repository.isGitRepository && summary.hostName) {
-      const host = element("span", "bb-thread-hover-card__host");
-      const hostName = element(
-        "span",
-        "bb-thread-hover-card__host-name",
-        summary.hostName,
-      );
-      hostName.title = summary.hostName;
-      host.append(
-        icon(
-          LaptopIcon,
-          "LaptopIcon",
-          "bb-thread-hover-card__icon bb-thread-hover-card__meta-icon",
-        ),
-        hostName,
-      );
-      context.append(host);
-    }
-
-    if (
-      summary.repository.isGitRepository &&
-      summary.pullRequest.kind === "available"
-    ) {
-      const pullRequest = element("span", "bb-thread-hover-card__pr");
-      pullRequest.dataset.kind = summary.pullRequest.kind;
-      const pullRequestLink = element("a", "bb-thread-hover-card__pr-link");
-      pullRequestLink.href = summary.pullRequest.url;
-      pullRequestLink.target = "_blank";
-      pullRequestLink.rel = "noopener noreferrer";
-      pullRequestLink.setAttribute(
-        "aria-label",
-        `Pull request #${summary.pullRequest.number}: ${summary.pullRequest.title}. ${summary.pullRequest.signal}. Opens in a new tab.`,
-      );
-      pullRequestLink.title = summary.pullRequest.title;
-      pullRequestLink.append(
-        icon(
-          LinkSquare01Icon,
-          "LinkSquare01Icon",
-          "bb-thread-hover-card__icon bb-thread-hover-card__link-icon",
-        ),
-        element(
-          "span",
-          "bb-thread-hover-card__pr-number",
-          `#${summary.pullRequest.number}`,
-        ),
-      );
-      const pullRequestStatus = element(
-        "span",
-        "bb-thread-hover-card__pr-status",
-        summary.pullRequest.signal,
-      );
-      pullRequestStatus.dataset.tone = pullRequestTone(summary.pullRequest);
-      pullRequestStatus.dataset.state = summary.pullRequest.state;
-      pullRequestLink.append(pullRequestStatus);
-      pullRequest.append(pullRequestLink);
-      context.append(pullRequest);
-    }
-    content.push(context);
   }
 
-  if (!summary.repository.isGitRepository) {
-    const localContext =
-      summary.repository.path?.trim() ||
-      (summary.repository.name === "Repository unavailable"
-        ? "Local"
-        : summary.repository.name);
-    const local = element(
-      "section",
-      "bb-thread-hover-card__local",
-    );
-    const localPath = element(
+  if (location) {
+    const host = element("span", "bb-thread-hover-card__host");
+    const hostName = element(
       "span",
-      "bb-thread-hover-card__local-path",
-      compactLocalPath(localContext),
+      "bb-thread-hover-card__host-name",
+      localPath ? compactLocalPath(localPath) : location,
     );
-    localPath.title = localContext;
-    local.setAttribute("aria-label", `Local workspace: ${localContext}`);
-    local.append(
+    hostName.title = location;
+    host.append(
       icon(
         LaptopIcon,
         "LaptopIcon",
         "bb-thread-hover-card__icon bb-thread-hover-card__meta-icon",
       ),
-      localPath,
+      hostName,
     );
-    content.push(local);
+    if (localPath) {
+      host.prepend(
+        element("span", "bb-thread-hover-card__sr-only", "Local workspace: "),
+      );
+    }
+    context.append(host);
   }
+
+  if (isGitRepository && summary.pullRequest.kind === "available") {
+    const pullRequest = element("span", "bb-thread-hover-card__pr");
+    pullRequest.dataset.kind = summary.pullRequest.kind;
+    const pullRequestLink = element("a", "bb-thread-hover-card__pr-link");
+    pullRequestLink.href = summary.pullRequest.url;
+    pullRequestLink.target = "_blank";
+    pullRequestLink.rel = "noopener noreferrer";
+    pullRequestLink.setAttribute(
+      "aria-label",
+      `Pull request #${summary.pullRequest.number}: ${summary.pullRequest.title}. ${summary.pullRequest.signal}. Opens in a new tab.`,
+    );
+    pullRequestLink.title = summary.pullRequest.title;
+    pullRequestLink.append(
+      icon(
+        LinkSquare01Icon,
+        "LinkSquare01Icon",
+        "bb-thread-hover-card__icon bb-thread-hover-card__link-icon",
+      ),
+      element(
+        "span",
+        "bb-thread-hover-card__pr-number",
+        `#${summary.pullRequest.number}`,
+      ),
+    );
+    const pullRequestStatus = element(
+      "span",
+      "bb-thread-hover-card__pr-status",
+      summary.pullRequest.signal,
+    );
+    pullRequestStatus.dataset.tone = pullRequestTone(summary.pullRequest);
+    pullRequestStatus.dataset.state = summary.pullRequest.state;
+    pullRequestLink.append(pullRequestStatus);
+    pullRequest.append(pullRequestLink);
+    context.append(pullRequest);
+  }
+  content.push(context);
 
   card.replaceChildren(...content);
   refreshRunTime(card);
