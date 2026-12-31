@@ -27,13 +27,14 @@ const productionDependencyFields = [
   "peerDependencies",
 ];
 // Opt in per plugin so existing release histories are never rewritten.
-const versionTaggedPlugins = new Set(["thread-organizer", "context-katamari", "ambient", "server-switcher", "improve-prompt", "desktop", "file-pins", "thread-hover-cards", "emoji-picker", "url-pills", "image-carousel", "inline-action-cards", "moss-viewer", "open-in-moss", "prism-frame", "at-plugin", "color-swatches", "endless", "mesh-gradient"]);
+const versionTaggedPlugins = new Set(["thread-organizer", "context-katamari", "ambient", "server-switcher", "improve-prompt", "desktop", "file-pins", "thread-hover-cards", "emoji-picker", "url-pills", "image-carousel", "inline-action-cards", "moss-viewer", "prism-frame", "at-plugin", "color-swatches", "endless", "mesh-gradient"]);
 // Preserve the published prefix when a workspace directory differs from its stable ID.
 const versionTagPrefixes = { "improve-prompt": "prompt-shaper" };
 // These marketplace entries install from the tag root, with no subdirectory.
 const versionTagSubdirectories = { "file-pins": "", "emoji-picker": "", "prism-frame": "" };
 const explicitlyRetiredInstallRefs = Object.freeze([
   "plugin/omegacode",
+  "plugin/open-in-moss",
   "plugin/saved-places",
   "plugin/skills-organizer",
   "plugin/ui-patterns",
