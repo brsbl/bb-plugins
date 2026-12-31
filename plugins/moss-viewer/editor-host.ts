@@ -4,7 +4,7 @@
 // here; files move only through `applyWrite`'s verified replacement.
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, link, lstat, mkdir, open, readdir, readFile, realpath, stat, unlink } from "node:fs/promises";
+import { copyFile, link, lstat, mkdir, open, readdir, readFile, realpath, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type {
   ExperimentalHostRpcContext,
@@ -490,10 +490,11 @@ export function createEditorHost(deps: EditorHostDeps) {
     }
   }
 
-  /** Whether bb could edit this note once Moss sets it up; bb never writes its meta.json, because Moss's adoption also rewrites the Markdown. */
-  async function editableAfterMoss(note: Extract<Awaited<ReturnType<typeof readNote>>, { moss: true }>): Promise<boolean> {
+  /** Whether this is a note Moss would adopt: its own folder in ~/Moss/Notes, with one Markdown file and no meta.json yet. */
+  async function canSetUp(note: Extract<Awaited<ReturnType<typeof readNote>>, { moss: true }>): Promise<boolean> {
     if (!note.canOpenInMoss) return false;
     const directory = dirname(note.path);
+    if (!helpers.isMossFolderName(basename(directory))) return false;
     const root = await deps.workspaceRoot();
     if (!isInside(root, directory)) return false;
     const segments = relative(root, directory).split(sep);
@@ -506,11 +507,45 @@ export function createEditorHost(deps: EditorHostDeps) {
     return (await resolveMarkdown(directory, basename(directory), "")) === basename(note.path) && paths.supports(directory);
   }
 
-  /** Completes the read and registers the opened note as a source for pasted media. */
-  async function annotate(note: Awaited<ReturnType<typeof readNote>>): Promise<HostNote> {
+  /**
+   * Gives a note Moss has not seen the meta.json Moss writes when it first sees one: a new id, the folder's name as the
+   * title, and the times, in the shape moss-multi's notes sync writes (ensureId). Moss registers a valid meta.json it
+   * finds as it is, so whichever of bb and Moss writes first wins and the other keeps that id. The file appears whole,
+   * by an exclusive rename, since Moss deletes an empty meta.json it reads mid-write. The Markdown is not touched.
+   */
+  async function setUp(directory: string): Promise<void> {
+    const meta = join(directory, names.meta);
+    if (await entryAt(meta)) return;
+    const temp = join(directory, helpers.sidecarFileName(names.meta, uuid(), "tmp"));
+    const now = Math.floor(Date.now() / 1000);
+    await writeFile(temp, JSON.stringify({ id: uuid(), title: basename(directory), createdAt: now, updatedAt: now }, null, 2), { flag: "wx" });
+    try {
+      await paths.renameExclusive(temp, meta);
+    } catch (error) {
+      if (errorCode(error) !== "EEXIST") throw error;
+    } finally {
+      await unlink(temp).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Completes the read and registers the opened note as a source for pasted media. Given `read`, a note Moss has not
+   * set up yet is set up first and read again, so it opens in the editor.
+   */
+  async function annotate(note: Awaited<ReturnType<typeof readNote>>, read?: typeof readNote): Promise<HostNote> {
     if (!note.moss) return note;
     if (note.noteId === null) {
-      return { ...note, editable: false, editableAfterMoss: await editableAfterMoss(note).catch(() => false) };
+      if (!read) return { ...note, editable: false };
+      const directory = dirname(note.path);
+      if (await canSetUp(note).catch(() => false)) {
+        await exclusive(`setup:${directory}`, () => setUp(directory)).catch((error: unknown) => {
+          console.warn("[moss-editor] could not set up this note for editing", error);
+        });
+      } else if (!(await entryAt(join(directory, names.meta)))) {
+        return { ...note, editable: false };
+      }
+      // Read again whatever happened: Moss or another bb window may have set it up since the first read.
+      return annotate(await read({ path: note.path }));
     }
     markOpened(note.noteId);
     return { ...note, editable: await editableAt(note.noteId, note.path) };

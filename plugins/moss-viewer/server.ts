@@ -111,13 +111,12 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     return { hostId: environment.hostId, path: posix.join(environment.path, relativePath) };
   }
 
-  const opened = ({ editable, editableAfterMoss, ...note }: Extract<HostNote, { moss: true }>, hostId: string) => ({
+  const opened = ({ editable, ...note }: Extract<HostNote, { moss: true }>, hostId: string) => ({
     ...note,
     hostId,
     frameUrl,
     htmlFrameUrl: `${httpRoot}${htmlFramePath}`,
     assetRoute: `${httpRoot}/asset`,
-    ...(editableAfterMoss === undefined ? {} : { editableAfterMoss: editorBundle !== null && editableAfterMoss }),
     editor:
       editorBundle !== null && editable && note.noteId !== null
         ? {

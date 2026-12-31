@@ -17,7 +17,7 @@ export default experimental_defineHostEntry({
   contract: hostContract,
   experimental_signals: hostSignals,
   handlers: {
-    readNote: async (input) => editor.annotate(await readNote(input)),
+    readNote: async (input) => editor.annotate(await readNote(input), readNote),
     listNotes,
     readAsset,
     openInMoss,

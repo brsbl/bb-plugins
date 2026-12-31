@@ -142,8 +142,6 @@ const noteFile = z.discriminatedUnion("moss", [
     version: z.string().optional(),
     /** An adopted note in ~/Moss/Notes on a volume this host can edit; see editor-host.ts. */
     editable: z.boolean(),
-    /** A note Moss has not set up yet (no meta.json) that opens in the editor once it has. */
-    editableAfterMoss: z.boolean().optional(),
   }),
   /** `missing` when no file exists at the path on this host, `outsideHome` when the path is not even in this user's home. */
   z.object({ moss: z.literal(false), path: filePath, missing: z.boolean(), outsideHome: z.boolean().optional() }),
@@ -209,7 +207,6 @@ const readResult = z.discriminatedUnion("moss", [
     assetRoute: z.string(),
     /** Set when the note opens in Moss's editor rather than the viewer. */
     editor: z.object({ noteId, frameUrl: z.string(), htmlFrameUrl: z.string() }).nullable(),
-    editableAfterMoss: z.boolean().optional(),
   }),
   /** Not a Moss note: bb's own preview takes it, unless `message` explains why the note could not be found. */
   z.object({ moss: z.literal(false), message: z.string().nullable() }),

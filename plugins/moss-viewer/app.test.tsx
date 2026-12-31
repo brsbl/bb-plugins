@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-async function openNote(canOpenInMoss: boolean | undefined = false, editableAfterMoss?: boolean, adopted = false) {
+async function openNote(canOpenInMoss: boolean | undefined = false, adopted = false) {
   const app = await loadPluginApp(() => import("./app"));
   // Moss setting a note up writes its meta.json, which moves the note's version.
   const version = () => adopted ? "with-meta" : "no-meta";
@@ -27,7 +27,6 @@ async function openNote(canOpenInMoss: boolean | undefined = false, editableAfte
     moss: true, hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md",
     markdown: "# Plan", layout: null, noteId: adopted ? "note-1" : null,
     modifiedMs: 1, version: version(), canOpenInMoss,
-    ...(editableAfterMoss === undefined || adopted ? {} : { editableAfterMoss }),
     frameUrl: "/viewer", htmlFrameUrl: "/html", assetRoute: "/assets",
     editor: adopted ? { noteId: "note-1", frameUrl: "/editor", htmlFrameUrl: "/html" } : null,
   }));
@@ -44,36 +43,19 @@ async function openNote(canOpenInMoss: boolean | undefined = false, editableAfte
   return { slot, read, openInMoss, adopt: () => { adopted = true; } };
 }
 
-const SETUP_LINE = "Read-only until Moss sets up this note.";
-
-it("shows a note Moss has not set up read-only at once, and opens Moss only when asked", async () => {
-  const { slot, openInMoss } = await openNote(true, true);
-  expect(slot.container.querySelector("iframe")).not.toBeNull();
-  expect(slot.getByText(SETUP_LINE)).toBeTruthy();
-  expect(openInMoss).not.toHaveBeenCalled();
-  const line = slot.getByText(SETUP_LINE).closest("[role=status]") as HTMLElement;
-  fireEvent.click(within(line).getByRole("button", { name: "Open in Moss" }));
-  expect(openInMoss).toHaveBeenCalledExactlyOnceWith({ hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md" });
-});
-
-it("switches to the editor by itself when the host signals that Moss set the note up", async () => {
-  const { slot, adopt } = await openNote(true, true);
+// A note Moss sets up while it is open in the viewer, as when Moss was mid-write when the panel read it.
+it("switches to the editor by itself when the host signals that the note was set up", async () => {
+  const { slot, adopt } = await openNote(true);
   adopt();
   await slot.emitRealtime("viewer-note-changed", { hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md", version: "with-meta" });
   await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy(), { timeout: 3000 });
-  expect(slot.queryByText(SETUP_LINE)).toBeNull();
 });
 
 it("switches to the editor on the next renewal when the signal was missed", async () => {
-  const { slot, adopt } = await openNote(true, true);
+  const { slot, adopt } = await openNote(true);
   adopt();
   await act(async () => { fireEvent(window, new Event("focus")); });
   await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy(), { timeout: 3000 });
-});
-
-it.each([false, undefined])("says nothing about setup for a note bb could not edit anyway (%s)", async (eligible) => {
-  const { slot } = await openNote(true, eligible);
-  expect(slot.queryByText(SETUP_LINE)).toBeNull();
 });
 
 it("returns an external Markdown file to bb's original preview", async () => {
@@ -105,7 +87,7 @@ it("keeps an open note on its host when a refresh finds only another host's copy
 });
 
 it("does not open another host's copy of a linked note", async () => {
-  const { slot, read } = await openNote(true, true, true);
+  const { slot, read } = await openNote(true, true);
   read.mockReturnValue({ ...read(), hostId: "other-host", editor: null });
   read.mockClear();
   await act(async () => { fireEvent.click(slot.getByRole("button", { name: "Linked note" })); });

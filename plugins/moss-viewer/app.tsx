@@ -918,15 +918,6 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       {collapsed ? null : header}
-      {editorNote === null && note.editableAfterMoss ? (
-        // bb never starts Moss for this; the viewer turns into the editor once Moss has written the note's meta.json.
-        <p role="status" className="shrink-0 border-b border-border px-4 py-1.5 text-xs text-muted-foreground">
-          Read-only until Moss sets up this note.{" "}
-          <button type="button" onClick={openInMoss} className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            Open in Moss
-          </button>
-        </p>
-      ) : null}
       <div className={cn("relative min-h-0 flex-1", collapsed && "overflow-hidden")}>
         {collapsed ? (
           touch ? (
