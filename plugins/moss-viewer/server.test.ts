@@ -17,6 +17,8 @@ const video = Buffer.from(Array.from({ length: ASSET_CHUNK_BYTES * 2 + 10 }, (_,
 const notePath = "/Users/alex/Moss/Notes/Clip/Clip.md";
 /** A Moss note the host says bb may not edit. */
 const readOnlyPath = "/Users/alex/Moss/Trash/Clip/Clip.md";
+/** A note Moss has not set up yet, which bb can edit once it has. */
+const newNotePath = "/Users/alex/Moss/Notes/New/New.md";
 const V1 = "sha256:content-1";
 const V2 = "sha256:content-2";
 const M1 = "sha256:meta-1";
@@ -53,6 +55,7 @@ async function setup(machines: Machines = {}) {
       if (method === "readNote") {
         const path = request.path as string;
         const file = machines.files ? machines.files[hostId]?.[path] : path.includes("/Moss/") ? "moss" : "plain";
+        if (file === "moss" && path === newNotePath) return { moss: true, path, markdown: "# New\n", layout: null, noteId: null, modifiedMs: 1, editable: false, editableAfterMoss: true };
         if (file === "moss") return { moss: true, path, markdown: "# Clip\n", layout: null, noteId: NOTE_ID, modifiedMs: 1, editable: path !== readOnlyPath };
         return { moss: false, path, missing: file === undefined, ...(file === undefined ? { outsideHome: hostId === "linux" } : {}) };
       }
@@ -300,6 +303,9 @@ describe("the editor", () => {
     });
     expect(editable).not.toHaveProperty("editable");
     expect(await h.behavior.callRpc("read", { kind: "host", path: readOnlyPath, hostId: "mac", environmentId: null })).toMatchObject({ moss: true, editor: null });
+    // The panel shows its setup line only for a note the host says Moss can make editable.
+    expect(await h.behavior.callRpc("read", { kind: "host", path: newNotePath, hostId: "mac", environmentId: null }))
+      .toMatchObject({ moss: true, noteId: null, editor: null, editableAfterMoss: true });
   });
 
   it("serves the verified editor, its page under editor.json's policy, and its HTML-block page sandboxed", async () => {

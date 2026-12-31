@@ -9,7 +9,7 @@ import { MAX_ASSET_BYTES, hostContract, hostSignals } from "./contract.js";
 import { contentMatches } from "./editor-files.js";
 import { mossEditorHost } from "./editor-host-helpers.js";
 import { WATCH_LEASE_MS, createEditorHost } from "./editor-host.js";
-import { listNotes, openInMoss, readAsset, readNote, revealNote } from "./host-notes.js";
+import { listNotes, noteVersion, openInMoss, readAsset, readNote, revealNote } from "./host-notes.js";
 import { TestPaths } from "./test/editor-doubles.js";
 import type * as Moss from "./vendor/moss-editor.contract.js";
 
@@ -143,6 +143,18 @@ describe("reading a note", () => {
     await writeFile(join(plan.directory, "meta.json"), meta());
     expect(await host.experimental_call("readNote", { path: plan.path })).toMatchObject({ editable: true, noteId: ID });
     expect(await read()).toMatchObject({ files: { markdown: "# Plan\n\nInitialized in Moss.\n", comments: "{}", layout: "{}" } });
+  });
+
+  it("reports a version older than Moss's setup when Moss sets the note up during the read", async () => {
+    const plan = await note("Notes/Plan", { meta: null });
+    // Moss writes meta.json while the host asks Launch Services about Moss.
+    vi.mocked(execFile).mockImplementationOnce(((_file: string, _args: string[], _options: unknown, callback: (error: null) => void) => {
+      void writeFile(join(plan.directory, "meta.json"), meta()).then(() => callback(null));
+    }) as never);
+    const during = await host.experimental_call("readNote", { path: plan.path });
+    expect(during).toMatchObject({ noteId: null });
+    // The viewer reads again only when the version moves, so it must not already include the new meta.json.
+    expect(await noteVersion(plan.path)).not.toBe(during.moss && during.version);
   });
 
   it("leaves external folders, folder containers, sibling Markdown and existing invalid metadata alone", async () => {

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import type { Stats } from "node:fs";
 import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
@@ -100,12 +101,13 @@ async function readLayout(directory: string): Promise<unknown> {
 }
 
 /** Reads a Markdown file and, when it is a Moss note, the sidecars the viewer needs. */
-/** The note's version on disk: its file and its layout, which the viewer shows, and whether Moss has set it up with a meta.json. */
+/** The note's version on disk: its file and its layout, which the viewer shows, and its meta.json, which decides whether it opens in the editor. */
 export async function noteVersion(file: string): Promise<string> {
   const note = await stat(file).catch(() => null);
   const layout = await stat(join(dirname(file), "layout.json")).catch(() => null);
   const meta = await stat(join(dirname(file), "meta.json")).catch(() => null);
-  return [note ? `${note.mtimeMs}:${note.size}` : "missing", layout ? `${layout.mtimeMs}:${layout.size}` : "none", meta ? "meta" : "no-meta"].join("/");
+  const at = (file: Stats | null, absent: string) => file ? `${file.mtimeMs}:${file.size}` : absent;
+  return [at(note, "missing"), at(layout, "none"), at(meta, "no-meta")].join("/");
 }
 
 export async function readNote({ path }: { path: string }) {
@@ -123,6 +125,8 @@ export async function readNote({ path }: { path: string }) {
     throw error;
   }
   if (!MARKDOWN.test(file.path)) return { moss: false as const, path: file.path, missing: false };
+  // Taken before anything is read, so a change during the read leaves the version behind and the viewer reads again.
+  const version = await noteVersion(file.path);
   const workspace = await workspaceNote(file.path);
   if (!workspace || !await canOpenInMoss()) return { moss: false as const, path: file.path, missing: false };
   if (file.size > MAX_NOTE_BYTES) throw new HostFileError("too_large", "This note is too large to preview.");
@@ -134,7 +138,7 @@ export async function readNote({ path }: { path: string }) {
     noteId: workspace.noteId,
     canOpenInMoss: true,
     modifiedMs: file.modifiedMs,
-    version: await noteVersion(file.path),
+    version,
   };
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -51,16 +51,24 @@ it("shows a note Moss has not set up read-only at once, and opens Moss only when
   expect(slot.container.querySelector("iframe")).not.toBeNull();
   expect(slot.getByText(SETUP_LINE)).toBeTruthy();
   expect(openInMoss).not.toHaveBeenCalled();
-  fireEvent.click(slot.getAllByRole("button", { name: "Open in Moss" })[0]!);
-  expect(openInMoss).toHaveBeenCalledWith({ hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md" });
+  const line = slot.getByText(SETUP_LINE).closest("[role=status]") as HTMLElement;
+  fireEvent.click(within(line).getByRole("button", { name: "Open in Moss" }));
+  expect(openInMoss).toHaveBeenCalledExactlyOnceWith({ hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md" });
 });
 
-it("switches to the editor by itself once Moss sets the note up", async () => {
+it("switches to the editor by itself when the host signals that Moss set the note up", async () => {
+  const { slot, adopt } = await openNote(true, true);
+  adopt();
+  await slot.emitRealtime("viewer-note-changed", { hostId: "host-test", path: "/home/user/Moss/Notes/Plan/Plan.md", version: "with-meta" });
+  await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy(), { timeout: 3000 });
+  expect(slot.queryByText(SETUP_LINE)).toBeNull();
+});
+
+it("switches to the editor on the next renewal when the signal was missed", async () => {
   const { slot, adopt } = await openNote(true, true);
   adopt();
   await act(async () => { fireEvent(window, new Event("focus")); });
   await waitFor(() => expect(slot.getByText("Editable note")).toBeTruthy(), { timeout: 3000 });
-  expect(slot.queryByText(SETUP_LINE)).toBeNull();
 });
 
 it.each([false, undefined])("says nothing about setup for a note bb could not edit anyway (%s)", async (eligible) => {
