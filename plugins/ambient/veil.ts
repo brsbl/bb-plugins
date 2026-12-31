@@ -121,8 +121,14 @@ const COLLAPSED_TITLE_BAR_RESERVE =
   "calc(var(--bb-window-title-bar-controls-end) + 12px - var(--bb-window-card-collapsed-left) - 1rem)";
 // Center the glass and header in the same space bb leaves for the transcript.
 const THREAD_INSET = "var(--ambient-thread-inset-end, 0px)";
-const THREAD_COLUMN_START = `50% - ${THREAD_INSET} / 2 - ${COLUMN_HALF}`;
-const THREAD_COLUMN_END = `50% + ${THREAD_INSET} / 2 - ${COLUMN_HALF}`;
+/** While bb's thread context card shows, scroll-clip.ts sets how far from the end the glass may reach: one gap before the card. The
+    start narrows by as much, so the column stays centered on bb's transcript. The glass is 24px wider than the transcript on each side
+    and gives up at most 16px of it, so text never leaves the glass (with a larger root font bb's card is wider than the room bb
+    reserves for it). Without a card the reserve never wins the max(). */
+const CARD_RESERVE = "var(--ambient-context-card-reserve, -100vw)";
+const THREAD_COLUMN_END_CENTERED = `50% + ${THREAD_INSET} / 2 - ${COLUMN_HALF}`;
+const THREAD_COLUMN_END = `max(${THREAD_COLUMN_END_CENTERED}, min(${CARD_RESERVE}, ${THREAD_COLUMN_END_CENTERED} + 16px))`;
+const THREAD_COLUMN_START = `${THREAD_COLUMN_END} - ${THREAD_INSET}`;
 const COLUMN_LEFT = `max(var(--ambient-column-gutter, 8px), ${THREAD_COLUMN_START})`;
 const COLUMN_RIGHT = `max(8px + ${THREAD_INSET}, ${THREAD_COLUMN_END})`;
 const COLUMN_BOTTOM = "8px";
@@ -251,7 +257,13 @@ ${ROOT} ${CONTENT_SHELL}:has(> main [data-pane-focus-scrim]:not(#thread-detail-s
 }
 ${THREAD}::after { content: ""; position: absolute; z-index: 1; pointer-events: none; top: 1px; height: 28px; left: calc(${COLUMN_LEFT} + 1px); right: calc(${COLUMN_RIGHT} + 1px); border-radius: 19px 19px 0 0; background: linear-gradient(to bottom, ${mix("var(--ambient-background)", "18%")}, transparent); }
 ${THREAD} [data-timeline-row-list] :is([data-message-column].border, [data-message-column] .border) { border-color: ${mix("var(--ink)", "8%")}; }
-${THREAD} [data-markdown-preview] div:has(> div > table) { width: 100% !important; margin-inline: 0 !important; }
+/* bb lets wide blocks (tables, inline visuals) grow past the text column into the pane. The glass is the column here, so they stay in
+   it and scroll sideways like code; bb before data-wide-block is matched by its table wrapper. */
+${THREAD} :is([data-wide-block], [data-markdown-preview] div:has(> div > table)) { width: 100% !important; margin-inline: 0 !important; }
+/* The thread context card is the thread card's neighbor: the same glass, its top on the thread card's top, its end 8px from the pane's
+   edge like the right panel, one gap from the thread card. bb's overlay pads it by .75rem. */
+${THREAD} [data-scroll-overlay] > [data-thread-context-card] { ${GLASS_SURFACE} background-color: var(--ambient-glass-solid); border-radius: 16px; margin-block-start: -0.75rem; margin-inline-end: calc(8px - 0.75rem); }
+${ROOT} [data-split-pane-id] [data-thread-window] [data-scroll-overlay] > [data-thread-context-card] { margin-block-start: calc(var(--ambient-card-shift) - 0.75rem); }
 /* Clip only the bottom: bb portals the text-selection menu into the transcript, and it can overhang the column's sides. */
 ${ROOT} [data-ambient-scroll-clip] { clip-path: inset(-100vmax -100vmax var(--ambient-scroll-clip-bottom, 0px) -100vmax); }
 ${THREAD} [data-scroll-footer] > .bg-background { background-color: transparent; }
