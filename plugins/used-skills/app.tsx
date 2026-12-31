@@ -23,16 +23,19 @@ function latest(days: readonly Day[], count: number): Day[] {
   return kept;
 }
 
+/** Sizes and colors are the ones of bb's own lists in the Info tab, such as Commits. */
 function Skill({ row, first, last }: { row: Row; first: boolean; last: boolean }) {
   return (
-    <li className="relative flex h-7 items-center gap-2 pl-5">
+    <li className="relative flex h-6 min-w-0 items-center gap-1.5">
       {!(first && last) && (
-        <span aria-hidden className={"absolute left-[3px] w-px bg-border " + (first ? "top-1/2" : "top-0") + " " + (last ? "bottom-1/2" : "bottom-0")} />
+        <span aria-hidden className={"absolute left-[5.5px] w-px bg-border " + (first ? "top-1/2" : "top-0") + " " + (last ? "bottom-1/2" : "bottom-0")} />
       )}
-      <span aria-hidden className="absolute left-0 size-[7px] rounded-full bg-muted-foreground" />
-      <span className="truncate text-sm font-medium" title={row.name}>{shortName(row.name)}</span>
-      {row.times > 1 && <span className="shrink-0 text-2xs font-light text-muted-foreground">{row.times} times</span>}
-      <time dateTime={new Date(row.at).toISOString()} className="ml-auto shrink-0 text-2xs font-light text-muted-foreground tabular-nums">
+      <span aria-hidden className="relative flex size-3 shrink-0 items-center justify-center">
+        <span className="size-[7px] rounded-full border border-subtle-foreground/60 bg-background" />
+      </span>
+      <span className="min-w-0 truncate text-xs leading-5 text-foreground" title={row.name}>{shortName(row.name)}</span>
+      {row.times > 1 && <span className="shrink-0 text-2xs text-subtle-foreground">{row.times} times</span>}
+      <time dateTime={new Date(row.at).toISOString()} className="ml-auto shrink-0 text-2xs text-subtle-foreground tabular-nums">
         {time.format(row.at)}
       </time>
     </li>
@@ -65,19 +68,18 @@ function Timeline({ days, history }: { days: readonly Day[]; history: History })
   return (
     <div className="flex flex-col gap-3 px-2 text-foreground">
       {history !== "read" && <Note>{PARTIAL[history]}</Note>}
-      {earlier >= 2 && (
+      {!all && earlier >= 2 && (
         <button
           type="button"
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
-          className="-mx-1.5 -mb-2 self-start rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => setAll(true)}
+          className="-mx-1 -mb-2 h-6 self-start rounded px-1 text-xs leading-5 text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {all ? "Show fewer" : earlier + " earlier"}
+          {earlier} earlier
         </button>
       )}
       {shown.map(({ at, rows }) => (
         <section key={rows[0]!.key} aria-label={dayLabel(at, today)}>
-          <h4 className="m-0 text-xs leading-6 font-normal text-foreground">{dayLabel(at, today)}</h4>
+          <h4 className="m-0 mb-1 flex h-5 items-center text-2xs font-normal text-subtle-foreground">{dayLabel(at, today)}</h4>
           <ol className="m-0 list-none p-0">
             {rows.map((row, index) => (
               <Skill key={row.key} row={row} first={index === 0} last={index === rows.length - 1} />

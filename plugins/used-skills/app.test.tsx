@@ -46,6 +46,7 @@ it("shows the latest skills of a long thread until asked for all of them", async
   expect(view.queryByText("skill-0")).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "4 earlier" }));
   expect(view.getAllByRole("listitem")).toHaveLength(12);
+  expect(view.queryByRole("button")).toBeNull();
 });
 
 it("says in the Info tab when no skill was loaded", async () => {
