@@ -156,7 +156,8 @@ export const hostContract = defineRpcContract({
   },
   /** Gives a note Moss has not set up its meta.json, without starting Moss, and reads it again; see editor-host.ts. */
   setUpNote: {
-    input: z.object({ path: filePath }).strict(),
+    /** `version` is the note's version as the caller read it, so a meta.json that has not changed since is not read again. */
+    input: z.object({ path: filePath, version: z.string().max(400).optional() }).strict(),
     output: z.discriminatedUnion("kind", [
       z.object({ kind: z.literal("ready"), note: noteFile }),
       z.object({ kind: z.literal("ineligible") }),
@@ -237,6 +238,8 @@ export const rpcContract = defineRpcContract({
         path: filePath,
         hostId: id.nullable(),
         environmentId: id.nullable(),
+        /** Read only from `hostId`, never another machine's copy: a linked note, or the open note read again. */
+        stayOnHost: z.boolean().optional(),
       })
       .strict(),
     output: readResult,

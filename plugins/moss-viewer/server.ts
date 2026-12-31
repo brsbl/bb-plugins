@@ -133,7 +133,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
    */
   async function open(note: Extract<HostNote, { moss: true }>, hostId: string) {
     if (note.noteId !== null || editorBundle === null) return opened(note, hostId);
-    const setUp = await host.call("setUpNote", { path: note.path }, { hostId }).catch(() => ({ kind: "failed" as const }));
+    const setUp = await host.call("setUpNote", { path: note.path, ...(note.version === undefined ? {} : { version: note.version }) }, { hostId }).catch(() => ({ kind: "failed" as const }));
     if (setUp.kind === "ready" && setUp.note.moss) return opened(setUp.note, hostId);
     return setUp.kind === "failed" ? { ...opened(note, hostId), setupFailed: true } : opened(note, hostId);
   }
@@ -181,7 +181,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       }
       const hostName = hosts.find((machine) => machine.id === target.hostId)?.name ?? target.hostId;
       // A host outside whose home the path lies was bb's guess, as in a thread with no environment.
-      if (!impliedHost && !note?.outsideHome) return { moss: false as const, message: `${target.path} is not on ${hostName}.` };
+      if ((!impliedHost && !note?.outsideHome) || input.stayOnHost) return { moss: false as const, message: `${target.path} is not on ${hostName}.` };
       const found = await findNoteElsewhere(target.path, target.hostId, hosts);
       if (found) return found;
       return {

@@ -660,7 +660,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
 
   const readNote = useCallback(async (hostId: string, path: string): Promise<MossNote | null> => {
     const read = (reads.current += 1);
-    const raw = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null });
+    const raw = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null, stayOnHost: true });
     if (read !== reads.current) return null;
     // A linked note opens only from the host of the note that links to it.
     const result = raw.moss && raw.hostId !== hostId ? { moss: false as const, message: null } : raw;
@@ -736,7 +736,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     const { hostId, path } = shown;
     const key = noteKey(shown);
     rpcRef.current
-      .call("read", { kind: "host", path, hostId, environmentId: null })
+      .call("read", { kind: "host", path, hostId, environmentId: null, stayOnHost: true })
       .then(
         (result) => {
           // An open note stays on its host: never swap in another host's copy.

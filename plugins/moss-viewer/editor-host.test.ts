@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import type { ExperimentalHostWatchListener, ExperimentalHostWatchOptions } from "@get-bb/plugin-sdk/host";
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_ASSET_BYTES, hostContract, hostSignals } from "./contract.js";
+import { MAX_ASSET_BYTES, MAX_NOTE_BYTES, hostContract, hostSignals } from "./contract.js";
 import { contentMatches, writeNew } from "./editor-files.js";
 import { mossEditorHost } from "./editor-host-helpers.js";
 import { WATCH_LEASE_MS, createEditorHost, mossTitle } from "./editor-host.js";
@@ -152,7 +152,7 @@ describe("reading a note", () => {
 });
 
 describe("setting up a note Moss has not seen", () => {
-  const setUp = (path: string, on = host) => on.experimental_call("setUpNote", { path });
+  const setUp = (path: string, on = host, version?: string) => on.experimental_call("setUpNote", { path, ...(version === undefined ? {} : { version }) });
 
   it("gives it Moss's meta.json and opens it in the editor, without starting Moss or touching its files", async () => {
     const markdown = "# Launch plan\n\nWritten by an agent.\n";
@@ -180,6 +180,15 @@ describe("setting up a note Moss has not seen", () => {
     ["else the folder's name", "No heading here.\n", "Plan"],
   ])("takes its title as Moss does: %s", (_name, markdown, title) => {
     expect(mossTitle(markdown, "Plan")).toBe(title);
+  });
+
+  it("works out a title quickly whatever the note holds", () => {
+    const started = performance.now();
+    // Long space runs, long headings and unclosed code fences make Moss's patterns slow.
+    expect(mossTitle("# a" + " ".repeat(1_000_000) + "b\n", "Plan")).toBeNull();
+    expect(mossTitle("```x\n".repeat(100_000) + "~~~\n# Late\n", "Plan")).toBe("Late");
+    expect(mossTitle("# " + "a ".repeat(2000) + "  ##\n", "Plan")).toBe("a ".repeat(2000).trim());
+    expect(performance.now() - started).toBeLessThan(500);
   });
 
   it("keeps the id Moss gave the note when Moss sets it up first", async () => {
@@ -246,6 +255,62 @@ describe("setting up a note Moss has not seen", () => {
     expect(await setUp(plan.path)).toEqual({ kind: "failed" });
     expect(await text(taken)).toBe("theirs");
     expect(await listing(plan.directory)).toEqual([helpers.sidecarFileName("meta.json", uuid(2), "tmp"), "Plan.md"].sort());
+  });
+
+  it("checks the folder again right before it moves the file into place", async () => {
+    const plan = await note("Notes/Projects", { meta: null });
+    // The folder becomes a group of notes while the file is written.
+    vi.mocked(writeNew).mockImplementationOnce(async (path, bytes) => {
+      await writeFile(path, bytes);
+      await writeFile(join(plan.directory, ".folder.json"), "{}");
+    });
+    expect(await setUp(plan.path)).toEqual({ kind: "ineligible" });
+    expect(await listing(plan.directory)).toEqual([".folder.json", "Projects.md"]);
+  });
+
+  it("opens the note under Moss's id when Moss sets it up while bb writes", async () => {
+    const plan = await note("Notes/Plan", { meta: null });
+    vi.mocked(writeNew).mockImplementationOnce(async (path, bytes) => {
+      await writeFile(path, bytes);
+      await writeFile(join(plan.directory, "meta.json"), meta(OTHER_ID, "Plan"));
+    });
+    expect(await setUp(plan.path)).toMatchObject({ kind: "ready", note: { noteId: OTHER_ID, editable: true } });
+    expect(await listing(plan.directory)).toEqual(["Plan.md", "meta.json"]);
+  });
+
+  it("probes the volume only for a note it would set up, and says a failed probe can be tried again", async () => {
+    const trashed = await note("Trash/Old", { meta: meta(OTHER_ID, "Old") });
+    const exported = await note("Notes/Report/Exports", { meta: null });
+    await writeFile(join(home, "Moss", "Notes", "Report", "Report.md"), "# Report\n");
+    const probes = vi.spyOn(paths, "supports");
+    for (const { path } of [trashed, exported]) expect(await setUp(path)).toEqual({ kind: "ineligible" });
+    expect(probes).not.toHaveBeenCalled();
+    const plan = await note("Notes/Plan", { meta: null });
+    paths.supported = false;
+    expect(await setUp(plan.path)).toEqual({ kind: "failed" });
+    paths.supported = true;
+    expect(await setUp(plan.path)).toMatchObject({ kind: "ready" });
+  });
+
+  it("reads a note with a meta.json again only when it changed since the caller read it", async () => {
+    const invalid = await note("Notes/Invalid", { meta: "{" });
+    const version = await noteVersion(invalid.path);
+    vi.mocked(execFile).mockClear();
+    expect(await setUp(invalid.path, host, version)).toEqual({ kind: "ineligible" });
+    expect(vi.mocked(execFile)).not.toHaveBeenCalled();
+    // Moss wrote it meanwhile.
+    await writeFile(join(invalid.directory, "meta.json"), meta(OTHER_ID, "Invalid"));
+    expect(await setUp(invalid.path, host, version)).toMatchObject({ kind: "ready", note: { noteId: OTHER_ID, editable: true } });
+  });
+
+  it("leaves a note too large to edit alone, and makes meta.json as private as the note", async () => {
+    const large = await note("Notes/Large", { meta: null, markdown: "x".repeat(MAX_NOTE_BYTES + 1) });
+    expect(await setUp(large.path)).toEqual({ kind: "ineligible" });
+    expect(await listing(large.directory)).toEqual(["Large.md"]);
+    const secret = await note("Notes/Secret", { meta: null });
+    await chmod(secret.path, 0o600);
+    await setUp(secret.path);
+    expect((await stat(join(secret.directory, "meta.json"))).mode & 0o777).toBe(0o600);
   });
 
   it("checks the folder again after the volume check, right before it writes", async () => {

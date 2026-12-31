@@ -163,6 +163,12 @@ describe("reading notes", () => {
       expect(h.inspection.experimental_hostRpcCalls.map((call) => call.method)).not.toContain("openInMoss");
     });
 
+    it("never looks for an open note's own reads on another machine", async () => {
+      const h = await setup({ envHost: "linux", hosts, files: { "mac-a": { [notePath]: "new" } } });
+      expect(await h.behavior.callRpc("read", { ...chatLink, hostId: "linux", environmentId: null, stayOnHost: true })).toMatchObject({ moss: false });
+      expect(h.inspection.experimental_hostRpcCalls.map((call) => call.hostId)).toEqual(["linux"]);
+    });
+
     it("opens a new note it could not set up in the viewer, saying so", async () => {
       const h = await setup({ envHost: "linux", hosts, files: { "mac-a": { [notePath]: "unwritable" } } });
       expect(await h.behavior.callRpc("read", chatLink)).toMatchObject({ moss: true, hostId: "mac-a", noteId: null, editor: null, setupFailed: true });
