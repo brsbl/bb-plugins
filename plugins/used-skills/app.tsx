@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { ThreadsView } from "@get-bb/plugin";
+import { Navigate, ThreadsView } from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
-import { InfoSection, THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/experimental-ui";
+import { InfoSection, THREAD_INFO_SECTION_GROUPS, useConversationOutline } from "@get-bb/plugin/experimental-ui";
 import { UsedSkills } from "./contract";
 import { dayLabel, dayStart, daysOf, shortName, type Day, type Row } from "./days";
 
 type History = "reading" | "read" | "failed";
 
-const TITLE = "Used skills";
+const TITLE = "Skills used";
 const LATEST = 8;
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const PARTIAL = { reading: "Reading earlier history…", failed: "Some of the history can't be read right now" };
+
+const rowsIn = (days: readonly Day[]) => days.reduce((count, { rows }) => count + rows.length, 0);
 
 /** The latest rows, still under their days. */
 function latest(days: readonly Day[], count: number): Day[] {
@@ -24,16 +26,20 @@ function latest(days: readonly Day[], count: number): Day[] {
 }
 
 /** Sizes and colors are the ones of bb's own lists in the Info tab, such as Commits. */
-function Skill({ row, first, last }: { row: Row; first: boolean; last: boolean }) {
+function Skill({ row, onOpen }: { row: Row; onOpen: (() => void) | undefined }) {
   return (
-    <li className="relative flex h-6 min-w-0 items-center gap-1.5">
-      {!(first && last) && (
-        <span aria-hidden className={"absolute left-[5.5px] w-px bg-border " + (first ? "top-1/2" : "top-0") + " " + (last ? "bottom-1/2" : "bottom-0")} />
-      )}
-      <span aria-hidden className="relative flex size-3 shrink-0 items-center justify-center">
-        <span className="size-[7px] rounded-full border border-subtle-foreground/60 bg-background" />
-      </span>
-      <span className="min-w-0 truncate text-xs leading-5 text-foreground" title={row.name}>{shortName(row.name)}</span>
+    <li className="relative flex h-7 min-w-0 items-center gap-1.5">
+      {/* A slash is how a person starts a skill. */}
+      <button
+        type="button"
+        disabled={onOpen === undefined}
+        onClick={onOpen}
+        title={"Show where " + row.name + " was loaded"}
+        className="min-w-0 truncate rounded-full bg-surface-recessed px-2 text-xs leading-5 text-foreground transition-colors enabled:cursor-pointer enabled:hover:bg-state-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span aria-hidden className="text-subtle-foreground">/</span>
+        {shortName(row.name)}
+      </button>
       {row.times > 1 && <span className="shrink-0 text-2xs text-subtle-foreground">{row.times} times</span>}
       <time dateTime={new Date(row.at).toISOString()} className="ml-auto shrink-0 text-2xs text-subtle-foreground tabular-nums">
         {time.format(row.at)}
@@ -59,9 +65,21 @@ function useToday(): number {
 
 const Note = ({ children }: { children: string }) => <p className="m-0 text-xs leading-6 text-muted-foreground">{children}</p>;
 
-function Timeline({ days, history }: { days: readonly Day[]; history: History }) {
+/** Opens the conversation at the last message before a step. bb can only go to messages, and a load is a step between them. */
+function useOpenAt(threadId: string): (seq: number) => (() => void) | undefined {
+  const navigate = useService(Navigate);
+  const replies = useConversationOutline(threadId, "assistant").items;
+  const prompts = useConversationOutline(threadId, "user").items;
+  return (seq) => {
+    const before = [...replies, ...prompts].map(({ messageSeq }) => messageSeq).filter((at) => at <= seq);
+    return before.length === 0 ? undefined : () => navigate.toThread(threadId, { messageSeq: Math.max(...before) });
+  };
+}
+
+function Timeline({ threadId, days, history }: { threadId: string; days: readonly Day[]; history: History }) {
+  const openAt = useOpenAt(threadId);
   const [all, setAll] = useState(false);
-  const earlier = days.reduce((count, { rows }) => count + rows.length, 0) - LATEST;
+  const earlier = rowsIn(days) - LATEST;
   // One hidden row would take the space of the button that shows it.
   const shown = all || earlier < 2 ? days : latest(days, LATEST);
   const today = useToday();
@@ -72,17 +90,19 @@ function Timeline({ days, history }: { days: readonly Day[]; history: History })
         <button
           type="button"
           onClick={() => setAll(true)}
-          className="-mx-1 -mb-2 h-6 self-start rounded px-1 text-xs leading-5 text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group -mb-1 flex h-6 items-center gap-2 rounded text-2xs text-subtle-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
+          <span aria-hidden className="h-px flex-1 bg-border" />
           {earlier} earlier
+          <span aria-hidden className="h-px flex-1 bg-border" />
         </button>
       )}
       {shown.map(({ at, rows }) => (
         <section key={rows[0]!.key} aria-label={dayLabel(at, today)}>
           <h4 className="m-0 mb-1 flex h-5 items-center text-2xs font-normal text-subtle-foreground">{dayLabel(at, today)}</h4>
           <ol className="m-0 list-none p-0">
-            {rows.map((row, index) => (
-              <Skill key={row.key} row={row} first={index === 0} last={index === rows.length - 1} />
+            {rows.map((row) => (
+              <Skill key={row.key} row={row} onOpen={openAt(row.seq)} />
             ))}
           </ol>
         </section>
@@ -91,32 +111,34 @@ function Timeline({ days, history }: { days: readonly Day[]; history: History })
   );
 }
 
-function useHistory(threadId: string): { days: readonly Day[]; history: History } {
+function useHistory(threadId: string): { days: readonly Day[]; history: History; count: number | undefined } {
   const { data, status } = useObserve(useService(UsedSkills).loads(threadId));
   const loads = data?.loads;
   const days = useMemo(() => daysOf(loads ?? []), [loads]);
-  return { days, history: status === "error" ? "failed" : (data?.history ?? "reading") };
+  const history = status === "error" ? "failed" : (data?.history ?? "reading");
+  // A total is only true once all of the history has been read.
+  return { days, history, count: history === "read" && days.length > 0 ? rowsIn(days) : undefined };
 }
 
 /** The card is only for what there is to see, like bb's own sections in it. */
 function CardSection({ threadId }: { threadId: string }) {
-  const { days, history } = useHistory(threadId);
+  const { days, history, count } = useHistory(threadId);
   if (days.length === 0) return null;
   return (
-    <InfoSection label={TITLE}>
-      <Timeline key={threadId} days={days} history={history} />
+    <InfoSection label={TITLE} count={count}>
+      <Timeline key={threadId} threadId={threadId} days={days} history={history} />
     </InfoSection>
   );
 }
 
 /** The Info tab also says when there is nothing, because that answers the question too. */
 function InfoTabSection({ threadId }: { threadId: string }) {
-  const { days, history } = useHistory(threadId);
+  const { days, history, count } = useHistory(threadId);
   return (
-    <InfoSection label={TITLE}>
+    <InfoSection label={TITLE} count={count}>
       {days.length > 0 ? (
         <div className="-mx-2">
-          <Timeline key={threadId} days={days} history={history} />
+          <Timeline key={threadId} threadId={threadId} days={days} history={history} />
         </div>
       ) : (
         <Note>{{ read: "None yet", reading: "Looking…", failed: "The thread's history can't be read right now" }[history]}</Note>
@@ -126,7 +148,7 @@ function InfoTabSection({ threadId }: { threadId: string }) {
 }
 
 export default definePlugin({
-  inject: [UsedSkills, ThreadsView],
+  inject: [Navigate, ThreadsView, UsedSkills],
   apply({ threadsView }) {
     const place = { id: "used-skills", group: THREAD_INFO_SECTION_GROUPS.related, order: 40 };
     threadsView.contextItem.add({ ...place, title: TITLE, card: { section: CardSection } });

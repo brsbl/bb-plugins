@@ -2,6 +2,8 @@ import type { Load } from "./contract";
 
 export interface Row {
   key: string;
+  /** Where the first load is in the thread's history. */
+  seq: number;
   name: string;
   at: number;
   times: number;
@@ -28,7 +30,7 @@ export function daysOf(loads: readonly Load[]): Day[] {
     const last = rows.at(-1);
     if (last?.name === name) last.times += 1;
     // A command can load the same skill twice, with another one between.
-    else rows.push({ key: seq + ":" + (loads[index - 1]?.seq === seq ? index : 0), name, at, times: 1 });
+    else rows.push({ key: seq + ":" + (loads[index - 1]?.seq === seq ? index : 0), seq, name, at, times: 1 });
   });
   return days;
 }
