@@ -34,7 +34,7 @@ function fakeContext() {
   return { context: context as never, listeners, roots, signals, disposed };
 }
 
-it("watches the note's own folder and signals when the note or its layout changes", async () => {
+it("watches the note's own folder and signals when the note, its layout or its meta.json changes", async () => {
   const folder = join(root, "Plan");
   await mkdir(join(folder, "assets"), { recursive: true });
   const note = join(folder, "Plan.md");
@@ -72,8 +72,13 @@ it("watches the note's own folder and signals when the note or its layout change
   await fake.listeners[0]!({ kind: "changed", changes: [{ path: join(folder, "layout.json"), type: "create" }] });
   expect(fake.signals).toHaveLength(2);
 
+  // Moss setting the note up writes only meta.json; the panel must hear of it to switch to the editor.
+  await writeFile(join(folder, "meta.json"), "{}");
+  await fake.listeners[0]!({ kind: "changed", changes: [{ path: join(folder, "meta.json"), type: "create" }] });
+  expect(fake.signals).toHaveLength(3);
+
   // A renewal reuses the watch and reports the current version.
-  expect(await watches.watchNote({ path: note }, fake.context)).toEqual({ version: (fake.signals[1] as { payload: { version: string } }).payload.version });
+  expect(await watches.watchNote({ path: note }, fake.context)).toEqual({ version: (fake.signals[2] as { payload: { version: string } }).payload.version });
   expect(fake.roots).toHaveLength(1);
   await watches.dispose();
   expect(fake.disposed).toHaveBeenCalledOnce();

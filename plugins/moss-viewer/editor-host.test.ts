@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { chmod, link, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,13 +42,12 @@ let paths: TestPaths;
 let watchers: FakeWatch[];
 let host: ReturnType<typeof createHost>;
 
-function createHost(openForEditing?: (path: string) => Promise<unknown>) {
+function createHost() {
   let count = 0;
   const editor = createEditorHost({
     helpers,
     paths,
     workspaceRoot: () => realpath(join(home, "Moss")),
-    openForEditing,
     uuid: () => uuid((count += 1)),
   });
   return experimental_createHostEntryHarness(
@@ -57,7 +57,6 @@ function createHost(openForEditing?: (path: string) => Promise<unknown>) {
       experimental_signals: hostSignals,
       handlers: {
         readNote: async (input) => editor.annotate(await readNote(input)),
-        prepareEditor: ({ path }) => editor.prepareEditor(path, readNote),
         listNotes,
         readAsset,
         openInMoss: (input) => openInMoss(input),
@@ -130,27 +129,19 @@ async function writeFrom(ops: Moss.MossFileOp[], extra: Partial<Moss.MossNoteWri
 const put = (file: Moss.MossNoteFile, text: string): Moss.MossFileOp => ({ kind: "put", file, text });
 
 describe("reading a note", () => {
-  it("lets Moss initialize an eligible note once, then opens the editor after metadata exists", async () => {
+  it("reads a note Moss has not set up without starting Moss, and edits it once Moss has", async () => {
     const plan = await note("Notes/Plan", { meta: null, comments: "{}", layout: "{}" });
-    const openForEditing = vi.fn(async () => {
-      await writeFile(plan.path, "# Plan\n\nInitialized in Moss.\n");
-      await writeFile(join(plan.directory, "meta.json"), meta());
-    });
-    await host.experimental_dispose();
-    host = createHost(openForEditing);
 
     expect(await host.experimental_call("readNote", { path: plan.path }))
-      .toMatchObject({ editable: false, canPrepareEditor: true, noteId: null });
-    expect(openForEditing).not.toHaveBeenCalled();
-    const prepared = await Promise.all([
-      host.experimental_call("prepareEditor", { path: plan.path }),
-      host.experimental_call("prepareEditor", { path: plan.path }),
-    ]);
-    expect(prepared).toEqual([
-      expect.objectContaining({ editable: true, noteId: ID }),
-      expect.objectContaining({ editable: true, noteId: ID }),
-    ]);
-    expect(openForEditing).toHaveBeenCalledExactlyOnceWith(plan.path);
+      .toMatchObject({ editable: false, editableAfterMoss: true, noteId: null });
+    // Only the Launch Services check runs; nothing opens the note in Moss.
+    expect(vi.mocked(execFile).mock.calls.filter(([, args]) => (args as string[]).includes(plan.path))).toEqual([]);
+    expect(await listing(plan.directory)).toEqual(["Plan.md", "comments.json", "layout.json"]);
+
+    // What Moss does when it adopts the note.
+    await writeFile(plan.path, "# Plan\n\nInitialized in Moss.\n");
+    await writeFile(join(plan.directory, "meta.json"), meta());
+    expect(await host.experimental_call("readNote", { path: plan.path })).toMatchObject({ editable: true, noteId: ID });
     expect(await read()).toMatchObject({ files: { markdown: "# Plan\n\nInitialized in Moss.\n", comments: "{}", layout: "{}" } });
   });
 
@@ -162,19 +153,15 @@ describe("reading a note", () => {
     const plan = await note("Notes/Plan", { meta: null });
     const sibling = join(plan.directory, "Other.md");
     await writeFile(sibling, "# Other\n");
-    const openForEditing = vi.fn(async () => {});
-    await host.experimental_dispose();
-    host = createHost(openForEditing);
 
-    expect(await host.experimental_call("prepareEditor", { path: external.path })).toMatchObject({ moss: false });
+    expect(await host.experimental_call("readNote", { path: external.path })).toMatchObject({ moss: false });
     for (const path of [container.path, invalid.path, sibling]) {
-      expect(await host.experimental_call("prepareEditor", { path }))
-        .toMatchObject({ editable: false, canPrepareEditor: false, noteId: null });
+      expect(await host.experimental_call("readNote", { path }))
+        .toMatchObject({ editable: false, editableAfterMoss: false, noteId: null });
     }
     await writeFile(join(plan.directory, "meta.json"), meta());
     expect(await host.experimental_call("readNote", { path: plan.path })).toMatchObject({ editable: true });
     expect(await host.experimental_call("readNote", { path: sibling })).toMatchObject({ editable: false });
-    expect(openForEditing).not.toHaveBeenCalled();
     expect(await text(join(invalid.directory, "meta.json"))).toBe("{");
   });
 

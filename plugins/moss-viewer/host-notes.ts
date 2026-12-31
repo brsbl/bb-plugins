@@ -100,11 +100,12 @@ async function readLayout(directory: string): Promise<unknown> {
 }
 
 /** Reads a Markdown file and, when it is a Moss note, the sidecars the viewer needs. */
-/** The note's version on disk: its file and its layout, the two things the viewer shows. */
+/** The note's version on disk: its file and its layout, which the viewer shows, and whether Moss has set it up with a meta.json. */
 export async function noteVersion(file: string): Promise<string> {
   const note = await stat(file).catch(() => null);
   const layout = await stat(join(dirname(file), "layout.json")).catch(() => null);
-  return [note ? `${note.mtimeMs}:${note.size}` : "missing", layout ? `${layout.mtimeMs}:${layout.size}` : "none"].join("/");
+  const meta = await stat(join(dirname(file), "meta.json")).catch(() => null);
+  return [note ? `${note.mtimeMs}:${note.size}` : "missing", layout ? `${layout.mtimeMs}:${layout.size}` : "none", meta ? "meta" : "no-meta"].join("/");
 }
 
 export async function readNote({ path }: { path: string }) {
@@ -293,15 +294,14 @@ export async function canOpenInMoss(): Promise<boolean> {
   });
 }
 
-export async function openInMoss({ path }: { path: string }, background = false): Promise<{ opened: true }> {
+export async function openInMoss({ path }: { path: string }): Promise<{ opened: true }> {
   if (platform() !== "darwin") {
     throw new HostFileError("unsupported", "Moss notes open in Moss only on a Mac with the Moss app installed.");
   }
   if (!MARKDOWN.test(path)) throw new HostFileError("invalid", "Only Markdown notes open in Moss.");
   const file = await canonicalFile(path);
   await new Promise<void>((accept, reject) => {
-    const args = background ? ["-g", "-a", "Moss", file.path] : ["-a", "Moss", file.path];
-    execFile("/usr/bin/open", args, { timeout: 15_000 }, (error) => {
+    execFile("/usr/bin/open", ["-a", "Moss", file.path], { timeout: 15_000 }, (error) => {
       if (error) reject(new HostFileError("unsupported", "Moss could not open this note. Check that Moss is installed on this Mac."));
       else accept();
     });

@@ -548,7 +548,6 @@ function MossViewerFrame(props: FrameProps) {
 
 function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadInitial?: () => Promise<ReadResult>; sourceThreadId?: string }) {
   const { Original } = props;
-  const panelRef = useRef<HTMLDivElement>(null);
   // The parent keys this tab by its file, so the first request is the file for its lifetime.
   const [initial] = useState(props.initial);
   const { loadInitial } = props;
@@ -618,20 +617,10 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     return () => window.removeEventListener("focus", refresh);
   }, [connection]);
 
-  const prepareOpenedNote = useCallback(async (result: ReadResult): Promise<ReadResult> => {
-    if (!result.moss || result.editor || !result.canPrepareEditor) return result;
-    try {
-      return await rpcRef.current.call("prepareEditor", { hostId: result.hostId, path: result.path });
-    } catch (error) {
-      toast.error(`Couldn't open the Moss editor: ${messageOf(error)}`);
-      return result;
-    }
-  }, []);
-
   useEffect(() => {
     const read = (reads.current += 1);
     const load = loadInitial ? loadInitial() : rpcRef.current.call("read", initial);
-    load.then((result) => read === reads.current ? prepareOpenedNote(result) : result).then(
+    load.then(
       (result) => {
         if (read !== reads.current) return;
         if (result.moss) {
@@ -646,7 +635,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       },
     );
     return () => { reads.current += 1; };
-  }, [initial, loadInitial, prepareOpenedNote]);
+  }, [initial, loadInitial]);
 
   const notesFor = useCallback((hostId: string) => {
     const cached = notesCache.current.get(hostId);
@@ -666,12 +655,11 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     const read = (reads.current += 1);
     const raw = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null });
     if (read !== reads.current) return null;
-    // Checked before preparing, which can write to the note's host.
-    const result = raw.moss && raw.hostId !== hostId ? { moss: false as const, message: null } : await prepareOpenedNote(raw);
-    if (read !== reads.current) return null;
+    // A linked note opens only from the host of the note that links to it.
+    const result = raw.moss && raw.hostId !== hostId ? { moss: false as const, message: null } : raw;
     if (!result.moss) throw new Error(result.message ?? `${formatHomePathForDisplay(path)} is not a Moss note.`);
     return result;
-  }, [prepareOpenedNote]);
+  }, []);
 
   const onNavigate = useCallback(
     (from: MossNote, target: MossViewerTarget) => {
@@ -793,29 +781,6 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       window.removeEventListener("focus", renew);
     };
   }, [watchKey, connection, reloadViewer]);
-  // Moss adoption only changes meta.json, which is not part of the viewer's file version.
-  useEffect(() => {
-    if (viewerNote?.noteId !== null) return;
-    const refresh = () => {
-      if (document.visibilityState !== "hidden" && viewerRef.current?.noteId === null) readChanged();
-    };
-    const panel = panelRef.current;
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    panel?.addEventListener("focusin", refresh);
-    // bb can retain panels while another tab is selected, without hiding the document.
-    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) refresh();
-    });
-    if (panel) observer?.observe(panel);
-    return () => {
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-      panel?.removeEventListener("focusin", refresh);
-      observer?.disconnect();
-    };
-  }, [watchKey, viewerNote?.noteId, readChanged]);
-
   useRealtime(VIEWER_NOTE_CHANGED, (payload) => {
     const change = asViewerNoteChanged(payload);
     const shown = viewerRef.current;
@@ -951,8 +916,17 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   );
 
   return (
-    <div ref={panelRef} className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="flex h-full min-h-0 flex-1 flex-col">
       {collapsed ? null : header}
+      {editorNote === null && note.editableAfterMoss ? (
+        // bb never starts Moss for this; the viewer turns into the editor once Moss has written the note's meta.json.
+        <p role="status" className="shrink-0 border-b border-border px-4 py-1.5 text-xs text-muted-foreground">
+          Read-only until Moss sets up this note.{" "}
+          <button type="button" onClick={openInMoss} className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Open in Moss
+          </button>
+        </p>
+      ) : null}
       <div className={cn("relative min-h-0 flex-1", collapsed && "overflow-hidden")}>
         {collapsed ? (
           touch ? (
