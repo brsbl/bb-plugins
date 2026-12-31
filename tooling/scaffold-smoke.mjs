@@ -144,7 +144,7 @@ try {
   );
   assert.deepEqual(
     resolveRetiredInstallRefs(["plugin/ambient", "plugin/improve-prompt"]),
-    ["plugin/omegacode", "plugin/saved-places", "plugin/skills-organizer", "plugin/ui-patterns"],
+    ["plugin/omegacode", "plugin/open-in-moss", "plugin/saved-places", "plugin/skills-organizer", "plugin/ui-patterns"],
   );
   assert.throws(
     () => resolveRetiredInstallRefs(["plugin/omegacode"]),
