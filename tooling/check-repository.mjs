@@ -33,7 +33,6 @@ const pluginBbEngineOverrides = new Map([
   ["open-in-moss", ">=0.43.4"],
   ["prism-frame", ">=0.46.0"],
   ["server-switcher", ">=0.46.0"],
-  ["skills-organizer", ">=0.52.1"],
   ["used-skills", ">=0.52.1"],
   ["theme-preview", ">=0.38.0"],
 ]);
