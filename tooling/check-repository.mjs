@@ -34,6 +34,7 @@ const pluginBbEngineOverrides = new Map([
   ["prism-frame", ">=0.46.0"],
   ["server-switcher", ">=0.46.0"],
   ["skills-organizer", ">=0.52.1"],
+  ["used-skills", ">=0.52.1"],
   ["theme-preview", ">=0.38.0"],
 ]);
 
