@@ -26,12 +26,12 @@ function latest(days: readonly Day[], count: number): Day[] {
 }
 
 /** Sizes and colors are the ones of bb's own lists in the Info tab, such as Commits. */
-function Skill({ row, open }: { row: Row; open: Open }) {
+function Skill({ row, open, tight }: { row: Row; open: Open; tight: boolean }) {
   const label = shortName(row.name);
   // bb draws the pill, so a skill looks the same here as in the composer, in any theme.
   const mention = { kind: "command", trigger: "/", name: row.name, source: "skill", origin: "user", label, argumentHint: null } as const;
   return (
-    <li className="relative flex h-7 min-w-0 items-center gap-1.5">
+    <li className={"relative flex min-w-0 items-center gap-1.5 " + (tight ? "h-6.5" : "h-7")}>
       <button
         type="button"
         // Not `disabled`, which would drop the keyboard focus when the messages load again.
@@ -92,7 +92,8 @@ function useOpen(threadId: string): Open {
   }, [navigate, threadId, replies, prompts]);
 }
 
-function Timeline({ threadId, days, history }: { threadId: string; days: readonly Day[]; history: History }) {
+/** `tight` is for the card, which scrolls when it gets too tall. */
+function Timeline({ threadId, days, history, tight = false }: { threadId: string; days: readonly Day[]; history: History; tight?: boolean }) {
   const open = useOpen(threadId);
   const timeline = useRef<HTMLDivElement>(null);
   const [all, setAll] = useState(false);
@@ -101,7 +102,7 @@ function Timeline({ threadId, days, history }: { threadId: string; days: readonl
   const shown = all || earlier < 2 ? days : latest(days, LATEST);
   const today = useToday();
   return (
-    <div ref={timeline} tabIndex={-1} className="flex flex-col gap-3 px-2 text-foreground outline-none">
+    <div ref={timeline} tabIndex={-1} className={"flex flex-col px-2 text-foreground outline-none " + (tight ? "gap-2" : "gap-3")}>
       {history !== "read" && <Note>{PARTIAL[history]}</Note>}
       {!all && earlier >= 2 && (
         <button
@@ -120,10 +121,10 @@ function Timeline({ threadId, days, history }: { threadId: string; days: readonl
       )}
       {shown.map(({ key, at, rows }) => (
         <section key={key} aria-label={dayLabel(at, today)}>
-          <h4 className="m-0 mb-1 flex h-5 items-center text-2xs font-normal text-subtle-foreground">{dayLabel(at, today)}</h4>
+          <h4 className={"m-0 flex h-5 items-center text-2xs font-normal text-subtle-foreground " + (tight ? "mb-0.5" : "mb-1")}>{dayLabel(at, today)}</h4>
           <ol className="m-0 list-none p-0">
             {rows.map((row) => (
-              <Skill key={row.key} row={row} open={open} />
+              <Skill key={row.key} row={row} open={open} tight={tight} />
             ))}
           </ol>
         </section>
@@ -147,7 +148,7 @@ function CardSection({ threadId }: { threadId: string }) {
   if (days.length === 0) return null;
   return (
     <InfoSection label={TITLE} count={count}>
-      <Timeline key={threadId} threadId={threadId} days={days} history={history} />
+      <Timeline key={threadId} threadId={threadId} days={days} history={history} tight />
     </InfoSection>
   );
 }
