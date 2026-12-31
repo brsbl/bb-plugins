@@ -435,7 +435,11 @@ globalThis.fetch = async (url, init) => {
             : { kind: "pending" },
         provider: {
           displayName: isClaude || isClaudeVersion ? "Claude" : "Codex",
-          id: isClaude || isClaudeVersion ? "claude-code" : "codex",
+          id: routedModels[request.threadId]
+            ? "bb-harness"
+            : isClaude || isClaudeVersion
+              ? "claude-code"
+              : "codex",
           logoUrl: null,
           model: routedModels[request.threadId] ?? (isClaudeVersion
             ? "claude-opus-4-8[1m]"
