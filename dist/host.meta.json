@@ -1,0 +1,12 @@
+{
+  "sdkMajor": 0,
+  "sdkVersion": "0.5.9",
+  "artifactFormatVersion": 1,
+  "pluginId": "moss-viewer",
+  "pluginVersion": "0.1.4",
+  "builtWith": {
+    "bbVersion": "0.43.4",
+    "pluginSdkVersion": "0.5.9"
+  },
+  "artifactDigest": "c056aa32abe85f31ef619656c9d5c19e9bae34058a7c58a7a051fa764e5b341c"
+}
