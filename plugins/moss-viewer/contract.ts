@@ -142,8 +142,6 @@ const noteFile = z.discriminatedUnion("moss", [
     version: z.string().optional(),
     /** An adopted note in ~/Moss/Notes on a volume this host can edit; see editor-host.ts. */
     editable: z.boolean(),
-    /** The connected Mac can initialize this note for editing in bb. */
-    canPrepareEditor: z.boolean().optional(),
   }),
   /** `missing` when no file exists at the path on this host, `outsideHome` when the path is not even in this user's home. */
   z.object({ moss: z.literal(false), path: filePath, missing: z.boolean(), outsideHome: z.boolean().optional() }),
@@ -156,9 +154,15 @@ export const hostContract = defineRpcContract({
     input: z.object({ path: filePath }).strict(),
     output: noteFile,
   },
-  prepareEditor: {
-    input: z.object({ path: filePath }).strict(),
-    output: noteFile,
+  /** Gives a note Moss has not set up its meta.json, without starting Moss, and reads it again; see editor-host.ts. */
+  setUpNote: {
+    /** `version` is the note's version as the caller read it, so a meta.json that has not changed since is not read again. */
+    input: z.object({ path: filePath, version: z.string().max(400).optional() }).strict(),
+    output: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("ready"), note: noteFile }),
+      z.object({ kind: z.literal("ineligible") }),
+      z.object({ kind: z.literal("failed") }),
+    ]),
   },
   listNotes: {
     input: z.object({}).strict(),
@@ -213,7 +217,8 @@ const readResult = z.discriminatedUnion("moss", [
     assetRoute: z.string(),
     /** Set when the note opens in Moss's editor rather than the viewer. */
     editor: z.object({ noteId, frameUrl: z.string(), htmlFrameUrl: z.string() }).nullable(),
-    canPrepareEditor: z.boolean().optional(),
+    /** A note Moss has not set up, which bb could not set up for editing just now; reading it again tries again. */
+    setupFailed: z.boolean().optional(),
   }),
   /** Not a Moss note: bb's own preview takes it, unless `message` explains why the note could not be found. */
   z.object({ moss: z.literal(false), message: z.string().nullable() }),
@@ -233,6 +238,8 @@ export const rpcContract = defineRpcContract({
         path: filePath,
         hostId: id.nullable(),
         environmentId: id.nullable(),
+        /** Read only from `hostId`, never another machine's copy: a linked note, or the open note read again. */
+        stayOnHost: z.boolean().optional(),
       })
       .strict(),
     output: readResult,
@@ -240,10 +247,6 @@ export const rpcContract = defineRpcContract({
   notes: {
     input: z.object({ hostId: id }).strict(),
     output: z.object({ notes: z.array(note) }),
-  },
-  prepareEditor: {
-    input: z.object({ hostId: id, path: filePath }).strict(),
-    output: readResult,
   },
   openInMoss: {
     input: z.object({ hostId: id, path: filePath }).strict(),

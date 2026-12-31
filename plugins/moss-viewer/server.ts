@@ -111,13 +111,12 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
     return { hostId: environment.hostId, path: posix.join(environment.path, relativePath) };
   }
 
-  const opened = ({ editable, canPrepareEditor, ...note }: Extract<HostNote, { moss: true }>, hostId: string) => ({
+  const opened = ({ editable, ...note }: Extract<HostNote, { moss: true }>, hostId: string) => ({
     ...note,
     hostId,
     frameUrl,
     htmlFrameUrl: `${httpRoot}${htmlFramePath}`,
     assetRoute: `${httpRoot}/asset`,
-    ...(canPrepareEditor === undefined ? {} : { canPrepareEditor: editorBundle !== null && canPrepareEditor }),
     editor:
       editorBundle !== null && editable && note.noteId !== null
         ? {
@@ -127,6 +126,17 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
           }
         : null,
   });
+
+  /**
+   * The note as the panel opens it. A note Moss has not set up is set up on this host only, the one whose copy opens,
+   * and only when the editor can show it: bb never starts Moss for it.
+   */
+  async function open(note: Extract<HostNote, { moss: true }>, hostId: string) {
+    if (note.noteId !== null || editorBundle === null) return opened(note, hostId);
+    const setUp = await host.call("setUpNote", { path: note.path, ...(note.version === undefined ? {} : { version: note.version }) }, { hostId }).catch(() => ({ kind: "failed" as const }));
+    if (setUp.kind === "ready" && setUp.note.moss) return opened(setUp.note, hostId);
+    return setUp.kind === "failed" ? { ...opened(note, hostId), setupFailed: true } : opened(note, hostId);
+  }
 
   /**
    * bb implies a chat link's host from the thread's environment, or names the
@@ -143,7 +153,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       host.call("readNote", { path }, { hostId, timeoutMs: PROBE_TIMEOUT_MS }).catch(() => null));
     for (const [index, probe] of probes.entries()) {
       const note = await probe;
-      if (note?.moss) return opened(note, candidates[index]!);
+      if (note?.moss) return open(note, candidates[index]!);
     }
     return null;
   }
@@ -157,7 +167,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
         throw error;
       });
       if (note !== null) {
-        if (note.moss) return opened(note, target.hostId);
+        if (note.moss) return open(note, target.hostId);
         // An existing file that is not a Moss note is bb's preview's to show.
         if (!note.missing) return { moss: false as const, message: null };
       }
@@ -171,7 +181,7 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       }
       const hostName = hosts.find((machine) => machine.id === target.hostId)?.name ?? target.hostId;
       // A host outside whose home the path lies was bb's guess, as in a thread with no environment.
-      if (!impliedHost && !note?.outsideHome) return { moss: false as const, message: `${target.path} is not on ${hostName}.` };
+      if ((!impliedHost && !note?.outsideHome) || input.stayOnHost) return { moss: false as const, message: `${target.path} is not on ${hostName}.` };
       const found = await findNoteElsewhere(target.path, target.hostId, hosts);
       if (found) return found;
       return {
@@ -183,11 +193,6 @@ export default async function plugin(bb: BbPluginApi): Promise<void> {
       };
     },
     notes: async ({ hostId }) => ({ notes: (await host.call("listNotes", {}, { hostId })).notes }),
-    prepareEditor: async ({ hostId, path }) => {
-      if (!editorBundle) throw new Error("The Moss editor is unavailable.");
-      const note = await host.call("prepareEditor", { path }, { hostId, timeoutMs: 35_000 });
-      return note.moss ? opened(note, hostId) : { moss: false as const, message: "This note is no longer available." };
-    },
     openInMoss: ({ hostId, path }) => host.call("openInMoss", { path }, { hostId }),
     revealNote: ({ hostId, path }) => host.call("revealNote", { path }, { hostId }),
     watchNote: ({ hostId, path }) => host.call("watchNote", { path }, { hostId }),

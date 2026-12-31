@@ -66,8 +66,8 @@ export function createViewerWatches({ isMossNote = mossNote }: { isMossNote?: (p
 
   async function start(watch: ViewerWatch): Promise<void> {
     const directory = dirname(watch.file);
-    // The note and its layout, by full path; temp files, assets, comments and anything else in the folder are not.
-    const paths = new Set([watch.file, join(directory, "layout.json")]);
+    // The note, its layout and its meta.json, by full path; temp files, assets, comments and anything else in the folder are not.
+    const paths = new Set([watch.file, join(directory, "layout.json"), join(directory, "meta.json")]);
     const subscription = watch.context.experimental_watch(
       { rootPath: directory, ignoredPaths: await ignoredBelow(directory), debounceMs: 200 },
       (event) => {

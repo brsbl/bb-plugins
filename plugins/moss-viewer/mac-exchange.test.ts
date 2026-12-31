@@ -23,6 +23,8 @@ interface FakeOptions {
   unknownErrno?: boolean;
   /** Break the pipe on the first request, as writing to a helper that just died does. */
   brokenPipe?: boolean;
+  /** Fail this many exchanges with an I/O error, as a full disk does. */
+  failSwaps?: number;
 }
 
 /** Plays the osascript helper over the same line-JSON protocol, renaming on this Linux volume. */
@@ -39,6 +41,10 @@ function fakeHelper(options: FakeOptions = {}) {
       return;
     }
     if (!(await exists(from)) || !(await exists(to))) throw failure("ENOENT");
+    if ((options.failSwaps ?? 0) > 0) {
+      options.failSwaps! -= 1;
+      throw failure("EIO");
+    }
     await rename(from, `${from}.swapping`);
     await rename(to, from);
     await rename(`${from}.swapping`, to);
@@ -110,6 +116,16 @@ it("supports a volume once a probe exchange works, and leaves nothing behind", a
   expect(await paths.supports(directory)).toBe(true);
   expect(helper.lines).toHaveLength(1);
   expect(await readdir(directory)).toEqual([]);
+  paths.dispose();
+});
+
+it("probes a volume again when asked, after a probe failed", async () => {
+  // The first probe's exchange fails, as on a full disk.
+  const helper = fakeHelper({ failSwaps: 1 });
+  const paths = macPathExchange({ spawn: helper.spawn, isMac: true });
+  expect(await paths.supports(directory)).toBe(false);
+  expect(await paths.supports(directory)).toBe(false);
+  expect(await paths.supports(directory, true)).toBe(true);
   paths.dispose();
 });
 

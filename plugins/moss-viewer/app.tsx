@@ -70,6 +70,13 @@ function noteTitle(path: string): string {
 }
 
 /** One note on one host, so state for a note never follows the tab to another. */
+/** Whether a new read shows the same as the note on screen, so the viewer need not mount it again. */
+export function sameShown(shown: MossNote, read: MossNote): boolean {
+  return shown.markdown === read.markdown && JSON.stringify(shown.layout) === JSON.stringify(read.layout)
+    && shown.noteId === read.noteId && shown.editor?.frameUrl === read.editor?.frameUrl
+    && shown.canOpenInMoss === read.canOpenInMoss && shown.setupFailed === read.setupFailed;
+}
+
 function noteKey(note: MossNote): string {
   return `${note.hostId}\0${note.path}`;
 }
@@ -548,7 +555,6 @@ function MossViewerFrame(props: FrameProps) {
 
 function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadInitial?: () => Promise<ReadResult>; sourceThreadId?: string }) {
   const { Original } = props;
-  const panelRef = useRef<HTMLDivElement>(null);
   // The parent keys this tab by its file, so the first request is the file for its lifetime.
   const [initial] = useState(props.initial);
   const { loadInitial } = props;
@@ -618,20 +624,10 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     return () => window.removeEventListener("focus", refresh);
   }, [connection]);
 
-  const prepareOpenedNote = useCallback(async (result: ReadResult): Promise<ReadResult> => {
-    if (!result.moss || result.editor || !result.canPrepareEditor) return result;
-    try {
-      return await rpcRef.current.call("prepareEditor", { hostId: result.hostId, path: result.path });
-    } catch (error) {
-      toast.error(`Couldn't open the Moss editor: ${messageOf(error)}`);
-      return result;
-    }
-  }, []);
-
   useEffect(() => {
     const read = (reads.current += 1);
     const load = loadInitial ? loadInitial() : rpcRef.current.call("read", initial);
-    load.then((result) => read === reads.current ? prepareOpenedNote(result) : result).then(
+    load.then(
       (result) => {
         if (read !== reads.current) return;
         if (result.moss) {
@@ -646,7 +642,7 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       },
     );
     return () => { reads.current += 1; };
-  }, [initial, loadInitial, prepareOpenedNote]);
+  }, [initial, loadInitial]);
 
   const notesFor = useCallback((hostId: string) => {
     const cached = notesCache.current.get(hostId);
@@ -664,14 +660,13 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
 
   const readNote = useCallback(async (hostId: string, path: string): Promise<MossNote | null> => {
     const read = (reads.current += 1);
-    const raw = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null });
+    const raw = await rpcRef.current.call("read", { kind: "host", path, hostId, environmentId: null, stayOnHost: true });
     if (read !== reads.current) return null;
-    // Checked before preparing, which can write to the note's host.
-    const result = raw.moss && raw.hostId !== hostId ? { moss: false as const, message: null } : await prepareOpenedNote(raw);
-    if (read !== reads.current) return null;
+    // A linked note opens only from the host of the note that links to it.
+    const result = raw.moss && raw.hostId !== hostId ? { moss: false as const, message: null } : raw;
     if (!result.moss) throw new Error(result.message ?? `${formatHomePathForDisplay(path)} is not a Moss note.`);
     return result;
-  }, [prepareOpenedNote]);
+  }, []);
 
   const onNavigate = useCallback(
     (from: MossNote, target: MossViewerTarget) => {
@@ -741,14 +736,17 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
     const { hostId, path } = shown;
     const key = noteKey(shown);
     rpcRef.current
-      .call("read", { kind: "host", path, hostId, environmentId: null })
+      .call("read", { kind: "host", path, hostId, environmentId: null, stayOnHost: true })
       .then(
         (result) => {
           // An open note stays on its host: never swap in another host's copy.
           if (!result.moss || result.hostId !== hostId || viewerRef.current === null || noteKey(viewerRef.current) !== key) return;
           if (shownVersion.current?.key === key) shownVersion.current = { key, version: result.version ?? null };
           setStack((current) =>
-            current.note?.hostId === hostId && current.note.path === path ? { ...current, note: result } : current,
+            // A change the viewer does not show, such as Moss pinning the note, leaves it as it is.
+            current.note?.hostId === hostId && current.note.path === path && !sameShown(current.note, result)
+              ? { ...current, note: result }
+              : current,
           );
         },
         (error: unknown) => console.warn("[moss-viewer] could not read the changed note", error),
@@ -793,29 +791,6 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
       window.removeEventListener("focus", renew);
     };
   }, [watchKey, connection, reloadViewer]);
-  // Moss adoption only changes meta.json, which is not part of the viewer's file version.
-  useEffect(() => {
-    if (viewerNote?.noteId !== null) return;
-    const refresh = () => {
-      if (document.visibilityState !== "hidden" && viewerRef.current?.noteId === null) readChanged();
-    };
-    const panel = panelRef.current;
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    panel?.addEventListener("focusin", refresh);
-    // bb can retain panels while another tab is selected, without hiding the document.
-    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) refresh();
-    });
-    if (panel) observer?.observe(panel);
-    return () => {
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-      panel?.removeEventListener("focusin", refresh);
-      observer?.disconnect();
-    };
-  }, [watchKey, viewerNote?.noteId, readChanged]);
-
   useRealtime(VIEWER_NOTE_CHANGED, (payload) => {
     const change = asViewerNoteChanged(payload);
     const shown = viewerRef.current;
@@ -951,8 +926,16 @@ function MossNoteTab(props: { initial: ReadInput; Original: ComponentType; loadI
   );
 
   return (
-    <div ref={panelRef} className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="flex h-full min-h-0 flex-1 flex-col">
       {collapsed ? null : header}
+      {editorNote === null && note.setupFailed ? (
+        <p role="status" className="shrink-0 border-b border-border px-4 py-1.5 text-xs text-muted-foreground">
+          Couldn't set up this note for editing.{" "}
+          <button type="button" onClick={readChanged} className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            Try again
+          </button>
+        </p>
+      ) : null}
       <div className={cn("relative min-h-0 flex-1", collapsed && "overflow-hidden")}>
         {collapsed ? (
           touch ? (
@@ -1047,7 +1030,7 @@ function MossDesktop() {
           openOriginalLink(link.anchor);
           return;
         }
-        const resolved = { ...initial, path: note.path, hostId: note.hostId };
+        const resolved = { ...initial, path: note.path, hostId: note.hostId, stayOnHost: true };
         // Use this read to open the window. Reopening it from Start reads the current file.
         let first: MossNote | null = note;
         const load = async () => {

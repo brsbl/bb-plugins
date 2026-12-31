@@ -1,5 +1,5 @@
 // A stand-in for the Mac's atomic exchange, which the tests' Linux volumes lack.
-import { lstat, rename } from "node:fs/promises";
+import { link, lstat, rename, unlink } from "node:fs/promises";
 import type { PathExchange } from "../editor-files.js";
 
 type Hook = (first: string, second: string) => Promise<void> | void;
@@ -41,6 +41,12 @@ export class TestPaths implements PathExchange {
   }
 
   async renameExclusive(from: string, to: string): Promise<void> {
+    // A file moves by a hard link, which fails when `to` exists, so two writers never both land; a folder by a checked rename.
+    if ((await lstat(from)).isFile()) {
+      await link(from, to);
+      await unlink(from);
+      return;
+    }
     if (await lstat(to).then(() => true, () => false)) throw Object.assign(new Error(`EEXIST: ${to}`), { code: "EEXIST" });
     await rename(from, to);
   }

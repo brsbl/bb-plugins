@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import type { Stats } from "node:fs";
 import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
@@ -74,11 +75,18 @@ function isExternalMetadata(meta: object): boolean {
   return Reflect.get(meta, "systemNoteType") === "external" || Boolean(Reflect.get(meta, "externalFilePath"));
 }
 
-async function workspaceNote(file: string): Promise<{ noteId: string | null } | null> {
+/** Where a file lies among Moss's notes: ~/Moss/Notes outside External, ~/Moss/Trash, or neither. */
+async function workspacePlace(file: string): Promise<"notes" | "trash" | null> {
   const notes = await canonicalNotesRoot();
-  const inNotes = isInside(notes, file);
-  if (!inNotes && !isInside(join(await canonicalWorkspaceRoot(), "Trash"), file)) return null;
   if (isInside(join(notes, "External"), file)) return null;
+  if (isInside(notes, file)) return "notes";
+  return isInside(join(await canonicalWorkspaceRoot(), "Trash"), file) ? "trash" : null;
+}
+
+async function workspaceNote(file: string, known?: "notes" | "trash" | null): Promise<{ noteId: string | null } | null> {
+  const place = known === undefined ? await workspacePlace(file) : known;
+  if (place === null) return null;
+  const inNotes = place === "notes";
   const metadata = await readFile(join(dirname(file), "meta.json"), "utf8")
     .then((text) => JSON.parse(text) as unknown).catch(() => null);
   if (metadata && typeof metadata === "object") {
@@ -100,11 +108,13 @@ async function readLayout(directory: string): Promise<unknown> {
 }
 
 /** Reads a Markdown file and, when it is a Moss note, the sidecars the viewer needs. */
-/** The note's version on disk: its file and its layout, the two things the viewer shows. */
+/** The note's version on disk: its file and its layout, which the viewer shows, and its meta.json, which decides whether it opens in the editor. */
 export async function noteVersion(file: string): Promise<string> {
   const note = await stat(file).catch(() => null);
   const layout = await stat(join(dirname(file), "layout.json")).catch(() => null);
-  return [note ? `${note.mtimeMs}:${note.size}` : "missing", layout ? `${layout.mtimeMs}:${layout.size}` : "none"].join("/");
+  const meta = await stat(join(dirname(file), "meta.json")).catch(() => null);
+  const at = (file: Stats | null, absent: string) => file ? `${file.mtimeMs}:${file.size}` : absent;
+  return [at(note, "missing"), at(layout, "none"), at(meta, "no-meta")].join("/");
 }
 
 export async function readNote({ path }: { path: string }) {
@@ -121,8 +131,11 @@ export async function readNote({ path }: { path: string }) {
     }
     throw error;
   }
-  if (!MARKDOWN.test(file.path)) return { moss: false as const, path: file.path, missing: false };
-  const workspace = await workspaceNote(file.path);
+  const place = MARKDOWN.test(file.path) ? await workspacePlace(file.path) : null;
+  if (place === null) return { moss: false as const, path: file.path, missing: false };
+  // Taken before anything is read, so a change during the read leaves the version behind and the viewer reads again.
+  const version = await noteVersion(file.path);
+  const workspace = await workspaceNote(file.path, place);
   if (!workspace || !await canOpenInMoss()) return { moss: false as const, path: file.path, missing: false };
   if (file.size > MAX_NOTE_BYTES) throw new HostFileError("too_large", "This note is too large to preview.");
   return {
@@ -133,7 +146,7 @@ export async function readNote({ path }: { path: string }) {
     noteId: workspace.noteId,
     canOpenInMoss: true,
     modifiedMs: file.modifiedMs,
-    version: await noteVersion(file.path),
+    version,
   };
 }
 
@@ -293,15 +306,14 @@ export async function canOpenInMoss(): Promise<boolean> {
   });
 }
 
-export async function openInMoss({ path }: { path: string }, background = false): Promise<{ opened: true }> {
+export async function openInMoss({ path }: { path: string }): Promise<{ opened: true }> {
   if (platform() !== "darwin") {
     throw new HostFileError("unsupported", "Moss notes open in Moss only on a Mac with the Moss app installed.");
   }
   if (!MARKDOWN.test(path)) throw new HostFileError("invalid", "Only Markdown notes open in Moss.");
   const file = await canonicalFile(path);
   await new Promise<void>((accept, reject) => {
-    const args = background ? ["-g", "-a", "Moss", file.path] : ["-a", "Moss", file.path];
-    execFile("/usr/bin/open", args, { timeout: 15_000 }, (error) => {
+    execFile("/usr/bin/open", ["-a", "Moss", file.path], { timeout: 15_000 }, (error) => {
       if (error) reject(new HostFileError("unsupported", "Moss could not open this note. Check that Moss is installed on this Mac."));
       else accept();
     });

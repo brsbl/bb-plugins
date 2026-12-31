@@ -1,14 +1,15 @@
+import { execFile } from "node:child_process";
 import { chmod, link, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { ExperimentalHostWatchListener, ExperimentalHostWatchOptions } from "@get-bb/plugin-sdk/host";
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_ASSET_BYTES, hostContract, hostSignals } from "./contract.js";
-import { contentMatches } from "./editor-files.js";
+import { MAX_ASSET_BYTES, MAX_NOTE_BYTES, hostContract, hostSignals } from "./contract.js";
+import { contentMatches, writeNew } from "./editor-files.js";
 import { mossEditorHost } from "./editor-host-helpers.js";
-import { WATCH_LEASE_MS, createEditorHost } from "./editor-host.js";
-import { listNotes, openInMoss, readAsset, readNote, revealNote } from "./host-notes.js";
+import { WATCH_LEASE_MS, createEditorHost, mossTitle } from "./editor-host.js";
+import { listNotes, noteVersion, openInMoss, readAsset, readNote, revealNote } from "./host-notes.js";
 import { TestPaths } from "./test/editor-doubles.js";
 import type * as Moss from "./vendor/moss-editor.contract.js";
 
@@ -24,6 +25,11 @@ vi.mock("node:os", async (original) => ({
   homedir: vi.fn(),
   platform: () => "darwin",
 }));
+
+vi.mock("./editor-files.js", async (original) => {
+  const actual = await original<typeof import("./editor-files.js")>();
+  return { ...actual, writeNew: vi.fn(actual.writeNew) };
+});
 
 vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
@@ -41,13 +47,11 @@ let paths: TestPaths;
 let watchers: FakeWatch[];
 let host: ReturnType<typeof createHost>;
 
-function createHost(openForEditing?: (path: string) => Promise<unknown>) {
-  let count = 0;
+function createHost(count = 0, workspaceRoot = () => realpath(join(home, "Moss"))) {
   const editor = createEditorHost({
     helpers,
     paths,
-    workspaceRoot: () => realpath(join(home, "Moss")),
-    openForEditing,
+    workspaceRoot,
     uuid: () => uuid((count += 1)),
   });
   return experimental_createHostEntryHarness(
@@ -56,8 +60,6 @@ function createHost(openForEditing?: (path: string) => Promise<unknown>) {
       contract: hostContract,
       experimental_signals: hostSignals,
       handlers: {
-        readNote: async (input) => editor.annotate(await readNote(input)),
-        prepareEditor: ({ path }) => editor.prepareEditor(path, readNote),
         listNotes,
         readAsset,
         openInMoss: (input) => openInMoss(input),
@@ -130,31 +132,257 @@ async function writeFrom(ops: Moss.MossFileOp[], extra: Partial<Moss.MossNoteWri
 const put = (file: Moss.MossNoteFile, text: string): Moss.MossFileOp => ({ kind: "put", file, text });
 
 describe("reading a note", () => {
-  it("lets Moss initialize an eligible note once, then opens the editor after metadata exists", async () => {
-    const plan = await note("Notes/Plan", { meta: null, comments: "{}", layout: "{}" });
-    const openForEditing = vi.fn(async () => {
-      await writeFile(plan.path, "# Plan\n\nInitialized in Moss.\n");
-      await writeFile(join(plan.directory, "meta.json"), meta());
-    });
-    await host.experimental_dispose();
-    host = createHost(openForEditing);
-
-    expect(await host.experimental_call("readNote", { path: plan.path }))
-      .toMatchObject({ editable: false, canPrepareEditor: true, noteId: null });
-    expect(openForEditing).not.toHaveBeenCalled();
-    const prepared = await Promise.all([
-      host.experimental_call("prepareEditor", { path: plan.path }),
-      host.experimental_call("prepareEditor", { path: plan.path }),
-    ]);
-    expect(prepared).toEqual([
-      expect.objectContaining({ editable: true, noteId: ID }),
-      expect.objectContaining({ editable: true, noteId: ID }),
-    ]);
-    expect(openForEditing).toHaveBeenCalledExactlyOnceWith(plan.path);
-    expect(await read()).toMatchObject({ files: { markdown: "# Plan\n\nInitialized in Moss.\n", comments: "{}", layout: "{}" } });
+  it("only reads a note Moss has not set up", async () => {
+    const plan = await note("Notes/Plan", { meta: null });
+    expect(await host.experimental_call("readNote", { path: plan.path })).toMatchObject({ editable: false, noteId: null });
+    expect(await listing(plan.directory)).toEqual(["Plan.md"]);
   });
 
-  it("leaves external folders, folder containers, sibling Markdown and existing invalid metadata alone", async () => {
+  it("reports a version older than Moss's setup when Moss sets the note up during the read", async () => {
+    const plan = await note("Notes/Plan", { meta: null });
+    // Moss writes meta.json, still empty, while the host asks Launch Services about Moss.
+    vi.mocked(execFile).mockImplementationOnce(((_file: string, _args: string[], _options: unknown, callback: (error: null) => void) => {
+      void writeFile(join(plan.directory, "meta.json"), "").then(() => callback(null));
+    }) as never);
+    const during = await host.experimental_call("readNote", { path: plan.path });
+    expect(during).toMatchObject({ noteId: null, editable: false });
+    await writeFile(join(plan.directory, "meta.json"), meta());
+    expect(await noteVersion(plan.path)).not.toBe(during.moss && during.version);
+  });
+});
+
+describe("setting up a note Moss has not seen", () => {
+  const setUp = (path: string, on = host, version?: string) => on.experimental_call("setUpNote", { path, ...(version === undefined ? {} : { version }) });
+
+  it("gives it Moss's meta.json and opens it in the editor, without starting Moss or touching its files", async () => {
+    const markdown = "# Launch plan\n\nWritten by an agent.\n";
+    const plan = await note("Notes/Plan", { meta: null, markdown, comments: "{}", layout: "{}" });
+
+    const result = await setUp(plan.path);
+    expect(result).toMatchObject({ kind: "ready", note: { editable: true, noteId: expect.any(String) } });
+    const written = JSON.parse(await text(join(plan.directory, "meta.json")));
+    // What Moss writes when it first sees a note, title from the first H1 as Moss takes it, so a body edit renames nothing.
+    expect(written).toEqual({ id: result.kind === "ready" && result.note.moss && result.note.noteId, title: "Launch plan", createdAt: expect.any(Number), updatedAt: written.createdAt });
+    expect(helpers.isMossNoteId(written.id)).toBe(true);
+    expect(await listing(plan.directory)).toEqual(["Plan.md", "comments.json", "layout.json", "meta.json"]);
+    expect(await read(written.id)).toMatchObject({ kind: "note", files: { markdown, comments: "{}", layout: "{}" } });
+    // The only command run is Launch Services' check for Moss, which opens nothing.
+    expect(vi.mocked(execFile).mock.calls.map(([file, args]) => [file, args])).toEqual(
+      vi.mocked(execFile).mock.calls.map(() => ["/usr/bin/open", ["-Ra", "Moss"]]),
+    );
+  });
+
+  it.each([
+    ["the first H1", "Intro\n\n## Part\n\n# Launch   plan ##\n", "Launch plan"],
+    ["past frontmatter", "---\ntitle: x\n---\n# From the body\n", "From the body"],
+    ["outside code", "~~~\n# Not this\n~~~\n# This one\n", "This one"],
+    ["with wiki links unwrapped", "# Plan for [[Q1|the quarter]] and [[Launch]]\n", "Plan for Q1 and Launch"],
+    ["else the folder's name", "No heading here.\n", "Plan"],
+  ])("takes its title as Moss does: %s", (_name, markdown, title) => {
+    expect(mossTitle(markdown, "Plan")).toBe(title);
+  });
+
+  it("works out a title quickly whatever the note holds", () => {
+    const started = performance.now();
+    // Long space runs, long headings and unclosed code fences make Moss's patterns slow.
+    expect(mossTitle("# a" + " ".repeat(1_000_000) + "b\n", "Plan")).toBe("a b");
+    expect(mossTitle("# Plan" + " ".repeat(1_000_000) + "##\n", "Folder")).toBe("Plan");
+    expect(mossTitle("# " + "[[".repeat(500_000) + "\n", "Folder")).toBe("[[".repeat(500_000));
+    expect(mossTitle("```x\n".repeat(100_000) + "~~~\n# Late\n", "Plan")).toBe("Late");
+    expect(mossTitle("# " + "a ".repeat(2000) + "  ##\n", "Plan")).toBe("a ".repeat(2000).trim());
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it("reads U+2028 and U+2029 as Moss does", () => {
+    expect(mossTitle("# Plan\n\nPasted\u2028text\u2029here\n", "Folder")).toBe("Plan");
+    expect(mossTitle("Intro\u2028# Plan\n", "Folder")).toBe("Plan");
+    // Moss reads on past a separator right after the # as space.
+    expect(mossTitle("# \u2028Plan\n", "Folder")).toBe("Plan");
+  });
+
+  it("starts over when the note is rewritten or made private while bb sets it up", async () => {
+    const plan = await note("Notes/Plan", { meta: null, markdown: "# Old title\n" });
+    vi.mocked(writeNew).mockImplementationOnce(async (path, bytes, mode) => {
+      await writeFile(path, bytes, { mode });
+      // Same file, new heading and stricter permissions.
+      await writeFile(plan.path, "# New title\n");
+      await chmod(plan.path, 0o600);
+    });
+    expect(await setUp(plan.path)).toMatchObject({ kind: "ready", note: { editable: true } });
+    const written = JSON.parse(await text(join(plan.directory, "meta.json")));
+    expect(written.title).toBe("New title");
+    expect((await stat(join(plan.directory, "meta.json"))).mode & 0o777).toBe(0o600);
+    expect(await listing(plan.directory)).toEqual(["Plan.md", "meta.json"]);
+  });
+
+  it("keeps the id Moss gave the note when Moss sets it up first", async () => {
+    const plan = await note("Notes/Plan", { meta: null });
+    const exclusive = paths.renameExclusive.bind(paths);
+    // Moss's meta.json lands between bb's check and its rename.
+    paths.renameExclusive = async (from, to) => {
+      await writeFile(to, meta(OTHER_ID, "Plan"));
+      return exclusive(from, to);
+    };
+    expect(await setUp(plan.path)).toMatchObject({ kind: "ready", note: { editable: true, noteId: OTHER_ID } });
+    expect(await text(join(plan.directory, "meta.json"))).toBe(meta(OTHER_ID, "Plan"));
+    expect(await listing(plan.directory)).toEqual(["Plan.md", "meta.json"]);
+  });
+
+  it("gives a note one id when two hosts set it up at once", async () => {
+    const plan = await note("Notes/Plan", { meta: null });
+    const other = createHost(100);
+    const exclusive = paths.renameExclusive.bind(paths);
+    // Both writers reach the rename before either makes it.
+    let arrived = 0;
+    let release: () => void = () => undefined;
+    const both = new Promise<void>((resolve) => { release = resolve; });
+    const outcomes: string[] = [];
+    paths.renameExclusive = async (from, to) => {
+      arrived += 1;
+      if (arrived === 2) release();
+      await both;
+      try {
+        await exclusive(from, to);
+        outcomes.push(await text(to));
+      } catch (error) {
+        outcomes.push((error as NodeJS.ErrnoException).code ?? "error");
+        throw error;
+      }
+    };
+    const [first, second] = await Promise.all([setUp(plan.path), setUp(plan.path, other)]);
+    await other.experimental_dispose();
+    const winner = outcomes.find((outcome) => outcome !== "EEXIST")!;
+    expect(outcomes.filter((outcome) => outcome === "EEXIST")).toHaveLength(1);
+    expect(await text(join(plan.directory, "meta.json"))).toBe(winner);
+    const { id } = JSON.parse(winner);
+    for (const result of [first, second]) expect(result).toMatchObject({ kind: "ready", note: { noteId: id, editable: true } });
+    expect(await listing(plan.directory)).toEqual(["Plan.md", "meta.json"]);
+  });
+
+  it("reports a failed setup, leaves nothing behind, and succeeds when tried again", async () => {
+    const plan = await note("Notes/Plan", { meta: null });
+    // The write fails after the temporary file was made, as when the disk fills.
+    vi.mocked(writeNew).mockImplementationOnce(async (path) => {
+      await writeFile(path, "{");
+      throw Object.assign(new Error("ENOSPC: no space left"), { code: "ENOSPC" });
+    });
+    expect(await setUp(plan.path)).toEqual({ kind: "failed" });
+    expect(await listing(plan.directory)).toEqual(["Plan.md"]);
+    expect(await setUp(plan.path)).toMatchObject({ kind: "ready", note: { editable: true } });
+  });
+
+  it("never removes a file it did not make", async () => {
+    const plan = await note("Notes/Plan", { meta: null });
+    // Another file already has the temporary file's name.
+    const taken = join(plan.directory, helpers.sidecarFileName("meta.json", uuid(2), "tmp"));
+    await writeFile(taken, "theirs");
+    expect(await setUp(plan.path)).toEqual({ kind: "failed" });
+    expect(await text(taken)).toBe("theirs");
+    expect(await listing(plan.directory)).toEqual([helpers.sidecarFileName("meta.json", uuid(2), "tmp"), "Plan.md"].sort());
+  });
+
+  it("checks the folder again right before it moves the file into place", async () => {
+    const plan = await note("Notes/Projects", { meta: null });
+    // The folder becomes a group of notes while the file is written.
+    vi.mocked(writeNew).mockImplementationOnce(async (path, bytes) => {
+      await writeFile(path, bytes);
+      await writeFile(join(plan.directory, ".folder.json"), "{}");
+    });
+    expect(await setUp(plan.path)).toEqual({ kind: "ineligible" });
+    expect(await listing(plan.directory)).toEqual([".folder.json", "Projects.md"]);
+  });
+
+  it("opens the note under Moss's id when Moss sets it up while bb writes", async () => {
+    const plan = await note("Notes/Plan", { meta: null });
+    vi.mocked(writeNew).mockImplementationOnce(async (path, bytes) => {
+      await writeFile(path, bytes);
+      await writeFile(join(plan.directory, "meta.json"), meta(OTHER_ID, "Plan"));
+    });
+    expect(await setUp(plan.path)).toMatchObject({ kind: "ready", note: { noteId: OTHER_ID, editable: true } });
+    expect(await listing(plan.directory)).toEqual(["Plan.md", "meta.json"]);
+  });
+
+  it("probes the volume only for a note it would set up, and says a failed probe can be tried again", async () => {
+    const trashed = await note("Trash/Old", { meta: meta(OTHER_ID, "Old") });
+    const exported = await note("Notes/Report/Exports", { meta: null });
+    await writeFile(join(home, "Moss", "Notes", "Report", "Report.md"), "# Report\n");
+    const probes = vi.spyOn(paths, "supports");
+    for (const { path } of [trashed, exported]) expect(await setUp(path)).toEqual({ kind: "ineligible" });
+    expect(probes).not.toHaveBeenCalled();
+    const plan = await note("Notes/Plan", { meta: null });
+    paths.supported = false;
+    expect(await setUp(plan.path)).toEqual({ kind: "failed" });
+    // Setup asks for a fresh probe, so trying again does not get a failure the volume cached a moment ago.
+    expect(probes).toHaveBeenLastCalledWith(plan.directory, true);
+    paths.supported = true;
+    expect(await setUp(plan.path)).toMatchObject({ kind: "ready" });
+  });
+
+  it("reads a note with a meta.json again only when it changed since the caller read it", async () => {
+    const invalid = await note("Notes/Invalid", { meta: "{" });
+    const version = await noteVersion(invalid.path);
+    vi.mocked(execFile).mockClear();
+    expect(await setUp(invalid.path, host, version)).toEqual({ kind: "ineligible" });
+    expect(vi.mocked(execFile)).not.toHaveBeenCalled();
+    // Moss wrote it meanwhile.
+    await writeFile(join(invalid.directory, "meta.json"), meta(OTHER_ID, "Invalid"));
+    expect(await setUp(invalid.path, host, version)).toMatchObject({ kind: "ready", note: { noteId: OTHER_ID, editable: true } });
+  });
+
+  it("sets up a note only when it and its meta.json fit what the editor reads at once", async () => {
+    // The editor reads the Markdown, comments, layout and meta.json together, up to 2 MiB past the Markdown's limit.
+    const limit = MAX_NOTE_BYTES + 2 * 1024 * 1024;
+    const markdown = "# Big\n" + "x".repeat(MAX_NOTE_BYTES - 6);
+    const now = Math.floor(Date.now() / 1000);
+    const metaBytes = JSON.stringify({ id: uuid(1), title: "Big", createdAt: now, updatedAt: now }, null, 2).length;
+    const layout = (extra: number) => "{" + " ".repeat(limit - markdown.length - metaBytes - 2 + extra) + "}";
+    const fits = await note("Notes/Big", { meta: null, markdown, layout: layout(0) });
+    expect(await setUp(fits.path)).toMatchObject({ kind: "ready", note: { editable: true } });
+    // One byte more, from either companion.
+    const comments = await note("Notes/Big", { meta: null, markdown, layout: layout(0), comments: " " });
+    await rm(join(comments.directory, "meta.json"));
+    expect(await setUp(comments.path)).toEqual({ kind: "ineligible" });
+    const wider = await note("Notes/Wider", { meta: null, markdown: markdown.replace("# Big", "# Wid"), layout: layout(1) });
+    expect(await setUp(wider.path)).toEqual({ kind: "ineligible" });
+    expect(await listing(comments.directory)).toEqual(["Big.md", "comments.json", "layout.json"]);
+    expect(await listing(wider.directory)).toEqual(["Wider.md", "layout.json"]);
+  });
+
+  it("leaves a note too large to edit alone, and makes meta.json as private as the note", async () => {
+    const large = await note("Notes/Large", { meta: null, markdown: "x".repeat(MAX_NOTE_BYTES + 1) });
+    expect(await setUp(large.path)).toEqual({ kind: "ineligible" });
+    expect(await listing(large.directory)).toEqual(["Large.md"]);
+    // A heading so long that the note and its meta.json together pass what the editor reads.
+    const heading = await note("Notes/Heading", { meta: null, markdown: "# " + "x".repeat(MAX_NOTE_BYTES - 10) + "\n" });
+    await writeFile(join(heading.directory, "layout.json"), "{" + " ".repeat(2 * 1024 * 1024) + "}");
+    expect(await setUp(heading.path)).toEqual({ kind: "ineligible" });
+    expect(await listing(heading.directory)).toEqual(["Heading.md", "layout.json"]);
+    const secret = await note("Notes/Secret", { meta: null });
+    await chmod(secret.path, 0o600);
+    await setUp(secret.path);
+    expect((await stat(join(secret.directory, "meta.json"))).mode & 0o777).toBe(0o600);
+  });
+
+  it("checks the folder again after the volume check, right before it writes", async () => {
+    const plan = await note("Notes/Projects", { meta: null });
+    // The folder becomes a group of notes while the host checks the volume.
+    paths.supports = async () => {
+      await writeFile(join(plan.directory, ".folder.json"), "{}");
+      return true;
+    };
+    expect(await setUp(plan.path)).toEqual({ kind: "ineligible" });
+    expect(await listing(plan.directory)).toEqual([".folder.json", "Projects.md"]);
+  });
+
+  it("sets up a note under a group of notes, or with a Markdown file named otherwise", async () => {
+    const grouped = await note("Notes/Projects/Plan", { meta: null });
+    await writeFile(join(home, "Moss", "Notes", "Projects", ".folder.json"), "{}");
+    const implicit = await note("Notes/Area/Ideas", { meta: null });
+    const named = await note("Notes/Draft", { meta: null, markdownName: "notes.md" });
+    for (const { path } of [grouped, implicit, named]) expect(await setUp(path)).toMatchObject({ kind: "ready", note: { editable: true } });
+  });
+
+  it("leaves alone what Moss would not adopt", async () => {
     const external = await note("Notes/External/Reference", { meta: null });
     const container = await note("Notes/Projects", { meta: null });
     await writeFile(join(container.directory, ".folder.json"), "{}");
@@ -162,22 +390,55 @@ describe("reading a note", () => {
     const plan = await note("Notes/Plan", { meta: null });
     const sibling = join(plan.directory, "Other.md");
     await writeFile(sibling, "# Other\n");
-    const openForEditing = vi.fn(async () => {});
-    await host.experimental_dispose();
-    host = createHost(openForEditing);
+    // Inside another note, under a folder Moss skips, and deeper than Moss looks.
+    const inside = await note("Notes/Report", { meta: null });
+    const exported = await note("Notes/Report/Exports", { meta: null });
+    const skipped = await note("Notes/Code/node_modules/pkg", { meta: null });
+    const deep = await note("Notes/" + Array.from({ length: 10 }, (_, n) => "d" + n).join("/") + "/Deep", { meta: null });
 
-    expect(await host.experimental_call("prepareEditor", { path: external.path })).toMatchObject({ moss: false });
-    for (const path of [container.path, invalid.path, sibling]) {
-      expect(await host.experimental_call("prepareEditor", { path }))
-        .toMatchObject({ editable: false, canPrepareEditor: false, noteId: null });
+    expect(await setUp(external.path)).toEqual({ kind: "ineligible" });
+    for (const path of [container.path, invalid.path, sibling, exported.path, skipped.path, deep.path]) {
+      expect(await setUp(path)).toEqual({ kind: "ineligible" });
     }
-    await writeFile(join(plan.directory, "meta.json"), meta());
-    expect(await host.experimental_call("readNote", { path: plan.path })).toMatchObject({ editable: true });
-    expect(await host.experimental_call("readNote", { path: sibling })).toMatchObject({ editable: false });
-    expect(openForEditing).not.toHaveBeenCalled();
+    expect(await listing(external.directory)).toEqual(["Reference.md"]);
+    expect(await listing(container.directory)).toEqual([".folder.json", "Projects.md"]);
+    expect(await listing(plan.directory)).toEqual(["Other.md", "Plan.md"]);
     expect(await text(join(invalid.directory, "meta.json"))).toBe("{");
+    expect(await listing(inside.directory)).toEqual(["Exports", "Report.md"]);
+    for (const { directory } of [exported, skipped, deep]) expect(await listing(directory)).toEqual([basename(directory) + ".md"]);
   });
+});
 
+describe("the note index", () => {
+  it("shares scans between lookups that miss while one is under way", async () => {
+    let scans = 0;
+    let gate: Promise<void> = Promise.resolve();
+    const counted = createHost(200, async () => {
+      scans += 1;
+      await gate;
+      return realpath(join(home, "Moss"));
+    });
+    const missing = (n: number) => `00000000-0000-4000-8000-${String(900 + n).padStart(12, "0")}`;
+    // A first miss warms the index: one scan for the stale index and one for the miss.
+    await counted.experimental_call("editorRead", { noteId: missing(0) });
+    expect(scans).toBe(2);
+    // Misses arrive one after another while a scan is under way.
+    let open: () => void = () => undefined;
+    gate = new Promise((resolve) => { open = resolve; });
+    const reads = [];
+    for (let n = 1; n <= 6; n += 1) {
+      reads.push(counted.experimental_call("editorRead", { noteId: missing(n) }));
+      await settle();
+    }
+    open();
+    await Promise.all(reads);
+    await counted.experimental_dispose();
+    // The scan under way, and one more after it for every miss it may not have seen.
+    expect(scans).toBe(4);
+  });
+});
+
+describe("a note", () => {
   it("returns its four files exactly as on disk, where it sits, and its two versions", async () => {
     const markdown = "﻿# Plan\r\n\r\nThe %%m:c1:start%%launch%%m:c1:end%% slips.\r\n";
     const comments = '{"c1":{"text":"Why?","createdAt":1,"updatedAt":1,"source":"user"}}';

@@ -33,7 +33,7 @@ interface Machines {
   envHost?: string;
   hosts?: Array<{ id: string; name: string; status: "connected" | "disconnected" }>;
   /** What each host has at a path. Without it, every host has every /Moss/ path as a note. */
-  files?: Record<string, Record<string, "moss" | "plain">>;
+  files?: Record<string, Record<string, "moss" | "plain" | "new" | "unwritable">>;
   /** Runs before the plugin starts, for state an earlier release left. */
   before?: (bb: Parameters<typeof plugin>[0]) => void;
 }
@@ -54,7 +54,14 @@ async function setup(machines: Machines = {}) {
         const path = request.path as string;
         const file = machines.files ? machines.files[hostId]?.[path] : path.includes("/Moss/") ? "moss" : "plain";
         if (file === "moss") return { moss: true, path, markdown: "# Clip\n", layout: null, noteId: NOTE_ID, modifiedMs: 1, editable: path !== readOnlyPath };
+        // A note Moss has not set up yet.
+        if (file === "new" || file === "unwritable") return { moss: true, path, markdown: "# Clip\n", layout: null, noteId: null, modifiedMs: 1, editable: false };
         return { moss: false, path, missing: file === undefined, ...(file === undefined ? { outsideHome: hostId === "linux" } : {}) };
+      }
+      if (method === "setUpNote") {
+        const path = request.path as string;
+        if (machines.files?.[hostId]?.[path] === "unwritable") return { kind: "failed" };
+        return { kind: "ready", note: { moss: true, path, markdown: "# Clip\n", layout: null, noteId: NOTE_ID, modifiedMs: 2, editable: true } };
       }
       if (method === "editorRead") return { kind: "note", files: { markdown: "# Clip\n", comments: null, layout: null, meta: "{}" }, location, version: V1, metaVersion: M1 };
       if (method === "editorReadCompanion") return { kind: "absent", version: V2 };
@@ -147,6 +154,24 @@ describe("reading notes", () => {
       const slow = { id: "slow", name: "Slow Mac", status: "connected" as const };
       const h = await setup({ envHost: "linux", hosts: [...hosts, slow], files: { "mac-a": { [notePath]: "moss" } } });
       expect(await h.behavior.callRpc("read", chatLink)).toMatchObject({ moss: true, hostId: "mac-a" });
+    });
+
+    it("sets up a new note on the one host whose copy opens, and nowhere else", async () => {
+      const h = await setup({ envHost: "linux", hosts, files: { "mac-a": { [notePath]: "new" }, "mac-b": { [notePath]: "new" } } });
+      expect(await h.behavior.callRpc("read", chatLink)).toMatchObject({ moss: true, hostId: "mac-a", noteId: NOTE_ID, editor: { noteId: NOTE_ID } });
+      expect(h.inspection.experimental_hostRpcCalls.filter((call) => call.method === "setUpNote").map((call) => call.hostId)).toEqual(["mac-a"]);
+      expect(h.inspection.experimental_hostRpcCalls.map((call) => call.method)).not.toContain("openInMoss");
+    });
+
+    it("never looks for an open note's own reads on another machine", async () => {
+      const h = await setup({ envHost: "linux", hosts, files: { "mac-a": { [notePath]: "new" } } });
+      expect(await h.behavior.callRpc("read", { ...chatLink, hostId: "linux", environmentId: null, stayOnHost: true })).toMatchObject({ moss: false });
+      expect(h.inspection.experimental_hostRpcCalls.map((call) => call.hostId)).toEqual(["linux"]);
+    });
+
+    it("opens a new note it could not set up in the viewer, saying so", async () => {
+      const h = await setup({ envHost: "linux", hosts, files: { "mac-a": { [notePath]: "unwritable" } } });
+      expect(await h.behavior.callRpc("read", chatLink)).toMatchObject({ moss: true, hostId: "mac-a", noteId: null, editor: null, setupFailed: true });
     });
 
     it("prefers a host where the path is a Moss note", async () => {
