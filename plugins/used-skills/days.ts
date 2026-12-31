@@ -10,6 +10,8 @@ export interface Row {
 }
 
 export interface Day {
+  /** Stays the same whichever rows of the day are known or shown. */
+  key: string;
   at: number;
   rows: Row[];
 }
@@ -23,7 +25,9 @@ export function daysOf(loads: readonly Load[]): Day[] {
   let until = -Infinity;
   loads.forEach(({ seq, name, at }, index) => {
     if (days.length === 0 || at >= until || at < days.at(-1)!.at) {
-      days.push({ at: dayStart(at), rows: [] });
+      const start = dayStart(at);
+      // A clock that was set back can start the same day twice.
+      days.push({ key: start + ":" + days.filter((day) => day.at === start).length, at: start, rows: [] });
       until = dayStart(at, 1);
     }
     const { rows } = days.at(-1)!;
