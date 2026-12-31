@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, ThreadsView } from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
-import { InfoSection, PromptMentionIcon, THREAD_INFO_SECTION_GROUPS, describePromptMention, useConversationOutline } from "@get-bb/plugin/experimental-ui";
+import { InfoSection, PromptMentionIcon, THREAD_INFO_SECTION_GROUPS, describePromptMention, useAppPanel, useConversationOutline } from "@get-bb/plugin/experimental-ui";
 import { UsedSkills } from "./contract";
 import { dayLabel, dayStart, daysOf, shortName, type Day, type Row } from "./days";
 
@@ -68,11 +68,15 @@ function useToday(): number {
 
 const Note = ({ children }: { children: string }) => <p className="m-0 text-xs leading-6 text-muted-foreground">{children}</p>;
 
+/** The width up to which bb shows the side panel over the conversation. */
+const PANEL_COVERS = "(max-width: 767px)";
+
 type Open = { at: (seq: number) => void } | { at?: undefined; why: string };
 
 /** Opens the conversation at the last message before a step. bb can only go to messages, and a load is a step between them. */
 function useOpen(threadId: string): Open {
   const navigate = useService(Navigate);
+  const panel = useAppPanel();
   const replies = useConversationOutline(threadId, "assistant");
   const prompts = useConversationOutline(threadId, "user");
   return useMemo(() => {
@@ -86,10 +90,12 @@ function useOpen(threadId: string): Open {
         const before = messages.filter((at) => at <= seq);
         // A message can be gone from the conversation, so the first one left is the closest.
         const messageSeq = before.length > 0 ? before.reduce((last, at) => Math.max(last, at)) : messages.reduce((first, at) => Math.min(first, at), Infinity);
-        if (messageSeq !== Infinity) navigate.toThread(threadId, { messageSeq });
+        if (messageSeq === Infinity) return;
+        if (window.matchMedia(PANEL_COVERS).matches) panel.close();
+        navigate.toThread(threadId, { messageSeq });
       },
     };
-  }, [navigate, threadId, replies, prompts]);
+  }, [navigate, panel, threadId, replies, prompts]);
 }
 
 /** `tight` is for the card, which scrolls when it gets too tall. */

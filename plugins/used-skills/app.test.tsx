@@ -7,6 +7,9 @@ import app from "./app";
 import { UsedSkills, type Load } from "./contract";
 
 const outline = vi.hoisted(() => ({ status: "ready" }));
+const panel = vi.hoisted(() => ({ close: vi.fn() }));
+const screen = { phone: false };
+window.matchMedia = ((query: string) => ({ matches: screen.phone && query === "(max-width: 767px)" })) as never;
 vi.mock("@get-bb/plugin/experimental-ui", async (original) => {
   const ui = await original<typeof import("@get-bb/plugin/experimental-ui")>();
   // The test host always has all messages, so only the replies can be made to lag here.
@@ -14,11 +17,13 @@ vi.mock("@get-bb/plugin/experimental-ui", async (original) => {
     const { status, items } = ui.useConversationOutline(threadId, role);
     return role === "assistant" && outline.status !== "ready" ? { status: outline.status as typeof status, items: [] } : { status, items };
   };
-  return { ...ui, useConversationOutline };
+  return { ...ui, useConversationOutline, useAppPanel: () => panel };
 });
 
 afterEach(() => {
   outline.status = "ready";
+  screen.phone = false;
+  panel.close.mockClear();
   cleanup();
   vi.useRealTimers();
 });
@@ -69,6 +74,17 @@ it("opens the conversation at the last message before the skill was loaded", asy
   const view = await show([1, 12, 25].map((seq) => ({ seq, name: "skill-" + seq, at: at(0, 0) })));
   for (const seq of [12, 25, 1]) fireEvent.click(await view.findByRole("button", { name: "skill-" + seq }));
   expect(view.navigateCalls).toMatchObject([9, 20, 1].map((messageSeq) => ({ method: "toThread", threadId: "one", options: { messageSeq } })));
+});
+
+it.each([
+  ["closes the panel that covers the conversation on a phone", true, 1],
+  ["keeps the panel beside the conversation open", false, 0],
+])("%s", async (_, phone, closes) => {
+  screen.phone = phone;
+  const view = await show([{ seq: 12, name: "spec", at: at(0, 0) }]);
+  fireEvent.click(await view.findByRole("button", { name: "spec" }));
+  expect(panel.close).toHaveBeenCalledTimes(closes);
+  expect(view.navigateCalls).toHaveLength(1);
 });
 
 it("opens a repeated skill where it was first loaded", async () => {
