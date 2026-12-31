@@ -75,38 +75,98 @@ const MARKDOWN_EXTENSIONS = new Set([".md", ".markdown"]);
 /** How many times setup starts over when the note is written to while bb sets it up. */
 const SETUP_ATTEMPTS = 3;
 
-/** The longest heading line whose title bb works out; Moss's patterns take time growing with its square. */
-const MAX_TITLE_LINE = 4096;
-
 /**
  * The title Moss gives a note it adopts, and the editor compares with meta.json's on every save (a different one
  * renames the folder): the first H1 outside code, past any frontmatter, with wiki links unwrapped and spaces condensed,
  * else the folder's name. Moss's extractFirstH1TitleFromMarkdown at 762abb77 (note-store.ts, with splitFrontmatter,
- * extractLeadingH1, stripWikiLinks and sanitizeTitle), which no Moss package exports to bb yet. Moss's own patterns
- * run on the heading line only; code is found in one pass. null when bb cannot be sure of Moss's answer: a line
- * separator Moss's patterns read across lines, or a heading line too long to read quickly.
+ * extractLeadingH1, stripWikiLinks and sanitizeTitle), which no Moss package exports to bb yet. Moss's patterns take
+ * time growing with the square of a long line, so they are followed here step by step, in one pass.
  */
-export function mossTitle(markdown: string, folderName: string): string | null {
+export function mossTitle(markdown: string, folderName: string): string {
   const body = markdown.replace(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/, "");
   const text = blankCode(body);
-  // Moss's patterns read U+2028 and U+2029 as line ends too.
-  const breaks = /\r\n|\r|\n|\u2028|\u2029/g;
   for (let start = 0; start < text.length;) {
-    breaks.lastIndex = start;
-    const end = breaks.exec(text)?.index ?? text.length;
-    if (text.startsWith("#", start) && /^#(?!#)[^\S\r\n]/.test(text.slice(start, start + 2))) {
-      if (end - start > MAX_TITLE_LINE) return null;
-      // Only spaces after the # and then U+2028 or U+2029: Moss's pattern reads on past it, as space.
-      if (/^#[^\S\r\n]*$/.test(text.slice(start, end)) && /[\u2028\u2029]/.test(text[end] ?? "")) return null;
-      const match = text.slice(start, end).match(/^#(?!#)[^\S\r\n]+(.*?)(?:[^\S\r\n]+#+)?[^\S\r\n]*$/);
-      const raw = (match?.[1] ?? "").trim();
-      if (raw.length === 0) return folderName;
-      const title = raw.replace(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g, "$1").trim().replace(/\s+/g, " ").trim();
-      return title.length > 0 ? title : folderName;
+    const raw = headingAt(text, start);
+    if (raw !== null) {
+      const trimmed = raw.trim();
+      if (trimmed.length === 0) return folderName;
+      const title = unwrapWikiLinks(trimmed).trim();
+      return title.length > 0 ? title.replace(/\s+/g, " ").trim() : folderName;
     }
-    start = end + (text.startsWith("\r\n", end) ? 2 : 1);
+    while (start < text.length && !isLineEnd(text[start]!)) start += 1;
+    start += 1;
   }
   return folderName;
+}
+
+// The characters Moss's patterns read as a line's end (what `.` and multiline `^` and `$` stop at) and as space ([^\S\r\n]).
+const isLineEnd = (char: string) => char === "\n" || char === "\r" || char === "\u2028" || char === "\u2029";
+const isSpace = (char: string | undefined) => char !== undefined && char !== "\n" && char !== "\r" && /\s/.test(char);
+
+/**
+ * What Moss's LEADING_H1_RE, /^#(?!#)[^\S\r\n]+(.*?)(?:[^\S\r\n]+#+)?[^\S\r\n]*(?:\r?\n|$)/m, captures for a match
+ * starting at `start`, or null when none starts there.
+ */
+function headingAt(text: string, start: number): string | null {
+  if (text[start] !== "#" || text[start + 1] === "#" || !isSpace(text[start + 1])) return null;
+  let from = start + 1;
+  while (isSpace(text[from])) from += 1;
+  let end = from;
+  while (end < text.length && !isLineEnd(text[end]!)) end += 1;
+  // The capture is lazy: it stops at the first run of space after which only closing #s, space and the line's end remain.
+  let stop = from;
+  while (stop < end) {
+    if (!isSpace(text[stop])) {
+      stop += 1;
+      continue;
+    }
+    let after = stop;
+    while (isSpace(text[after])) after += 1;
+    if (after >= end) break;
+    if (text[after] === "#") {
+      let hashes = after;
+      while (text[hashes] === "#") hashes += 1;
+      let tail = hashes;
+      while (isSpace(text[tail]) && !isLineEnd(text[tail]!)) tail += 1;
+      if (tail === text.length || isLineEnd(text[tail]!)) break;
+    }
+    stop = after;
+  }
+  return text.slice(from, stop);
+}
+
+/** Moss's stripWikiLinks, text.replace(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g, "$1"), in one pass. */
+function unwrapWikiLinks(text: string): string {
+  // Where the next ] or |, and the next ], are at or after each place.
+  const stopAt = new Array<number>(text.length + 1).fill(text.length);
+  const bracketAt = new Array<number>(text.length + 1).fill(text.length);
+  for (let at = text.length - 1; at >= 0; at -= 1) {
+    stopAt[at] = text[at] === "]" || text[at] === "|" ? at : stopAt[at + 1]!;
+    bracketAt[at] = text[at] === "]" ? at : bracketAt[at + 1]!;
+  }
+  let out = "";
+  let at = 0;
+  while (at < text.length) {
+    if (text.startsWith("[[", at)) {
+      const nameEnd = stopAt[at + 2]!;
+      if (nameEnd > at + 2) {
+        let close = -1;
+        if (text.startsWith("]]", nameEnd)) close = nameEnd;
+        else if (text[nameEnd] === "|") {
+          const aliasEnd = bracketAt[nameEnd + 1]!;
+          if (aliasEnd > nameEnd + 1 && text.startsWith("]]", aliasEnd)) close = aliasEnd;
+        }
+        if (close !== -1) {
+          out += text.slice(at + 2, nameEnd);
+          at = close + 2;
+          continue;
+        }
+      }
+    }
+    out += text[at];
+    at += 1;
+  }
+  return out;
 }
 
 /** Moss's code blanking, /(```|~~~)[\s\S]*?\1/g replaced by spaces, in one pass: a fence with no close never closes later. */
@@ -645,7 +705,6 @@ export function createEditorHost(deps: EditorHostDeps) {
     const meta = join(directory, names.meta);
     const now = Math.floor(Date.now() / 1000);
     const title = mossTitle(await readFile(path, "utf8"), basename(directory));
-    if (title === null) return "changed";
     const id = uuid();
     const bytes = Buffer.from(JSON.stringify({ id, title, createdAt: now, updatedAt: now }, null, 2));
     const temp = join(directory, helpers.sidecarFileName(names.meta, uuid(), "tmp"));

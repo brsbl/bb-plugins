@@ -185,7 +185,9 @@ describe("setting up a note Moss has not seen", () => {
   it("works out a title quickly whatever the note holds", () => {
     const started = performance.now();
     // Long space runs, long headings and unclosed code fences make Moss's patterns slow.
-    expect(mossTitle("# a" + " ".repeat(1_000_000) + "b\n", "Plan")).toBeNull();
+    expect(mossTitle("# a" + " ".repeat(1_000_000) + "b\n", "Plan")).toBe("a b");
+    expect(mossTitle("# Plan" + " ".repeat(1_000_000) + "##\n", "Folder")).toBe("Plan");
+    expect(mossTitle("# " + "[[".repeat(500_000) + "\n", "Folder")).toBe("[[".repeat(500_000));
     expect(mossTitle("```x\n".repeat(100_000) + "~~~\n# Late\n", "Plan")).toBe("Late");
     expect(mossTitle("# " + "a ".repeat(2000) + "  ##\n", "Plan")).toBe("a ".repeat(2000).trim());
     expect(performance.now() - started).toBeLessThan(500);
@@ -194,8 +196,8 @@ describe("setting up a note Moss has not seen", () => {
   it("reads U+2028 and U+2029 as Moss does", () => {
     expect(mossTitle("# Plan\n\nPasted\u2028text\u2029here\n", "Folder")).toBe("Plan");
     expect(mossTitle("Intro\u2028# Plan\n", "Folder")).toBe("Plan");
-    // Moss reads on past the separator as space; bb leaves that to Moss.
-    expect(mossTitle("# \u2028Plan\n", "Folder")).toBeNull();
+    // Moss reads on past a separator right after the # as space.
+    expect(mossTitle("# \u2028Plan\n", "Folder")).toBe("Plan");
   });
 
   it("starts over when the note is rewritten or made private while bb sets it up", async () => {

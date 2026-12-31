@@ -1,6 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { chmod, lstat, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -23,6 +23,8 @@ interface FakeOptions {
   unknownErrno?: boolean;
   /** Break the pipe on the first request, as writing to a helper that just died does. */
   brokenPipe?: boolean;
+  /** Fail this many exchanges with an I/O error, as a full disk does. */
+  failSwaps?: number;
 }
 
 /** Plays the osascript helper over the same line-JSON protocol, renaming on this Linux volume. */
@@ -39,6 +41,10 @@ function fakeHelper(options: FakeOptions = {}) {
       return;
     }
     if (!(await exists(from)) || !(await exists(to))) throw failure("ENOENT");
+    if ((options.failSwaps ?? 0) > 0) {
+      options.failSwaps! -= 1;
+      throw failure("EIO");
+    }
     await rename(from, `${from}.swapping`);
     await rename(to, from);
     await rename(`${from}.swapping`, to);
@@ -114,12 +120,10 @@ it("supports a volume once a probe exchange works, and leaves nothing behind", a
 });
 
 it("probes a volume again when asked, after a probe failed", async () => {
-  const helper = fakeHelper();
+  // The first probe's exchange fails, as on a full disk.
+  const helper = fakeHelper({ failSwaps: 1 });
   const paths = macPathExchange({ spawn: helper.spawn, isMac: true });
-  // The folder cannot take the probe's scratch files, as when the disk is full.
-  await chmod(directory, 0o555);
   expect(await paths.supports(directory)).toBe(false);
-  await chmod(directory, 0o755);
   expect(await paths.supports(directory)).toBe(false);
   expect(await paths.supports(directory, true)).toBe(true);
   paths.dispose();
