@@ -1,0 +1,11 @@
+{
+  "sdkMajor": 0,
+  "sdkVersion": "0.6.343",
+  "artifactFormatVersion": 1,
+  "pluginId": "used-skills",
+  "pluginVersion": "0.1.0",
+  "builtWith": {
+    "bbVersion": "0.52.1",
+    "pluginSdkVersion": "0.6.343"
+  }
+}

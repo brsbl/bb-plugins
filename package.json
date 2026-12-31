@@ -1,0 +1,27 @@
+{
+  "name": "bb-plugin-used-skills",
+  "version": "0.1.0",
+  "description": "See which skills were loaded in a bb thread, and when.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": [
+    "assets",
+    "dist",
+    "docs",
+    "README.md"
+  ],
+  "engines": {
+    "bb": ">=0.52.1",
+    "bbPluginSdk": ">=0.6.335"
+  },
+  "bb": {
+    "name": "Skills Used",
+    "description": "See which skills were loaded in a bb thread, and when.",
+    "branding": {
+      "icon": "./assets/used-skills.svg"
+    },
+    "server": "./dist/install-server.mjs",
+    "app": "./dist/install-app.mjs",
+    "skills": []
+  }
+}
