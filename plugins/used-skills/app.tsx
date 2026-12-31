@@ -31,16 +31,16 @@ function Skill({ row, open, tight }: { row: Row; open: Open; tight: boolean }) {
   // bb draws the pill, so a skill looks the same here as in the composer, in any theme.
   const mention = { kind: "command", trigger: "/", name: row.name, source: "skill", origin: "user", label, argumentHint: null } as const;
   return (
-    <li className={"relative flex min-w-0 items-center gap-1.5 " + (tight ? "h-6.5" : "h-7")}>
+    <li className={"relative flex min-w-0 items-center gap-1.5 " + (tight ? "h-6" : "h-7")}>
       <button
         type="button"
         // Not `disabled`, which would drop the keyboard focus when the messages load again.
         aria-disabled={open.at === undefined}
         onClick={() => open.at?.(row.seq)}
         title={open.at === undefined ? open.why : "Show where " + row.name + " was loaded"}
-        className={describePromptMention(mention).className + " group min-w-0 cursor-pointer aria-disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"}
+        className={describePromptMention(mention).className + (tight ? " items-center py-0! pr-1.5! pl-0.75!" : "") + " group min-w-0 cursor-pointer aria-disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"}
       >
-        <PromptMentionIcon mention={mention} className="-ml-px size-4 shrink-0 self-center" />
+        <PromptMentionIcon mention={mention} className={tight ? "size-3.25 shrink-0" : "-ml-px size-4 shrink-0 self-center"} />
         <span className={"truncate" + (open.at === undefined ? "" : " group-hover:underline")}>{label}</span>
       </button>
       {row.times > 1 && <span className="shrink-0 text-2xs text-subtle-foreground">{row.times} times</span>}
