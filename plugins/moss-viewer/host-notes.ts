@@ -75,16 +75,18 @@ function isExternalMetadata(meta: object): boolean {
   return Reflect.get(meta, "systemNoteType") === "external" || Boolean(Reflect.get(meta, "externalFilePath"));
 }
 
-/** Whether a file lies where Moss keeps notes: ~/Moss/Notes outside External, or ~/Moss/Trash. */
-async function inWorkspace(file: string): Promise<boolean> {
+/** Where a file lies among Moss's notes: ~/Moss/Notes outside External, ~/Moss/Trash, or neither. */
+async function workspacePlace(file: string): Promise<"notes" | "trash" | null> {
   const notes = await canonicalNotesRoot();
-  if (isInside(join(notes, "External"), file)) return false;
-  return isInside(notes, file) || isInside(join(await canonicalWorkspaceRoot(), "Trash"), file);
+  if (isInside(join(notes, "External"), file)) return null;
+  if (isInside(notes, file)) return "notes";
+  return isInside(join(await canonicalWorkspaceRoot(), "Trash"), file) ? "trash" : null;
 }
 
-async function workspaceNote(file: string): Promise<{ noteId: string | null } | null> {
-  if (!(await inWorkspace(file))) return null;
-  const inNotes = isInside(await canonicalNotesRoot(), file);
+async function workspaceNote(file: string, known?: "notes" | "trash" | null): Promise<{ noteId: string | null } | null> {
+  const place = known === undefined ? await workspacePlace(file) : known;
+  if (place === null) return null;
+  const inNotes = place === "notes";
   const metadata = await readFile(join(dirname(file), "meta.json"), "utf8")
     .then((text) => JSON.parse(text) as unknown).catch(() => null);
   if (metadata && typeof metadata === "object") {
@@ -129,10 +131,11 @@ export async function readNote({ path }: { path: string }) {
     }
     throw error;
   }
-  if (!MARKDOWN.test(file.path) || !(await inWorkspace(file.path))) return { moss: false as const, path: file.path, missing: false };
+  const place = MARKDOWN.test(file.path) ? await workspacePlace(file.path) : null;
+  if (place === null) return { moss: false as const, path: file.path, missing: false };
   // Taken before anything is read, so a change during the read leaves the version behind and the viewer reads again.
   const version = await noteVersion(file.path);
-  const workspace = await workspaceNote(file.path);
+  const workspace = await workspaceNote(file.path, place);
   if (!workspace || !await canOpenInMoss()) return { moss: false as const, path: file.path, missing: false };
   if (file.size > MAX_NOTE_BYTES) throw new HostFileError("too_large", "This note is too large to preview.");
   return {

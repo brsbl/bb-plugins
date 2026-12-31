@@ -47,11 +47,11 @@ let paths: TestPaths;
 let watchers: FakeWatch[];
 let host: ReturnType<typeof createHost>;
 
-function createHost(count = 0) {
+function createHost(count = 0, workspaceRoot = () => realpath(join(home, "Moss"))) {
   const editor = createEditorHost({
     helpers,
     paths,
-    workspaceRoot: () => realpath(join(home, "Moss")),
+    workspaceRoot,
     uuid: () => uuid((count += 1)),
   });
   return experimental_createHostEntryHarness(
@@ -191,6 +191,28 @@ describe("setting up a note Moss has not seen", () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 
+  it("reads U+2028 and U+2029 as Moss does", () => {
+    expect(mossTitle("# Plan\n\nPasted\u2028text\u2029here\n", "Folder")).toBe("Plan");
+    expect(mossTitle("Intro\u2028# Plan\n", "Folder")).toBe("Plan");
+    // Moss reads on past the separator as space; bb leaves that to Moss.
+    expect(mossTitle("# \u2028Plan\n", "Folder")).toBeNull();
+  });
+
+  it("starts over when the note is rewritten or made private while bb sets it up", async () => {
+    const plan = await note("Notes/Plan", { meta: null, markdown: "# Old title\n" });
+    vi.mocked(writeNew).mockImplementationOnce(async (path, bytes, mode) => {
+      await writeFile(path, bytes, { mode });
+      // Same file, new heading and stricter permissions.
+      await writeFile(plan.path, "# New title\n");
+      await chmod(plan.path, 0o600);
+    });
+    expect(await setUp(plan.path)).toMatchObject({ kind: "ready", note: { editable: true } });
+    const written = JSON.parse(await text(join(plan.directory, "meta.json")));
+    expect(written.title).toBe("New title");
+    expect((await stat(join(plan.directory, "meta.json"))).mode & 0o777).toBe(0o600);
+    expect(await listing(plan.directory)).toEqual(["Plan.md", "meta.json"]);
+  });
+
   it("keeps the id Moss gave the note when Moss sets it up first", async () => {
     const plan = await note("Notes/Plan", { meta: null });
     const exclusive = paths.renameExclusive.bind(paths);
@@ -288,6 +310,8 @@ describe("setting up a note Moss has not seen", () => {
     const plan = await note("Notes/Plan", { meta: null });
     paths.supported = false;
     expect(await setUp(plan.path)).toEqual({ kind: "failed" });
+    // Setup asks for a fresh probe, so trying again does not get a failure the volume cached a moment ago.
+    expect(probes).toHaveBeenLastCalledWith(plan.directory, true);
     paths.supported = true;
     expect(await setUp(plan.path)).toMatchObject({ kind: "ready" });
   });
@@ -356,6 +380,35 @@ describe("setting up a note Moss has not seen", () => {
     expect(await text(join(invalid.directory, "meta.json"))).toBe("{");
     expect(await listing(inside.directory)).toEqual(["Exports", "Report.md"]);
     for (const { directory } of [exported, skipped, deep]) expect(await listing(directory)).toEqual([basename(directory) + ".md"]);
+  });
+});
+
+describe("the note index", () => {
+  it("shares scans between lookups that miss while one is under way", async () => {
+    let scans = 0;
+    let gate: Promise<void> = Promise.resolve();
+    const counted = createHost(200, async () => {
+      scans += 1;
+      await gate;
+      return realpath(join(home, "Moss"));
+    });
+    const missing = (n: number) => `00000000-0000-4000-8000-${String(900 + n).padStart(12, "0")}`;
+    // A first miss warms the index: one scan for the stale index and one for the miss.
+    await counted.experimental_call("editorRead", { noteId: missing(0) });
+    expect(scans).toBe(2);
+    // Misses arrive one after another while a scan is under way.
+    let open: () => void = () => undefined;
+    gate = new Promise((resolve) => { open = resolve; });
+    const reads = [];
+    for (let n = 1; n <= 6; n += 1) {
+      reads.push(counted.experimental_call("editorRead", { noteId: missing(n) }));
+      await settle();
+    }
+    open();
+    await Promise.all(reads);
+    await counted.experimental_dispose();
+    // The scan under way, and one more after it for every miss it may not have seen.
+    expect(scans).toBe(4);
   });
 });
 

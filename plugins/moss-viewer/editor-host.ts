@@ -72,6 +72,8 @@ export type SetUpResult = { kind: "ready"; note: HostNote } | { kind: "ineligibl
 const MOSS_MAX_FOLDER_DEPTH = 10;
 const MOSS_SKIPPED_FOLDERS = new Set(["node_modules", "__pycache__", "bower_components"]);
 const MARKDOWN_EXTENSIONS = new Set([".md", ".markdown"]);
+/** How many times setup starts over when the note is written to while bb sets it up. */
+const SETUP_ATTEMPTS = 3;
 
 /** The longest heading line whose title bb works out; Moss's patterns take time growing with its square. */
 const MAX_TITLE_LINE = 4096;
@@ -86,14 +88,16 @@ const MAX_TITLE_LINE = 4096;
  */
 export function mossTitle(markdown: string, folderName: string): string | null {
   const body = markdown.replace(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/, "");
-  if (/[\u2028\u2029]/.test(body)) return null;
   const text = blankCode(body);
-  const breaks = /\r\n|\r|\n/g;
+  // Moss's patterns read U+2028 and U+2029 as line ends too.
+  const breaks = /\r\n|\r|\n|\u2028|\u2029/g;
   for (let start = 0; start < text.length;) {
     breaks.lastIndex = start;
     const end = breaks.exec(text)?.index ?? text.length;
     if (text.startsWith("#", start) && /^#(?!#)[^\S\r\n]/.test(text.slice(start, start + 2))) {
       if (end - start > MAX_TITLE_LINE) return null;
+      // Only spaces after the # and then U+2028 or U+2029: Moss's pattern reads on past it, as space.
+      if (/^#[^\S\r\n]*$/.test(text.slice(start, end)) && /[\u2028\u2029]/.test(text[end] ?? "")) return null;
       const match = text.slice(start, end).match(/^#(?!#)[^\S\r\n]+(.*?)(?:[^\S\r\n]+#+)?[^\S\r\n]*$/);
       const raw = (match?.[1] ?? "").trim();
       if (raw.length === 0) return folderName;
@@ -179,6 +183,7 @@ export function createEditorHost(deps: EditorHostDeps) {
 
   // Scans run one at a time and are shared: a caller that needs one started after some point waits for that.
   let scans = 0;
+  let started = 0;
   let scanning: { number: number; done: Promise<void> } | null = null;
   let applied = 0;
   function scan(after = -1): Promise<void> {
@@ -197,6 +202,7 @@ export function createEditorHost(deps: EditorHostDeps) {
   }
 
   async function index(number: number): Promise<void> {
+    started = number;
     const root = join(await deps.workspaceRoot(), names.notesRoot);
     const next = new Map<string, string[]>();
     const queue = [root];
@@ -232,7 +238,8 @@ export function createEditorHost(deps: EditorHostDeps) {
   async function lookup(noteId: string): Promise<Lookup> {
     const key = helpers.noteIdKey(noteId);
     if (Date.now() - scannedAt > INDEX_TTL_MS) await scan();
-    const missed = scans;
+    // A scan queued but not yet begun will see the folder; one already under way may not.
+    const missed = started;
     const found = await verified(key);
     if (found.kind !== "notFound") return found;
     // A scan that began before the miss may not have seen the folder.
@@ -618,10 +625,12 @@ export function createEditorHost(deps: EditorHostDeps) {
   }
 
   /** Whether the file is still the one `adoptable` found, in a folder Moss would still adopt; `meta` once another writer set it up. */
-  async function still(path: string, selected: Stats): Promise<"same" | "meta" | "changed"> {
+  async function still(path: string, selected: Stats): Promise<"same" | "meta" | "changed" | "edited"> {
     const now = await adoptable(path);
     if (now === "meta") return "meta";
-    return typeof now === "object" && now.dev === selected.dev && now.ino === selected.ino ? "same" : "changed";
+    if (typeof now !== "object" || now.dev !== selected.dev || now.ino !== selected.ino) return "changed";
+    // The same file written or its permissions changed: the title or the mode setup took from it may be stale.
+    return now.size === selected.size && now.mtimeMs === selected.mtimeMs && now.ctimeMs === selected.ctimeMs && now.mode === selected.mode ? "same" : "edited";
   }
 
   /**
@@ -631,7 +640,7 @@ export function createEditorHost(deps: EditorHostDeps) {
    * that id. The file appears whole, by an exclusive rename, since Moss deletes an empty meta.json it reads mid-write.
    * The Markdown is not touched. Answers the id when this write is the one that landed.
    */
-  async function setUp(path: string, selected: Stats): Promise<string | "changed" | null> {
+  async function setUp(path: string, selected: Stats): Promise<string | "changed" | "edited" | null> {
     const directory = dirname(path);
     const meta = join(directory, names.meta);
     const now = Math.floor(Date.now() / 1000);
@@ -651,7 +660,7 @@ export function createEditorHost(deps: EditorHostDeps) {
       // The folder may have changed while the file was written: an agent grouping notes in it, or moving its Markdown.
       const now = await still(path, selected);
       if (now === "meta") return null;
-      if (now === "changed") return "changed";
+      if (now !== "same") return now;
       await paths.renameExclusive(temp, meta);
       await syncPath(directory);
       return id;
@@ -672,16 +681,22 @@ export function createEditorHost(deps: EditorHostDeps) {
     const file = (await canonicalFile(path)).path;
     const directory = dirname(file);
     const outcome = await exclusive(`setup:${directory}`, async () => {
-      const selected = await adoptable(file);
-      if (selected === "meta") return (await noteVersion(file)) === version ? ("ineligible" as const) : ("reread" as const);
-      if (selected === "no") return "ineligible" as const;
-      // The volume check writes scratch files, so it runs only for a note bb would set up, and the folder is checked again after it.
-      if (!(await paths.supports(directory))) return "failed" as const;
-      const now = await still(file, selected);
-      if (now === "meta") return "reread" as const;
-      if (now === "changed") return "ineligible" as const;
-      const landed = await setUp(file, selected);
-      return landed === "changed" ? ("ineligible" as const) : { landed };
+      // A note being written to as bb sets it up is tried again from its new state, a few times.
+      for (let attempt = 0; attempt < SETUP_ATTEMPTS; attempt += 1) {
+        const selected = await adoptable(file);
+        if (selected === "meta") return (await noteVersion(file)) === version ? ("ineligible" as const) : ("reread" as const);
+        if (selected === "no") return "ineligible" as const;
+        // The volume check writes scratch files, so it runs only for a note bb would set up, and the folder is checked again after it.
+        if (!(await paths.supports(directory, true))) return "failed" as const;
+        const now = await still(file, selected);
+        if (now === "meta") return "reread" as const;
+        if (now === "changed") return "ineligible" as const;
+        if (now === "edited") continue;
+        const landed = await setUp(file, selected);
+        if (landed === "changed") return "ineligible" as const;
+        if (landed !== "edited") return { landed };
+      }
+      return "failed" as const;
     }).catch((error: unknown) => {
       console.warn("[moss-editor] could not set up a note for editing:", errorCode(error) ?? "error");
       return "failed" as const;

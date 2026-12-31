@@ -1,6 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { lstat, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -110,6 +110,18 @@ it("supports a volume once a probe exchange works, and leaves nothing behind", a
   expect(await paths.supports(directory)).toBe(true);
   expect(helper.lines).toHaveLength(1);
   expect(await readdir(directory)).toEqual([]);
+  paths.dispose();
+});
+
+it("probes a volume again when asked, after a probe failed", async () => {
+  const helper = fakeHelper();
+  const paths = macPathExchange({ spawn: helper.spawn, isMac: true });
+  // The folder cannot take the probe's scratch files, as when the disk is full.
+  await chmod(directory, 0o555);
+  expect(await paths.supports(directory)).toBe(false);
+  await chmod(directory, 0o755);
+  expect(await paths.supports(directory)).toBe(false);
+  expect(await paths.supports(directory, true)).toBe(true);
   paths.dispose();
 });
 

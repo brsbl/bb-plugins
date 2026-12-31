@@ -12,7 +12,8 @@ export interface PathExchange {
   /** Renames `from` to `to`, failing with EEXIST when `to` exists. Used for the folder rename. */
   renameExclusive(from: string, to: string): Promise<void>;
   /** Whether the volume holding `directory` can do both. Notes anywhere else stay read-only. */
-  supports(directory: string): Promise<boolean>;
+  /** `retry` probes again a volume that failed a probe a moment ago, as setting up a note does when asked to try again. */
+  supports(directory: string, retry?: boolean): Promise<boolean>;
 }
 
 /** One note folder's files as read under the note's lock. */

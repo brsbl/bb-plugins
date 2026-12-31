@@ -205,12 +205,12 @@ export function macPathExchange({ spawn = spawnProcess as SpawnHelper, isMac = p
     exchange: (first: string, second: string) => call("swap", first, second),
     renameExclusive: (from: string, to: string) => call("excl", from, to),
 
-    async supports(directory: string): Promise<boolean> {
+    async supports(directory: string, retry = false): Promise<boolean> {
       if (!isMac) return false;
       const { dev } = await stat(directory);
       const known = volumes.get(dev);
       if (known instanceof Promise) return known;
-      if (known && (known.supported || Date.now() - known.at < UNSUPPORTED_RETRY_MS)) return known.supported;
+      if (known && (known.supported || (!retry && Date.now() - known.at < UNSUPPORTED_RETRY_MS))) return known.supported;
       const probing = probe(directory);
       volumes.set(dev, probing);
       const supported = await probing;

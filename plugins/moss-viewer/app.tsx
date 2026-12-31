@@ -1030,7 +1030,7 @@ function MossDesktop() {
           openOriginalLink(link.anchor);
           return;
         }
-        const resolved = { ...initial, path: note.path, hostId: note.hostId };
+        const resolved = { ...initial, path: note.path, hostId: note.hostId, stayOnHost: true };
         // Use this read to open the window. Reopening it from Start reads the current file.
         let first: MossNote | null = note;
         const load = async () => {
