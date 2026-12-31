@@ -30,7 +30,6 @@ const pluginBbEngineOverrides = new Map([
   ["file-pins", ">=0.43.4"],
   ["improve-prompt", ">=0.40.0"],
   ["moss-viewer", ">=0.43.4"],
-  ["open-in-moss", ">=0.43.4"],
   ["prism-frame", ">=0.46.0"],
   ["server-switcher", ">=0.46.0"],
   ["used-skills", ">=0.52.1"],
