@@ -1,3 +1,7 @@
+/** Pane properties the veil's thread glass and header read: bb's room for the context card, and where the card itself starts. */
+const PANE_PROPERTIES = ["--ambient-thread-inset-end", "--ambient-context-card-reserve"] as const;
+type PaneStyle = Partial<Record<(typeof PANE_PROPERTIES)[number], string>>;
+
 /** Hide scrolling content behind composers without painting over Ambient's glass. */
 export function mountScrollClip(): () => void {
   const root = document.getElementById("root");
@@ -5,15 +9,14 @@ export function mountScrollClip(): () => void {
 
   const clipped = new Set<HTMLElement>();
   const observed = new Set<Element>();
-  let insetPanes = new Set<HTMLElement>();
-  const insetProperty = "--ambient-thread-inset-end";
+  let paneStyles = new Map<HTMLElement, PaneStyle>();
   let frame = 0;
 
   const measure = () => {
     frame = 0;
     const nextClipped = new Set<HTMLElement>();
     const nextObserved = new Set<Element>();
-    const nextInsetPanes = new Set<HTMLElement>();
+    const nextPaneStyles = new Map<HTMLElement, PaneStyle>();
     const clip = (content: HTMLElement, edge: Element, viewport: Element) => {
       const bounds = content.getBoundingClientRect();
       const bottom = Math.min(bounds.height, Math.max(0, bounds.bottom - edge.getBoundingClientRect().top));
@@ -38,10 +41,19 @@ export function mountScrollClip(): () => void {
       nextObserved.add(container);
       const inset = container.style.paddingInlineEnd;
       const pane = footer.closest<HTMLElement>("[data-split-pane-id]") ?? footer.closest<HTMLElement>("[data-thread-window]");
-      if (pane && inset) {
-        if (pane.style.getPropertyValue(insetProperty) !== inset) pane.style.setProperty(insetProperty, inset);
-        nextInsetPanes.add(pane);
+      if (!pane) continue;
+      const style: PaneStyle = {};
+      if (inset) style["--ambient-thread-inset-end"] = inset;
+      // The pinned card floats over the pane's end; the glass stops one gap before it. Unpinned, bb keeps it hidden.
+      const card = footer
+        .closest("[data-thread-window]")
+        ?.querySelector<HTMLElement>("[data-scroll-overlay] > [data-thread-context-card]:not([hidden])");
+      if (card) {
+        const start = Math.ceil(pane.getBoundingClientRect().right - card.getBoundingClientRect().left);
+        style["--ambient-context-card-reserve"] = `calc(${start}px + var(--ambient-gap))`;
+        nextObserved.add(card);
       }
+      nextPaneStyles.set(pane, style);
     }
     for (const home of root.querySelectorAll("[data-testid=root-compose-compact-home]")) {
       const composer = home.querySelector("[data-testid=root-compose-compact-composer]");
@@ -53,10 +65,11 @@ export function mountScrollClip(): () => void {
         if (child instanceof HTMLElement) clip(child, composer, viewport);
       }
     }
-    for (const pane of insetPanes) {
-      if (!nextInsetPanes.has(pane)) pane.style.removeProperty(insetProperty);
+    for (const [pane, style] of nextPaneStyles) applyPaneStyle(pane, style);
+    for (const pane of paneStyles.keys()) {
+      if (!nextPaneStyles.has(pane)) applyPaneStyle(pane, {});
     }
-    insetPanes = nextInsetPanes;
+    paneStyles = nextPaneStyles;
     for (const element of clipped) {
       if (!nextClipped.has(element)) clear(element);
     }
@@ -71,6 +84,14 @@ export function mountScrollClip(): () => void {
     observed.clear();
     for (const element of nextObserved) observed.add(element);
   };
+  const applyPaneStyle = (pane: HTMLElement, style: PaneStyle) => {
+    for (const property of PANE_PROPERTIES) {
+      const value = style[property] ?? "";
+      if (pane.style.getPropertyValue(property) === value) continue;
+      if (value) pane.style.setProperty(property, value);
+      else pane.style.removeProperty(property);
+    }
+  };
   const clear = (element: HTMLElement) => {
     element.style.removeProperty("--ambient-scroll-clip-bottom");
     element.removeAttribute("data-ambient-scroll-clip");
@@ -80,7 +101,8 @@ export function mountScrollClip(): () => void {
   };
   const resize = new ResizeObserver(schedule);
   const mutations = new MutationObserver(schedule);
-  mutations.observe(root, { childList: true, subtree: true });
+  // Pinning or unpinning the context card only flips its hidden attribute.
+  mutations.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
   document.addEventListener("scroll", schedule, true);
   window.addEventListener("resize", schedule);
   measure();
@@ -88,7 +110,7 @@ export function mountScrollClip(): () => void {
   return () => {
     cancelAnimationFrame(frame);
     resize.disconnect();
-    for (const pane of insetPanes) pane.style.removeProperty(insetProperty);
+    for (const pane of paneStyles.keys()) applyPaneStyle(pane, {});
     mutations.disconnect();
     document.removeEventListener("scroll", schedule, true);
     window.removeEventListener("resize", schedule);
