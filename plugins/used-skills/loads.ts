@@ -1,68 +1,7 @@
-import type { Load } from "./contract";
+import { z } from "zod";
+import { loadSchema, type Load } from "./contract";
 
-export const TYPES = ["item/completed", "client/turn/requested"] as const;
-
-/** An installed skill: directly in an agent's own skills folder, or in the copy that bb gives an agent. */
-const INSTALLED = /^(?:~|\/|\$\{?\w+\}?\/).*?(?:\/\.[\w-]+|\/global-skills\/\w+|\$\{?CODEX_HOME\}?)\/skills\/(?:\.system\/)?([\w.-]+)\/SKILL\.md$/;
-/** Agents peek at the first lines of a skill for other reasons, so only a long read counts. */
-const WHOLE_FILE = 100;
-
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-}
-
-function fromPath(path: unknown): string[] {
-  if (typeof path !== "string") return [];
-  const braces = /^(.*)\{([^{}]+,[^{}]+)\}(.*)$/.exec(path);
-  if (braces !== null) return braces[2]!.split(",").flatMap((part) => fromPath(braces[1] + part + braces[3]));
-  const name = INSTALLED.exec(path)?.[1];
-  return name === undefined ? [] : [name];
-}
-
-/** Skills that a shell command prints in full. Searching, editing and counting one don't load it. */
-export function skillsInCommand(command: string): string[] {
-  const script = /^\S*sh\s+-\w*c\s+(["'])([\s\S]*)\1$/.exec(command.trim())?.[2] ?? command;
-  return script.split(/&&|\|\||;|\n/).flatMap((step) => {
-    const plain = step.replace(/2>\s*(?:\/dev\/null|&1)/g, "").trim();
-    if (/[|<>]/.test(plain)) return [];
-    const read = /^(?:cat|sed\s+-n\s+["']?1,(\d+|\$)p["']?)\s+(.+)$/.exec(plain);
-    if (read === null || (read[1] !== undefined && read[1] !== "$" && Number(read[1]) < WHOLE_FILE)) return [];
-    return read[2]!.split(/\s+/).flatMap((path) => fromPath(path.replace(/["']/g, "")));
-  });
-}
-
-/** Names can come with the plugin that a skill is from, as in "plugin:skill". */
-const bare = (name: string) => name.slice(name.lastIndexOf(":") + 1);
-
-/** Skills that the person started with a slash command, anywhere in their message. */
-function skillsInMessage(value: unknown): string[] {
-  if (Array.isArray(value)) return value.flatMap(skillsInMessage);
-  if (typeof value !== "object" || value === null) return [];
-  const part = value as Record<string, unknown>;
-  if (part.kind === "command" && part.source === "skill" && typeof part.name === "string") return [bare(part.name)];
-  return Object.values(part).flatMap(skillsInMessage);
-}
-
-function skillsInItem(item: Record<string, unknown>): string[] {
-  if (item.status !== "completed") return [];
-  if (item.type === "commandExecution") {
-    return typeof item.command === "string" && !item.exitCode ? skillsInCommand(item.command) : [];
-  }
-  if (item.type !== "toolCall" || typeof item.tool !== "string") return [];
-  const input = record(item.arguments);
-  switch (item.tool.toLowerCase()) {
-    case "skill": {
-      const name = input.skill ?? input.name;
-      // Without a name it lists skills, and with a file it reads one more file of a skill.
-      const more = input.file !== undefined && input.file !== "SKILL.md";
-      return typeof name === "string" && !more ? [bare(name)] : [];
-    }
-    case "read":
-      return fromPath(input.file_path ?? input.path);
-    default:
-      return [];
-  }
-}
+export const TYPES = ["item/completed", "client/turn/requested", "turn/input/accepted", "system/operation"] as const;
 
 export interface HistoryRow {
   seq: number;
@@ -71,45 +10,124 @@ export interface HistoryRow {
   data: unknown;
 }
 
-export function loadsIn({ seq, type, createdAt, data }: HistoryRow): Load[] {
-  const names = type === "item/completed" ? skillsInItem(record(record(data).item)) : type === "client/turn/requested" ? skillsInMessage(data) : [];
-  return [...new Set(names)].map((name) => ({ seq, name, at: createdAt }));
+/** What a thread's history says about loads. Only `settle` turns it into the loads that happened. */
+export const factSchema = z.union([
+  /** With a request, the load only counts once the agent accepted that message. */
+  loadSchema.extend({ request: z.string().optional() }),
+  z.object({ seq: z.number(), accepted: z.string() }),
+  /** Editing a message removes everything from there on. */
+  z.object({ seq: z.number(), erasedFrom: z.number() }),
+]);
+export type Fact = z.infer<typeof factSchema>;
+type LoadFact = Load & { request?: string };
+
+/** A person can have messages waiting, but an old one that was never accepted won't be. */
+const WAITING = 50;
+
+/**
+ * The folders that agents install skills in, and the copy that bb gives an agent.
+ * One pair of braces can name several skills.
+ */
+const INSTALLED =
+  /^(?:(?:~|\$HOME|\/[^{}*?$]*)?\/(?:\.(?:bb|codex|agents|claude)|global-skills\/\w+)|\$\{?CODEX_HOME\}?)\/skills\/(?:\.system\/)?(?:([\w.-]+)|\{([\w.,-]+)\})\/SKILL\.md$/;
+const PATH_LENGTH = 1000;
+/** Agents peek at the first lines of a skill for other reasons, so only a long read counts. */
+const WHOLE_FILE = 100;
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 }
 
-export interface Row {
-  key: string;
-  name: string;
-  at: number;
-  times: number;
+function skillsAt(path: string): string[] {
+  const match = path.length > PATH_LENGTH ? null : INSTALLED.exec(path);
+  return match === null ? [] : (match[1] ?? match[2]!).split(",").filter(Boolean);
 }
 
-export interface Day {
-  at: number;
-  rows: Row[];
+/**
+ * Skills that a shell command printed in full. The command can say that it reads a skill and then
+ * not do it, so the output has to have the skill's name too, as a skill starts with it.
+ */
+export function skillsInCommand(command: string, output: string): string[] {
+  const script = /^\S*sh\s+-\w*c\s+(["'])([\s\S]*)\1$/.exec(command.trim())?.[2] ?? command;
+  if (!script.includes("/SKILL.md")) return [];
+  const printed = new Set(Array.from(output.matchAll(/^name:[ \t]*["']?([\w.:-]+)/gm), ([, name]) => name));
+  return script
+    .split(/&&|\|\||;|\n/)
+    .flatMap((step) => {
+      const plain = step.replace(/2>\s*(?:\/dev\/null|&1)/g, "").trim();
+      if (/[|<>]/.test(plain)) return [];
+      const read = /^(?:cat|sed\s+-n\s+["']?1,(\d+|\$)p["']?)\s+(.+)$/.exec(plain);
+      if (read === null || (read[1] !== undefined && read[1] !== "$" && Number(read[1]) < WHOLE_FILE)) return [];
+      return read[2]!.split(/\s+/).flatMap((path) => skillsAt(path.replace(/["']/g, "")));
+    })
+    .filter((name) => printed.has(name));
 }
 
-/** Days in order, each with its skills. The same skill again right after itself is one row. */
-export function daysOf(loads: readonly Load[]): Day[] {
-  const days: Day[] = [];
-  for (const { seq, name, at } of loads) {
-    let day = days.at(-1);
-    if (day === undefined || !sameDay(day.at, at)) days.push((day = { at, rows: [] }));
-    const last = day.rows.at(-1);
-    if (last?.name === name) last.times += 1;
-    else day.rows.push({ key: seq + " " + name, name, at, times: 1 });
+/** bb adds this prefix to the skills it gives Claude, so it says nothing about the skill. */
+const named = (name: string) => name.trim().replace(/^bb-global-skills:/, "");
+
+/** Skills that the person picked with a slash command, where the agent gets the skill with the message. */
+function skillsInMessage(input: unknown, provider: string): string[] {
+  const picked: { name: string; leads: boolean }[] = [];
+  for (const [index, value] of (Array.isArray(input) ? input : []).entries()) {
+    const { type, text, mentions } = record(value);
+    if (type !== "text" || typeof text !== "string" || !Array.isArray(mentions)) continue;
+    for (const mention of mentions) {
+      const { start, end, resource } = record(mention);
+      const { kind, source, trigger, name } = record(resource);
+      if (kind !== "command" || source !== "skill" || typeof name !== "string") continue;
+      if (typeof start !== "number" || typeof end !== "number" || text.slice(start, end) !== String(trigger) + name) continue;
+      picked.push({ name: named(name), leads: index === 0 && text.slice(0, start).trim() === "" });
+    }
   }
-  return days;
+  const names = [...new Set(picked.map(({ name }) => name))];
+  if (provider === "codex") return names;
+  // Claude opens a skill that starts the message. It reads any other mention as text, and so does bb's own agent.
+  return provider === "claude-code" && picked.length === 1 && picked[0]!.leads ? names : [];
 }
 
-export function sameDay(left: number, right: number): boolean {
-  return new Date(left).toDateString() === new Date(right).toDateString();
+function skillsInItem(item: Record<string, unknown>): string[] {
+  if (item.status !== "completed") return [];
+  if (item.type === "commandExecution") {
+    const { command, aggregatedOutput: output, exitCode } = item;
+    return typeof command === "string" && typeof output === "string" && !exitCode ? skillsInCommand(command, output) : [];
+  }
+  // A tool from an MCP server can have the same name.
+  if (item.type !== "toolCall" || item.server !== undefined || (item.tool !== "Skill" && item.tool !== "skill")) return [];
+  const { skill, name = skill, file = "SKILL.md" } = record(item.arguments);
+  // Without a name it lists skills, and with a file it reads one more file of a skill.
+  return typeof name === "string" && file === "SKILL.md" ? [named(name)] : [];
 }
 
-export function dayLabel(at: number, now: number): string {
-  if (sameDay(at, now)) return "Today";
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  if (sameDay(at, yesterday.getTime())) return "Yesterday";
-  const year = new Date(at).getFullYear() === new Date(now).getFullYear() ? undefined : "numeric";
-  return new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric", year });
+export function factsIn({ seq, type, createdAt: at, data }: HistoryRow, provider: string): Fact[] {
+  const event = record(data);
+  switch (type) {
+    case "item/completed":
+      return skillsInItem(record(event.item)).map((name) => ({ seq, name, at }));
+    case "client/turn/requested": {
+      const request = event.requestId;
+      return typeof request === "string" ? skillsInMessage(event.input, provider).map((name) => ({ seq, name, at, request })) : [];
+    }
+    case "turn/input/accepted":
+      return typeof event.clientRequestId === "string" ? [{ seq, accepted: event.clientRequestId }] : [];
+    case "system/operation": {
+      const from = record(event.metadata).cutoffSequence;
+      return event.operation === "edit_message" && typeof from === "number" ? [{ seq, erasedFrom: from }] : [];
+    }
+    default:
+      return [];
+  }
+}
+
+/** The loads that happened, oldest first, with the ones that still wait for the agent to accept a message. */
+export function settle(facts: readonly Fact[]): LoadFact[] {
+  const erased = facts.filter((fact) => "erasedFrom" in fact);
+  const accepted = new Set(facts.flatMap((fact) => ("accepted" in fact ? [fact.accepted] : [])));
+  const loads = facts
+    .filter((fact): fact is LoadFact => "name" in fact)
+    .filter(({ seq }) => !erased.some((edit) => edit.erasedFrom <= seq && seq < edit.seq))
+    .map(({ request, ...load }): LoadFact => (request === undefined || accepted.has(request) ? load : { ...load, request }))
+    .sort((left, right) => left.seq - right.seq);
+  const waiting = new Set(loads.filter(({ request }) => request !== undefined).slice(-WAITING));
+  return loads.filter((load) => load.request === undefined || waiting.has(load));
 }

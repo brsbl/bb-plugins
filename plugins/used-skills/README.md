@@ -20,7 +20,7 @@ The timeline is in the thread's Info tab, and in the thread context card at the 
 - **Repeats:** a skill loaded again right after itself is one row, with how many times.
 - **Each thread has its own:** a skill loaded in a child thread is in that thread's timeline.
 
-A skill in the timeline was loaded. It doesn't show that the agent followed every step in it. Codex loads a skill by printing its file, so a skill that it reads in an unusual way can be missing.
+A skill in the timeline was loaded. It doesn't show that the agent followed every step in it. If it can't tell that a skill was loaded, the skill isn't listed: for example, when Claude Code or bb's own agent opens a skill's file instead of loading the skill, or when Codex prints only part of one.
 
 ## Develop
 

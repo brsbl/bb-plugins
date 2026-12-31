@@ -1,13 +1,16 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ThreadsView } from "@get-bb/plugin";
 import { definePlugin, useObserve, useService } from "@get-bb/plugin/app";
 import { InfoSection, THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin/experimental-ui";
 import { UsedSkills } from "./contract";
-import { dayLabel, daysOf, type Day, type Row } from "./loads";
+import { dayLabel, dayStart, daysOf, shortName, type Day, type Row } from "./days";
+
+type History = "reading" | "read" | "failed";
 
 const TITLE = "Used skills";
 const LATEST = 8;
-const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const PARTIAL = { reading: "Reading earlier history…", failed: "Some of the history can't be read right now" };
 
 /** The latest rows, still under their days. */
 function latest(days: readonly Day[], count: number): Day[] {
@@ -27,23 +30,41 @@ function Skill({ row, first, last }: { row: Row; first: boolean; last: boolean }
         <span aria-hidden className={"absolute left-[3px] w-px bg-border " + (first ? "top-1/2" : "top-0") + " " + (last ? "bottom-1/2" : "bottom-0")} />
       )}
       <span aria-hidden className="absolute left-0 size-[7px] rounded-full bg-muted-foreground" />
-      <span className="truncate text-sm font-medium" title={row.name}>{row.name}</span>
+      <span className="truncate text-sm font-medium" title={row.name}>{shortName(row.name)}</span>
       {row.times > 1 && <span className="shrink-0 text-2xs font-light text-muted-foreground">{row.times} times</span>}
       <time dateTime={new Date(row.at).toISOString()} className="ml-auto shrink-0 text-2xs font-light text-muted-foreground tabular-nums">
-        {time(row.at)}
+        {time.format(row.at)}
       </time>
     </li>
   );
 }
 
-function Timeline({ days }: { days: readonly Day[] }) {
+/** The current day. A thread can stay open past midnight, or while the computer sleeps. */
+function useToday(): number {
+  const [today, setToday] = useState(() => dayStart(Date.now()));
+  useEffect(() => {
+    const check = () => setToday(dayStart(Date.now()));
+    const timer = setTimeout(check, dayStart(Date.now(), 1) - Date.now() + 1000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [today]);
+  return today;
+}
+
+const Note = ({ children }: { children: string }) => <p className="m-0 text-xs leading-6 text-muted-foreground">{children}</p>;
+
+function Timeline({ days, history }: { days: readonly Day[]; history: History }) {
   const [all, setAll] = useState(false);
   const earlier = days.reduce((count, { rows }) => count + rows.length, 0) - LATEST;
   // One hidden row would take the space of the button that shows it.
   const shown = all || earlier < 2 ? days : latest(days, LATEST);
-  const now = Date.now();
+  const today = useToday();
   return (
     <div className="flex flex-col gap-3 px-2 text-foreground">
+      {history !== "read" && <Note>{PARTIAL[history]}</Note>}
       {earlier >= 2 && (
         <button
           type="button"
@@ -55,8 +76,8 @@ function Timeline({ days }: { days: readonly Day[] }) {
         </button>
       )}
       {shown.map(({ at, rows }) => (
-        <section key={rows[0]!.key} aria-label={dayLabel(at, now)}>
-          <h4 className="m-0 text-xs leading-6 font-normal text-foreground">{dayLabel(at, now)}</h4>
+        <section key={rows[0]!.key} aria-label={dayLabel(at, today)}>
+          <h4 className="m-0 text-xs leading-6 font-normal text-foreground">{dayLabel(at, today)}</h4>
           <ol className="m-0 list-none p-0">
             {rows.map((row, index) => (
               <Skill key={row.key} row={row} first={index === 0} last={index === rows.length - 1} />
@@ -68,38 +89,35 @@ function Timeline({ days }: { days: readonly Day[] }) {
   );
 }
 
-function useDays(threadId: string) {
+function useHistory(threadId: string): { days: readonly Day[]; history: History } {
   const { data, status } = useObserve(useService(UsedSkills).loads(threadId));
-  return { days: data === undefined ? null : daysOf(data.loads), complete: data?.complete ?? false, failed: status === "error" };
+  const loads = data?.loads;
+  const days = useMemo(() => daysOf(loads ?? []), [loads]);
+  return { days, history: status === "error" ? "failed" : (data?.history ?? "reading") };
 }
 
 /** The card is only for what there is to see, like bb's own sections in it. */
-export function CardSection({ threadId }: { threadId: string }) {
-  const { days } = useDays(threadId);
-  if (days === null || days.length === 0) return null;
+function CardSection({ threadId }: { threadId: string }) {
+  const { days, history } = useHistory(threadId);
+  if (days.length === 0) return null;
   return (
     <InfoSection label={TITLE}>
-      <Timeline key={threadId} days={days} />
+      <Timeline key={threadId} days={days} history={history} />
     </InfoSection>
   );
 }
 
 /** The Info tab also says when there is nothing, because that answers the question too. */
-export function InfoTabSection({ threadId }: { threadId: string }) {
-  const { days, complete, failed } = useDays(threadId);
-  const note = (text: string) => <p className="m-0 text-xs leading-6 text-muted-foreground">{text}</p>;
+function InfoTabSection({ threadId }: { threadId: string }) {
+  const { days, history } = useHistory(threadId);
   return (
     <InfoSection label={TITLE}>
-      {days !== null && days.length > 0 ? (
+      {days.length > 0 ? (
         <div className="-mx-2">
-          <Timeline key={threadId} days={days} />
+          <Timeline key={threadId} days={days} history={history} />
         </div>
-      ) : failed && days === null ? (
-        note("The thread's history can't be read right now.")
-      ) : complete ? (
-        note("None yet")
       ) : (
-        note("Looking…")
+        <Note>{{ read: "None yet", reading: "Looking…", failed: "The thread's history can't be read right now" }[history]}</Note>
       )}
     </InfoSection>
   );

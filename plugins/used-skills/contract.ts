@@ -16,8 +16,8 @@ export const UsedSkills = defineService("used-skills", {
     id: z.string().min(1).max(200),
     output: z.object({
       loads: z.array(loadSchema),
-      /** False while older history is still being read. */
-      complete: z.boolean(),
+      /** Whether all of the history has been read, or why some of it is missing. */
+      history: z.enum(["reading", "read", "failed"]),
     }),
   }),
 });

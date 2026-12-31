@@ -1,22 +1,30 @@
 // @vitest-environment jsdom
 import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
 import { fakeService } from "@get-bb/plugin/testing";
-import { cleanup, fireEvent } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { act, cleanup, fireEvent } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import app from "./app";
 import { UsedSkills, type Load } from "./contract";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const at = (day: number, hour: number) => {
   const date = new Date();
   date.setDate(date.getDate() + day);
   return date.setHours(hour, 0, 0, 0);
 };
-const show = async (loads: Load[], complete = true) => {
+type History = "reading" | "read" | "failed";
+type Place = "threadInfoSections" | "threadContextItems";
+const show = async (loads: Load[], history: History = "read", place: Place = "threadInfoSections") => {
   const loaded = await loadPluginApp(app);
-  return renderSlot(loaded.threadInfoSections[0]!, { threadId: "one", projectId: "p", environment: null }, {
-    services: [fakeService(UsedSkills, { loads: async () => ({ loads, complete }) } as never)],
+  const slot = loaded.threadInfoSections[0]!;
+  // The test host only sets up whole registrations, so the card is drawn in the place of the Info section.
+  if (place === "threadContextItems") slot.component = loaded.threadContextItems[0]!.card!.component as never;
+  return renderSlot(slot as never, { threadId: "one", projectId: "p", environment: null } as never, {
+    services: [fakeService(UsedSkills, { loads: async () => ({ loads, history }) } as never)],
   });
 };
 
@@ -42,4 +50,31 @@ it("shows the latest skills of a long thread until asked for all of them", async
 
 it("says in the Info tab when no skill was loaded", async () => {
   expect(await (await show([])).findByText("None yet")).toBeTruthy();
+});
+
+it("never shows a part of the history as all of it", async () => {
+  const loads = [{ seq: 1, name: "spec", at: at(0, 0) }];
+  for (const place of ["threadContextItems", "threadInfoSections"] as const) {
+    expect(await (await show(loads, "reading", place)).findByText("Reading earlier history…")).toBeTruthy();
+    cleanup();
+    expect(await (await show(loads, "failed", place)).findByText(/can't be read right now/)).toBeTruthy();
+    cleanup();
+  }
+  expect(await (await show([], "reading")).findByText("Looking…")).toBeTruthy();
+  cleanup();
+  expect(await (await show([], "failed")).findByText(/can't be read right now/)).toBeTruthy();
+});
+
+it("shows nothing in the card without skills", async () => {
+  const view = await show([], "read", "threadContextItems");
+  await view.settled();
+  expect(view.container.textContent).toBe("");
+});
+
+it("renames the days at midnight", async () => {
+  vi.useFakeTimers({ now: new Date(2025, 11, 31, 23, 59), shouldAdvanceTime: true });
+  const view = await show([{ seq: 1, name: "spec", at: Date.now() }]);
+  await view.findByText("Today");
+  await act(() => vi.advanceTimersByTimeAsync(120_000));
+  expect(view.getByText("Yesterday")).toBeTruthy();
 });
