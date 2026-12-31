@@ -35,6 +35,7 @@ const versionTagSubdirectories = { "file-pins": "", "emoji-picker": "", "prism-f
 const explicitlyRetiredInstallRefs = Object.freeze([
   "plugin/omegacode",
   "plugin/saved-places",
+  "plugin/skills-organizer",
   "plugin/ui-patterns",
 ]);
 
