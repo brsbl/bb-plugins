@@ -17,6 +17,7 @@ const at = (day: number, hour: number) => {
   return date.setHours(hour, 0, 0, 0);
 };
 type History = "reading" | "read" | "failed";
+const message = (messageSeq: number, role: "user" | "assistant") => ({ id: "m" + messageSeq, messageSeq, role, preview: "", senderThreadId: null, attachmentSummary: null });
 type Place = "threadInfoSections" | "threadContextItems";
 const show = async (loads: Load[], history: History = "read", place: Place = "threadInfoSections") => {
   const loaded = await loadPluginApp(app);
@@ -25,6 +26,7 @@ const show = async (loads: Load[], history: History = "read", place: Place = "th
   if (place === "threadContextItems") slot.component = loaded.threadContextItems[0]!.card!.component as never;
   return renderSlot(slot as never, { threadId: "one", projectId: "p", environment: null } as never, {
     services: [fakeService(UsedSkills, { loads: async () => ({ loads, history }) } as never)],
+    conversationOutlines: { one: { user: [message(1, "user"), message(20, "user")], assistant: [message(9, "assistant")] } },
   });
 };
 
@@ -36,7 +38,7 @@ it("lists skills in order under their day", async () => {
   ]);
   await view.findByText("spec");
   expect(view.getAllByRole("region").slice(-2).map((day) => day.getAttribute("aria-label"))).toEqual(["Yesterday", "Today"]);
-  expect(view.getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^spec\d/), expect.stringContaining("design2 times")]);
+  expect(view.getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^\/spec\d/), expect.stringContaining("design2 times")]);
 });
 
 it("shows the latest skills of a long thread until asked for all of them", async () => {
@@ -46,7 +48,13 @@ it("shows the latest skills of a long thread until asked for all of them", async
   expect(view.queryByText("skill-0")).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "4 earlier" }));
   expect(view.getAllByRole("listitem")).toHaveLength(12);
-  expect(view.queryByRole("button")).toBeNull();
+  expect(view.queryByRole("button", { name: /earlier/ })).toBeNull();
+});
+
+it("opens the conversation at the last message before the skill was loaded", async () => {
+  const view = await show([1, 12, 25].map((seq) => ({ seq, name: "skill-" + seq, at: at(0, 0) })));
+  for (const seq of [12, 25, 1]) fireEvent.click(await view.findByRole("button", { name: "skill-" + seq }));
+  expect(view.navigateCalls).toMatchObject([9, 20, 1].map((messageSeq) => ({ method: "toThread", threadId: "one", options: { messageSeq } })));
 });
 
 it("says in the Info tab when no skill was loaded", async () => {
