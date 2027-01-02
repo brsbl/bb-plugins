@@ -6,22 +6,15 @@ import { afterEach, expect, it, vi } from "vitest";
 import app from "./app";
 import { UsedSkills, type Load } from "./contract";
 
-const outline = vi.hoisted(() => ({ status: "ready" }));
 const panel = vi.hoisted(() => ({ close: vi.fn() }));
 const screen = { phone: false };
 window.matchMedia = ((query: string) => ({ matches: screen.phone && query === "(max-width: 767px)" })) as never;
-vi.mock("@get-bb/plugin/experimental-ui", async (original) => {
-  const ui = await original<typeof import("@get-bb/plugin/experimental-ui")>();
-  // The test host always has all messages, so only the replies can be made to lag here.
-  const useConversationOutline: typeof ui.useConversationOutline = (threadId, role) => {
-    const { status, items } = ui.useConversationOutline(threadId, role);
-    return role === "assistant" && outline.status !== "ready" ? { status: outline.status as typeof status, items: [] } : { status, items };
-  };
-  return { ...ui, useConversationOutline, useAppPanel: () => panel };
-});
+vi.mock("@get-bb/plugin/experimental-ui", async (original) => ({
+  ...(await original<typeof import("@get-bb/plugin/experimental-ui")>()),
+  useAppPanel: () => panel,
+}));
 
 afterEach(() => {
-  outline.status = "ready";
   screen.phone = false;
   panel.close.mockClear();
   cleanup();
@@ -34,7 +27,6 @@ const at = (day: number, hour: number) => {
   return date.setHours(hour, 0, 0, 0);
 };
 type History = "reading" | "read" | "failed";
-const message = (messageSeq: number, role: "user" | "assistant") => ({ id: "m" + messageSeq, messageSeq, role, preview: "", senderThreadId: null, attachmentSummary: null });
 type Place = "threadInfoSections" | "threadContextItems";
 const show = async (loads: Load[], history: History = "read", place: Place = "threadInfoSections") => {
   const loaded = await loadPluginApp(app);
@@ -44,7 +36,6 @@ const show = async (loads: Load[], history: History = "read", place: Place = "th
   const service = fakeService(UsedSkills, { loads: async () => ({ loads: [...loads], history }) } as never);
   const view = renderSlot(slot as never, { threadId: "one", projectId: "p", environment: null } as never, {
     services: [service],
-    conversationOutlines: { one: { user: [message(1, "user"), message(20, "user")], assistant: [message(9, "assistant")] } },
   });
   return Object.assign(view, { refresh: () => service.refresh("loads", "one") });
 };
@@ -70,12 +61,6 @@ it("shows the latest skills of a long thread until asked for all of them", async
   expect(view.queryByRole("button", { name: /earlier/ })).toBeNull();
 });
 
-it("opens the conversation at the last message before the skill was loaded", async () => {
-  const view = await show([1, 12, 25].map((seq) => ({ seq, name: "skill-" + seq, at: at(0, 0) })));
-  for (const seq of [12, 25, 1]) fireEvent.click(await view.findByRole("button", { name: "skill-" + seq }));
-  expect(view.navigateCalls).toMatchObject([9, 20, 1].map((messageSeq) => ({ method: "toThread", threadId: "one", options: { messageSeq } })));
-});
-
 it.each([
   ["closes the panel that covers the conversation on a phone", true, 1],
   ["keeps the panel beside the conversation open", false, 0],
@@ -84,35 +69,18 @@ it.each([
   const view = await show([{ seq: 12, name: "spec", at: at(0, 0) }]);
   fireEvent.click(await view.findByRole("button", { name: "spec" }));
   expect(panel.close).toHaveBeenCalledTimes(closes);
-  expect(view.navigateCalls).toHaveLength(1);
+  expect(history.state).toMatchObject({ usr: { searchMessageSeq: 12 } });
 });
 
-it("opens a repeated skill where it was first loaded", async () => {
-  const view = await show([5, 12, 25].map((seq) => ({ seq, name: "spec", at: at(0, 0) + seq })));
+it("opens the conversation at the step that loaded the skill, the first time if it repeats", async () => {
+  history.replaceState({ idx: 3 }, "", "/threads/one?tab=info#msg=9");
+  const popped = vi.fn();
+  window.addEventListener("popstate", popped, { once: true });
+  const view = await show([12, 25].map((seq) => ({ seq, name: "spec", at: at(0, 0) })));
   fireEvent.click(await view.findByRole("button", { name: "spec" }));
-  expect(view.navigateCalls).toMatchObject([{ options: { messageSeq: 1 } }]);
-});
-
-it.each([
-  ["loading", /^Loading/],
-  ["error", /can't be read/],
-])("goes nowhere while messages are missing: %s", async (status, why) => {
-  outline.status = status;
-  const loads = [{ seq: 12, name: "spec", at: at(0, 0) }];
-  const view = await show(loads);
-  const skill = await view.findByRole("button", { name: "spec" });
-  skill.focus();
-  fireEvent.click(skill);
-  expect(view.navigateCalls).toEqual([]);
-  expect(skill.title).toMatch(why);
-  expect(skill.getAttribute("aria-disabled")).toBe("true");
-  outline.status = "ready";
-  loads.push({ seq: 13, name: "comms", at: at(0, 0) });
-  view.refresh();
-  await view.findByText("comms");
-  expect(document.activeElement).toBe(skill);
-  fireEvent.click(skill);
-  expect(view.navigateCalls).toMatchObject([{ options: { messageSeq: 9 } }]);
+  expect(popped).toHaveBeenCalledOnce();
+  expect(history.state).toMatchObject({ usr: { searchMessageSeq: 12, searchThreadId: "one" }, idx: 4 });
+  expect(location.pathname + location.search + location.hash).toBe("/threads/one?tab=info");
 });
 
 it("keeps the keyboard's place when the list changes", async () => {
